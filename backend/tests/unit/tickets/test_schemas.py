@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from ticket_system.tickets.lifecycle import TicketPriority
-from ticket_system.tickets.schemas import (
+from productivity_system.tickets.lifecycle import TicketPriority
+from productivity_system.tickets.schemas import (
     TicketCreate,
     TicketStatusUpdate,
     TicketUpdate,

@@ -47,4 +47,4 @@ USER app
 EXPOSE 8000
 
 # Apply migrations on every start, then serve. Idempotent.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn ticket_system.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn productivity_system.main:app --host 0.0.0.0 --port 8000"]

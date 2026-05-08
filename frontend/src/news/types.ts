@@ -1,0 +1,45 @@
+export type NewsAIProvider = "claude" | "openai" | "none";
+
+export interface NewsSubscription {
+  id: string;
+  name: string;
+  source_url: string;
+  created_at: string;
+  updated_at: string;
+  last_fetched_at: string | null;
+  last_error: string | null;
+}
+
+export interface NewsPost {
+  id: string;
+  subscription_id: string;
+  url: string;
+  title: string;
+  excerpt: string | null;
+  summary_bullets: string[];
+  published_at: string | null;
+  fetched_at: string;
+}
+
+export interface NewsSubscriptionListResponse {
+  items: NewsSubscription[];
+  ai_provider: NewsAIProvider;
+}
+
+export interface NewsSubscriptionDetailResponse {
+  subscription: NewsSubscription;
+  posts: NewsPost[];
+  ai_provider: NewsAIProvider;
+}
+
+export interface NewsRefreshResponse {
+  subscription_id: string;
+  new_post_count: number;
+  skipped_count: number;
+  error: string | null;
+}
+
+export interface NewsSubscriptionCreateInput {
+  name: string;
+  source_url: string;
+}

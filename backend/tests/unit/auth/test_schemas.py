@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from ticket_system.auth.schemas import LoginRequest, RegisterRequest
+from productivity_system.auth.schemas import LoginRequest, RegisterRequest
 
 
 def test_login_accepts_short_username() -> None:

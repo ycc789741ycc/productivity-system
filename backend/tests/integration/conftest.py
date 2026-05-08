@@ -32,11 +32,14 @@ def _env(_postgres: PostgresContainer) -> Iterator[None]:
         "COOKIE_SECURE": "false",
         "ENVIRONMENT": "test",
         "SESSION_COOKIE_NAME": "tk_session",
+        # Don't start an in-process scheduler during tests; news tests drive
+        # the pipeline directly through the /refresh endpoint.
+        "NEWS_SCHEDULER_ENABLED": "false",
     }
     saved = {k: os.environ.get(k) for k in overrides}
     os.environ.update(overrides)
 
-    from ticket_system.config import get_settings
+    from productivity_system.config import get_settings
 
     get_settings.cache_clear()
 
@@ -62,8 +65,8 @@ def _migrations(_env: None) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def _bootstrap_admin(_migrations: None) -> None:
-    from ticket_system.auth.service import bootstrap_admin
-    from ticket_system.config import get_settings
+    from productivity_system.auth.service import bootstrap_admin
+    from productivity_system.config import get_settings
 
     async def run() -> None:
         eng = create_async_engine(get_settings().database_url, future=True)
@@ -78,7 +81,7 @@ def _bootstrap_admin(_migrations: None) -> None:
 
 @pytest_asyncio.fixture
 async def _engine() -> AsyncIterator[AsyncEngine]:
-    from ticket_system.config import get_settings
+    from productivity_system.config import get_settings
 
     eng = create_async_engine(get_settings().database_url, future=True)
     try:
@@ -92,14 +95,14 @@ async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
     yield
     factory = async_sessionmaker(_engine, expire_on_commit=False)
     async with factory() as db:
-        await db.execute(text("TRUNCATE TABLE tickets, sessions"))
+        await db.execute(text("TRUNCATE TABLE news_posts, news_subscriptions, tickets, sessions"))
         await db.commit()
 
 
 @pytest_asyncio.fixture
 async def client(_truncate: None, _engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
-    from ticket_system.db import get_session
-    from ticket_system.main import create_app
+    from productivity_system.db import get_session
+    from productivity_system.main import create_app
 
     factory = async_sessionmaker(_engine, expire_on_commit=False)
 

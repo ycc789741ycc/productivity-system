@@ -4,10 +4,10 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth.models import Session, User
-from ticket_system.auth.sessions import get_active_session, touch_session
-from ticket_system.config import Settings, get_settings
-from ticket_system.db import get_session
+from productivity_system.auth.models import Session, User
+from productivity_system.auth.sessions import get_active_session, touch_session
+from productivity_system.config import Settings, get_settings
+from productivity_system.db import get_session
 
 DbDep = Annotated[AsyncSession, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]

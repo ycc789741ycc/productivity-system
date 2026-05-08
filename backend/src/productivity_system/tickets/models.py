@@ -17,8 +17,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ticket_system.db import Base
-from ticket_system.tickets.lifecycle import TicketPriority, TicketStatus
+from productivity_system.db import Base
+from productivity_system.tickets.lifecycle import TicketPriority, TicketStatus
 
 
 class Ticket(Base):

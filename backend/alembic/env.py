@@ -7,10 +7,11 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 # Importing the model modules registers their tables on Base.metadata.
-from ticket_system.auth import models as _auth_models  # noqa: F401
-from ticket_system.config import get_settings
-from ticket_system.db import Base
-from ticket_system.tickets import models as _ticket_models  # noqa: F401
+from productivity_system.auth import models as _auth_models  # noqa: F401
+from productivity_system.config import get_settings
+from productivity_system.db import Base
+from productivity_system.news import models as _news_models  # noqa: F401
+from productivity_system.tickets import models as _ticket_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

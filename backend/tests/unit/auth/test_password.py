@@ -1,4 +1,4 @@
-from ticket_system.auth.password import (
+from productivity_system.auth.password import (
     fake_verify,
     hash_password,
     verify_password,

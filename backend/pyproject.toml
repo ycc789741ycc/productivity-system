@@ -1,7 +1,7 @@
 [project]
-name = "ticket-system"
+name = "productivity-system"
 version = "0.1.0"
-description = "Single-user ticket system backend (FastAPI + Postgres)"
+description = "Single-user productivity system backend (FastAPI + Postgres)"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
@@ -12,6 +12,13 @@ dependencies = [
   "pydantic>=2.7",
   "pydantic-settings>=2.4",
   "argon2-cffi>=23.1",
+  "httpx>=0.27",
+  "beautifulsoup4>=4.12",
+  "lxml>=5.3",
+  "readability-lxml>=0.8.1",
+  "apscheduler>=3.10,<4.0",
+  "anthropic>=0.39",
+  "openai>=1.55",
 ]
 
 [dependency-groups]
@@ -20,9 +27,11 @@ dev = [
   "mypy>=1.11",
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
-  "httpx>=0.27",
   "testcontainers[postgres]>=4.8",
   "freezegun>=1.5",
+  "respx>=0.21",
+  "types-beautifulsoup4>=4.12",
+  "lxml-stubs>=0.5",
 ]
 
 [build-system]
@@ -30,7 +39,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ticket_system"]
+packages = ["src/productivity_system"]
 
 [tool.ruff]
 line-length = 100
@@ -53,7 +62,12 @@ namespace_packages = true
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*"]
+module = [
+  "testcontainers.*",
+  "readability",
+  "readability.*",
+  "apscheduler.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

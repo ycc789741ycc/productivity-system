@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from productivity_system.auth import get_current_user
+from productivity_system.auth.models import User
+from productivity_system.config import Settings, get_settings
+from productivity_system.db import get_session
+from productivity_system.news.extractor import ArticleExtractor, ReadabilityArticleExtractor
+from productivity_system.news.fetcher import SafeFetcher
+from productivity_system.news.pipeline import run_subscription_fetch
+from productivity_system.news.scheduler import NewsScheduler
+from productivity_system.news.schemas import (
+    PostRead,
+    RefreshResponse,
+    SubscriptionCreate,
+    SubscriptionDetailResponse,
+    SubscriptionListResponse,
+    SubscriptionRead,
+)
+from productivity_system.news.service import (
+    SubscriptionConflictError,
+    create_subscription,
+    delete_subscription,
+    get_subscription,
+    list_posts,
+    list_subscriptions,
+)
+from productivity_system.news.summarizer import Summarizer, build_summarizer
+
+router = APIRouter(prefix="/news", tags=["news"])
+
+DbDep = Annotated[AsyncSession, Depends(get_session)]
+UserDep = Annotated[User, Depends(get_current_user)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_news_scheduler(request: Request) -> NewsScheduler | None:
+    """Resolve the scheduler from app.state. Returns None when disabled."""
+    return getattr(request.app.state, "news_scheduler", None)
+
+
+SchedulerDep = Annotated[NewsScheduler | None, Depends(get_news_scheduler)]
+
+
+@router.get("/subscriptions", response_model=SubscriptionListResponse)
+async def list_subscriptions_endpoint(
+    db: DbDep, current_user: UserDep, settings: SettingsDep
+) -> SubscriptionListResponse:
+    subs = await list_subscriptions(db, current_user.id)
+    return SubscriptionListResponse(
+        items=[SubscriptionRead.model_validate(s) for s in subs],
+        ai_provider=settings.news_ai_provider,
+    )
+
+
+@router.post(
+    "/subscriptions",
+    response_model=SubscriptionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_subscription_endpoint(
+    payload: SubscriptionCreate,
+    db: DbDep,
+    current_user: UserDep,
+    scheduler: SchedulerDep,
+) -> SubscriptionRead:
+    try:
+        sub = await create_subscription(
+            db,
+            current_user.id,
+            name=payload.name,
+            source_url=str(payload.source_url),
+        )
+    except SubscriptionConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if scheduler is not None:
+        scheduler.register_subscription(sub.id)
+    return SubscriptionRead.model_validate(sub)
+
+
+@router.get("/subscriptions/{subscription_id}", response_model=SubscriptionDetailResponse)
+async def get_subscription_endpoint(
+    subscription_id: uuid.UUID,
+    db: DbDep,
+    current_user: UserDep,
+    settings: SettingsDep,
+) -> SubscriptionDetailResponse:
+    sub = await get_subscription(db, current_user.id, subscription_id)
+    if sub is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    posts = await list_posts(db, subscription_id)
+    return SubscriptionDetailResponse(
+        subscription=SubscriptionRead.model_validate(sub),
+        posts=[PostRead.model_validate(p) for p in posts],
+        ai_provider=settings.news_ai_provider,
+    )
+
+
+@router.delete("/subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_subscription_endpoint(
+    subscription_id: uuid.UUID,
+    db: DbDep,
+    current_user: UserDep,
+    scheduler: SchedulerDep,
+) -> None:
+    sub = await get_subscription(db, current_user.id, subscription_id)
+    if sub is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    await delete_subscription(db, sub)
+    if scheduler is not None:
+        scheduler.unregister_subscription(subscription_id)
+
+
+@router.post("/subscriptions/{subscription_id}/refresh", response_model=RefreshResponse)
+async def refresh_subscription_endpoint(
+    subscription_id: uuid.UUID,
+    db: DbDep,
+    current_user: UserDep,
+    settings: SettingsDep,
+) -> RefreshResponse:
+    """Run a fetch cycle synchronously and return the outcome.
+
+    Building the fetcher and summarizer per-request is intentional: we
+    don't share an httpx.AsyncClient with the scheduler's long-lived
+    one, and the summarizer instances are cheap to construct.
+    """
+    sub = await get_subscription(db, current_user.id, subscription_id)
+    if sub is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+
+    extractor: ArticleExtractor = ReadabilityArticleExtractor()
+    summarizer: Summarizer = build_summarizer(settings)
+    async with SafeFetcher(
+        timeout_seconds=settings.news_http_timeout_seconds,
+        max_bytes=settings.news_http_max_bytes,
+    ) as fetcher:
+        outcome = await run_subscription_fetch(
+            db,
+            subscription_id=subscription_id,
+            fetcher=fetcher,
+            extractor=extractor,
+            summarizer=summarizer,
+            max_articles=settings.news_fetch_max_articles,
+            concurrency=settings.news_fetch_concurrency,
+        )
+    return RefreshResponse(
+        subscription_id=outcome.subscription_id,
+        new_post_count=outcome.new_post_count,
+        skipped_count=outcome.skipped_count,
+        error=outcome.error,
+    )

@@ -100,7 +100,7 @@ All backend commands run from `backend/`.
 - Start local Postgres: `docker compose up -d postgres` (from repo root)
 - Apply migrations: `uv run alembic upgrade head`
 - Create a new migration: `uv run alembic revision -m "describe change"` (append `--autogenerate` to diff models)
-- Run locally: `uv run uvicorn ticket_system.main:app --reload`
+- Run locally: `uv run uvicorn productivity_system.main:app --reload`
 - Run unit tests: `uv run pytest tests/unit`
 - Run integration tests (requires Docker): `uv run pytest tests/integration`
 - Lint: `uv run ruff check`

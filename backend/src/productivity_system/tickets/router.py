@@ -4,22 +4,22 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth import get_current_user
-from ticket_system.auth.models import User
-from ticket_system.db import get_session
-from ticket_system.tickets.lifecycle import (
+from productivity_system.auth import get_current_user
+from productivity_system.auth.models import User
+from productivity_system.db import get_session
+from productivity_system.tickets.lifecycle import (
     InvalidTransitionError,
     TicketPriority,
     TicketStatus,
 )
-from ticket_system.tickets.schemas import (
+from productivity_system.tickets.schemas import (
     TicketCreate,
     TicketListResponse,
     TicketRead,
     TicketStatusUpdate,
     TicketUpdate,
 )
-from ticket_system.tickets.service import (
+from productivity_system.tickets.service import (
     CursorDecodeError,
     InvalidParentError,
     create_ticket,

@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth.models import Session
-from ticket_system.config import Settings
+from productivity_system.auth.models import Session
+from productivity_system.config import Settings
 
 
 def _now() -> datetime:

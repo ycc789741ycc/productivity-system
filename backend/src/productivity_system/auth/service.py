@@ -2,13 +2,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth.models import User
-from ticket_system.auth.password import (
+from productivity_system.auth.models import User
+from productivity_system.auth.password import (
     fake_verify,
     hash_password,
     verify_password,
 )
-from ticket_system.config import Settings
+from productivity_system.config import Settings
 
 
 class UsernameTakenError(Exception):

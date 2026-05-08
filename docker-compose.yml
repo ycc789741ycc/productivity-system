@@ -20,7 +20,7 @@ services:
   # waits for `service_completed_successfully` so it never starts against a
   # stale schema. `make migrate` re-runs this container ad-hoc.
   migrator:
-    image: ticket-system-backend:dev
+    image: productivity-system-backend:dev
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
@@ -42,7 +42,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    image: ticket-system-backend:dev
+    image: productivity-system-backend:dev
     restart: unless-stopped
     depends_on:
       postgres:
@@ -87,7 +87,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
-    image: ticket-system-frontend:dev
+    image: productivity-system-frontend:dev
     restart: unless-stopped
     depends_on:
       backend:

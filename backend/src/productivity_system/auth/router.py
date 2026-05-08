@@ -3,21 +3,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth.dependencies import get_current_session_and_user
-from ticket_system.auth.models import Session, User
-from ticket_system.auth.schemas import (
+from productivity_system.auth.dependencies import get_current_session_and_user
+from productivity_system.auth.models import Session, User
+from productivity_system.auth.schemas import (
     CurrentSessionResponse,
     LoginRequest,
     SessionView,
     UserPublic,
 )
-from ticket_system.auth.service import authenticate
-from ticket_system.auth.sessions import (
+from productivity_system.auth.service import authenticate
+from productivity_system.auth.sessions import (
     create_session,
     revoke_session,
 )
-from ticket_system.config import Settings, get_settings
-from ticket_system.db import get_session
+from productivity_system.config import Settings, get_settings
+from productivity_system.db import get_session
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from ticket_system.config import get_settings
+from productivity_system.config import get_settings
 
 
 class Base(DeclarativeBase):

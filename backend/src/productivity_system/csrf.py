@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
-from ticket_system.config import Settings
+from productivity_system.config import Settings
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

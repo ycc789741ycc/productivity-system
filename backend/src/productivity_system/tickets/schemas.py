@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ticket_system.tickets.lifecycle import TicketPriority, TicketStatus
+from productivity_system.tickets.lifecycle import TicketPriority, TicketStatus
 
 
 class TicketCreate(BaseModel):

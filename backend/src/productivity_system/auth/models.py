@@ -7,7 +7,7 @@ from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ticket_system.db import Base
+from productivity_system.db import Base
 
 
 class User(Base):

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from ticket_system.tickets.lifecycle import (
+from productivity_system.tickets.lifecycle import (
     InvalidTransitionError,
     TicketStatus,
     apply_transition,

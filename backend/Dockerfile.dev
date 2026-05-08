@@ -31,4 +31,4 @@ EXPOSE 8000
 
 # Migrations are run by the `migrator` compose service before this container
 # starts (see docker-compose.yml). Keep the CMD focused on serving.
-CMD ["uvicorn", "ticket_system.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
+CMD ["uvicorn", "productivity_system.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]

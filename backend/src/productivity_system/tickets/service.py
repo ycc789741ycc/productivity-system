@@ -6,12 +6,12 @@ from datetime import datetime
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.tickets.lifecycle import (
+from productivity_system.tickets.lifecycle import (
     TicketPriority,
     TicketStatus,
     apply_transition,
 )
-from ticket_system.tickets.models import Ticket
+from productivity_system.tickets.models import Ticket
 
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50

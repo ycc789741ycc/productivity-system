@@ -5,6 +5,7 @@ Revises:
 Create Date: 2026-05-07
 
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -59,12 +60,8 @@ def upgrade() -> None:
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
     op.create_index("ix_sessions_expires_at", "sessions", ["expires_at"])
 
-    ticket_status = postgresql.ENUM(
-        "Open", "Doing", "Done", "Failed", name="ticket_status"
-    )
-    ticket_priority = postgresql.ENUM(
-        "Low", "Medium", "High", name="ticket_priority"
-    )
+    ticket_status = postgresql.ENUM("Open", "Doing", "Done", "Failed", name="ticket_status")
+    ticket_priority = postgresql.ENUM("Low", "Medium", "High", name="ticket_priority")
     ticket_status.create(op.get_bind(), checkfirst=True)
     ticket_priority.create(op.get_bind(), checkfirst=True)
 

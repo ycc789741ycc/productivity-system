@@ -3,16 +3,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ticket_system.auth.schemas import (
+from productivity_system.auth.schemas import (
     CurrentSessionResponse,
     RegisterRequest,
     SessionView,
     UserPublic,
 )
-from ticket_system.auth.service import UsernameTakenError, register_user
-from ticket_system.auth.sessions import create_session
-from ticket_system.config import Settings, get_settings
-from ticket_system.db import get_session
+from productivity_system.auth.service import UsernameTakenError, register_user
+from productivity_system.auth.sessions import create_session
+from productivity_system.config import Settings, get_settings
+from productivity_system.db import get_session
 
 router = APIRouter(prefix="/users", tags=["users"])
 
