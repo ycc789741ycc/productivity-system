@@ -16,6 +16,7 @@ export interface Ticket {
   created_at: string;
   updated_at: string;
   resolved_at: string | null;
+  archived_at: string | null;
 }
 
 export interface TicketListResponse {
@@ -41,9 +42,12 @@ export interface TicketUpdateInput {
   due_at?: string | null;
 }
 
+export type ArchiveFilter = "active" | "archived" | "all";
+
 export interface TicketListFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
+  archived?: ArchiveFilter;
 }
 
 const TERMINAL: ReadonlySet<TicketStatus> = new Set<TicketStatus>(["Done", "Failed"]);

@@ -4,8 +4,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { PriorityBadge } from "./PriorityBadge";
 import { StatusActions } from "./StatusActions";
 import { StatusBadge } from "./StatusBadge";
+import { TicketCreateForm } from "./TicketCreateForm";
 import { TicketEditForm } from "./TicketEditForm";
-import { useDeleteTicket, useTicket, useTicketList } from "./queries";
+import { useArchiveTicket, useDeleteTicket, useTicket, useTicketList } from "./queries";
 
 export function TicketDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -14,9 +15,11 @@ export function TicketDetailPage() {
   // Pull the user's tickets to resolve parent title and find children. The
   // limit covers the kanban's working set; older items just won't show up
   // here. Trade-off accepted for the MVP.
-  const all = useTicketList({ limit: 100 });
+  const all = useTicketList({ limit: 100, archived: "all" });
   const del = useDeleteTicket();
+  const archive = useArchiveTicket();
   const [editing, setEditing] = useState(false);
+  const [addingChild, setAddingChild] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   if (ticket.isPending) return <p className="loading">Loading…</p>;
@@ -96,9 +99,14 @@ export function TicketDetailPage() {
             </p>
           ) : null}
 
-          {children.length > 0 ? (
-            <details className="ticket-detail-children" open>
-              <summary>Children ({children.length})</summary>
+          <div className="ticket-detail-children">
+            <div className="row" style={{ alignItems: "center" }}>
+              <strong>Children ({children.length})</strong>
+              <button type="button" className="secondary" onClick={() => setAddingChild((v) => !v)}>
+                {addingChild ? "Close" : "Add child ticket"}
+              </button>
+            </div>
+            {children.length > 0 ? (
               <ul>
                 {children.map((c) => (
                   <li key={c.id}>
@@ -106,7 +114,20 @@ export function TicketDetailPage() {
                   </li>
                 ))}
               </ul>
-            </details>
+            ) : (
+              <p className="muted" style={{ fontSize: "0.85rem", margin: "0.4rem 0 0" }}>
+                No children yet.
+              </p>
+            )}
+          </div>
+
+          {addingChild ? (
+            <TicketCreateForm
+              defaultParentId={t.id}
+              variant="inline"
+              onCancel={() => setAddingChild(false)}
+              onCreated={() => setAddingChild(false)}
+            />
           ) : null}
 
           <StatusActions ticket={t} />
@@ -114,6 +135,14 @@ export function TicketDetailPage() {
           <div className="row">
             <button type="button" onClick={() => setEditing(true)}>
               Edit
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => archive.mutate({ id: t.id, archived: !t.archived_at })}
+              disabled={archive.isPending}
+            >
+              {archive.isPending ? "Working…" : t.archived_at ? "Unarchive" : "Archive"}
             </button>
             {confirming ? (
               <>
@@ -143,6 +172,11 @@ export function TicketDetailPage() {
           {del.error ? (
             <p role="alert" className="error">
               {del.error.detail ?? "Could not delete."}
+            </p>
+          ) : null}
+          {archive.error ? (
+            <p role="alert" className="error">
+              {archive.error.detail ?? "Could not change archive state."}
             </p>
           ) : null}
         </article>

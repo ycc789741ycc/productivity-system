@@ -46,6 +46,11 @@ class TicketStatusUpdate(BaseModel):
     status: TicketStatus
 
 
+class TicketArchiveUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    archived: bool
+
+
 class TicketRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -59,6 +64,7 @@ class TicketRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
+    archived_at: datetime | None
 
 
 class TicketListResponse(BaseModel):

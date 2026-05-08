@@ -25,6 +25,7 @@ export async function listTickets(
       priority: params.priority,
       cursor: params.cursor,
       limit: params.limit,
+      archived: params.archived,
     },
     signal,
   });
@@ -44,6 +45,13 @@ export async function updateTicket(id: string, input: TicketUpdateInput): Promis
 
 export async function transitionTicket(id: string, status: TicketStatus): Promise<Ticket> {
   return apiRequest<Ticket>(`${BASE}/${id}/status`, { method: "PUT", body: { status } });
+}
+
+export async function archiveTicket(id: string, archived: boolean): Promise<Ticket> {
+  return apiRequest<Ticket>(`${BASE}/${id}/archive`, {
+    method: "PUT",
+    body: { archived },
+  });
 }
 
 export async function deleteTicket(id: string): Promise<void> {

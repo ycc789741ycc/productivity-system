@@ -60,6 +60,10 @@ class Ticket(Base):
         nullable=False,
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set explicitly when the user archives a ticket from the UI. Independent
+    # of ``resolved_at``: a ticket is in the Archive bucket when *either*
+    # archived_at is set, or status=Done has aged past the auto threshold.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Hierarchy: a child references its parent. Roots have parent_id = None.
     # ON DELETE SET NULL implements the "promote children to root" semantics.

@@ -17,6 +17,7 @@ const ticket: Ticket = {
   created_at: "2026-05-01T10:00:00Z",
   updated_at: "2026-05-02T11:00:00Z",
   resolved_at: null,
+  archived_at: null,
 };
 
 describe("TicketCard", () => {

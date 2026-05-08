@@ -1,10 +1,12 @@
 import base64
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from productivity_system.tickets.lifecycle import (
     TicketPriority,
@@ -15,6 +17,29 @@ from productivity_system.tickets.models import Ticket
 
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50
+
+# Done tickets older than this are considered archived. Implemented as a
+# query-time predicate (rather than a stored ``archived`` column) so the
+# state stays derived from a single source of truth — the lifecycle
+# fields — and reopening a ticket automatically un-archives it.
+ARCHIVE_AFTER = timedelta(days=7)
+
+ArchiveFilter = Literal["active", "archived", "all"]
+
+
+def _archived_predicate(threshold: datetime) -> ColumnElement[bool]:
+    """A row is archived iff the user manually archived it (archived_at
+    set) OR it's terminal-Done with a resolved_at that crossed the auto
+    threshold. We require ``IS NOT NULL`` on the time columns so a NULL
+    never sneaks into either bucket via three-valued logic."""
+    return or_(
+        Ticket.archived_at.is_not(None),
+        and_(
+            Ticket.status == TicketStatus.DONE,
+            Ticket.resolved_at.is_not(None),
+            Ticket.resolved_at <= threshold,
+        ),
+    )
 
 
 class CursorDecodeError(ValueError):
@@ -55,6 +80,7 @@ async def list_tickets(
     priority: TicketPriority | None = None,
     cursor: str | None = None,
     limit: int = DEFAULT_LIMIT,
+    archived: ArchiveFilter = "active",
 ) -> TicketPage:
     limit = max(1, min(limit, MAX_LIMIT))
 
@@ -63,6 +89,11 @@ async def list_tickets(
         stmt = stmt.where(Ticket.status == status)
     if priority is not None:
         stmt = stmt.where(Ticket.priority == priority)
+
+    if archived != "all":
+        threshold = datetime.now(UTC) - ARCHIVE_AFTER
+        predicate = _archived_predicate(threshold)
+        stmt = stmt.where(predicate if archived == "archived" else not_(predicate))
 
     if cursor is not None:
         cursor_ts, cursor_id = decode_cursor(cursor)
@@ -210,3 +241,28 @@ async def transition_ticket(db: AsyncSession, ticket: Ticket, target: TicketStat
 async def delete_ticket(db: AsyncSession, ticket: Ticket) -> None:
     await db.delete(ticket)
     await db.flush()
+
+
+async def set_archived(db: AsyncSession, ticket: Ticket, archived: bool) -> Ticket:
+    """Manually mark a ticket archived/unarchived.
+
+    Archive: stamp ``archived_at`` with the current time so it lands in
+    the Archive bucket regardless of status. Unarchive: clear
+    ``archived_at``; if the ticket would still be auto-archived (Done
+    past the threshold), reopen it to Open so the user actually sees it
+    leave the Archive view. The reopen path mirrors the lifecycle's own
+    Done→Open transition (clears resolved_at).
+    """
+    if archived:
+        ticket.archived_at = datetime.now(UTC)
+    else:
+        ticket.archived_at = None
+        if ticket.status == TicketStatus.DONE:
+            # Replay the lifecycle so the (status, resolved_at) pair
+            # stays consistent with apply_transition's contract.
+            transition_result = apply_transition(ticket.status, TicketStatus.OPEN)
+            ticket.status = transition_result.new_status
+            ticket.resolved_at = transition_result.resolved_at
+    await db.flush()
+    await db.refresh(ticket)
+    return ticket

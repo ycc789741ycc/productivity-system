@@ -24,6 +24,36 @@ function isTicketStatus(value: unknown): value is TicketStatus {
   return typeof value === "string" && (TICKET_STATUSES as readonly string[]).includes(value);
 }
 
+/**
+ * dnd-kit doesn't suppress the browser's trailing click after a drop —
+ * which lands on the card's <Link> and would otherwise navigate to the
+ * ticket detail page. We register a one-shot capture-phase listener on
+ * the window that swallows the very next click, then removes itself.
+ *
+ * Using ``window`` + ``capture: true`` runs the handler BEFORE React's
+ * root-level dispatcher, so the Link's onClick (which calls navigate())
+ * is never invoked. ``stopImmediatePropagation`` prevents any other
+ * window-level listener from observing the eaten event. A short
+ * watchdog timeout removes the listener if no click ever arrives, so a
+ * later intentional click is unaffected.
+ */
+function swallowNextClick(): void {
+  let removed = false;
+  const remove = (): void => {
+    if (removed) return;
+    removed = true;
+    window.removeEventListener("click", swallow, true);
+  };
+  function swallow(e: Event): void {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    remove();
+  }
+  window.addEventListener("click", swallow, true);
+  window.setTimeout(remove, 250);
+}
+
 export function KanbanBoard({ query }: Props) {
   const fullQuery: ListQuery = { ...query, limit: BOARD_LIMIT };
   const tickets = useTicketList(fullQuery);
@@ -65,6 +95,9 @@ export function KanbanBoard({ query }: Props) {
   const onDragEnd = (e: DragEndEvent) => {
     const dragged = active;
     setActive(null);
+    // The browser fires a trailing click on whatever was under the
+    // pointer at release; swallow it before it reaches the card's Link.
+    swallowNextClick();
     if (!dragged || !e.over) return;
 
     const target = e.over.id;
@@ -86,6 +119,7 @@ export function KanbanBoard({ query }: Props) {
 
   const onDragCancel = () => {
     setActive(null);
+    swallowNextClick();
   };
 
   if (tickets.isPending) {

@@ -16,6 +16,7 @@ function ticket(o: Partial<Ticket> & Pick<Ticket, "id" | "title">): Ticket {
     created_at: "2026-05-01T00:00:00Z",
     updated_at: "2026-05-01T00:00:00Z",
     resolved_at: null,
+    archived_at: null,
     ...o,
   };
 }

@@ -13,6 +13,7 @@ from productivity_system.tickets.lifecycle import (
     TicketStatus,
 )
 from productivity_system.tickets.schemas import (
+    TicketArchiveUpdate,
     TicketCreate,
     TicketListResponse,
     TicketRead,
@@ -20,12 +21,14 @@ from productivity_system.tickets.schemas import (
     TicketUpdate,
 )
 from productivity_system.tickets.service import (
+    ArchiveFilter,
     CursorDecodeError,
     InvalidParentError,
     create_ticket,
     delete_ticket,
     get_ticket,
     list_tickets,
+    set_archived,
     transition_ticket,
     update_ticket,
 )
@@ -66,6 +69,7 @@ async def list_tickets_endpoint(
     priority: Annotated[TicketPriority | None, Query()] = None,
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    archived: Annotated[ArchiveFilter, Query()] = "active",
 ) -> TicketListResponse:
     try:
         page = await list_tickets(
@@ -75,6 +79,7 @@ async def list_tickets_endpoint(
             priority=priority,
             cursor=cursor,
             limit=limit,
+            archived=archived,
         )
     except CursorDecodeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -137,6 +142,20 @@ async def delete_ticket_endpoint(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     await delete_ticket(db, ticket)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{ticket_id}/archive", response_model=TicketRead)
+async def archive_ticket_endpoint(
+    ticket_id: uuid.UUID,
+    payload: TicketArchiveUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> TicketRead:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    ticket = await set_archived(db, ticket, payload.archived)
+    return TicketRead.model_validate(ticket)
 
 
 @router.put("/{ticket_id}/status", response_model=TicketRead)

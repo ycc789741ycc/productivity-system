@@ -6,15 +6,39 @@ import { TICKET_PRIORITIES, type TicketPriority } from "./types";
 
 interface Props {
   onCreated?: (id: string) => void;
+  /** Optional: pre-fill the parent picker (e.g. when adding a child from a
+   * detail page). The user can still change it before submitting. */
+  defaultParentId?: string;
+  /** Optional: render a more compact heading + Cancel button when used
+   * inline (child-of-parent flow). */
+  variant?: "page" | "inline";
+  onCancel?: () => void;
 }
 
-export function TicketCreateForm({ onCreated }: Props) {
+function todayInputValue(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function plusDaysInputValue(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function TicketCreateForm({
+  onCreated,
+  defaultParentId,
+  variant = "page",
+  onCancel,
+}: Props) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("Medium");
-  const [parentId, setParentId] = useState<string>("");
-  const [startAt, setStartAt] = useState<string>("");
-  const [dueAt, setDueAt] = useState<string>("");
+  const [parentId, setParentId] = useState<string>(defaultParentId ?? "");
+  // Sensible defaults so the user doesn't have to fill these every time:
+  // start today, due in one week.
+  const [startAt, setStartAt] = useState<string>(todayInputValue);
+  const [dueAt, setDueAt] = useState<string>(() => plusDaysInputValue(7));
 
   const create = useCreateTicket();
   // Pull existing tickets for the parent picker. Ownership is server-enforced.
@@ -37,18 +61,20 @@ export function TicketCreateForm({ onCreated }: Props) {
           setTitle("");
           setDescription("");
           setPriority("Medium");
-          setParentId("");
-          setStartAt("");
-          setDueAt("");
+          setParentId(defaultParentId ?? "");
+          setStartAt(todayInputValue());
+          setDueAt(plusDaysInputValue(7));
           onCreated?.(ticket.id);
         },
       },
     );
   };
 
+  const heading = variant === "inline" && defaultParentId ? "New child ticket" : "New ticket";
+
   return (
-    <form className="card ticket-create" onSubmit={onSubmit} aria-label="Create ticket">
-      <h2>New ticket</h2>
+    <form className="card ticket-create" onSubmit={onSubmit} aria-label={heading}>
+      <h2>{heading}</h2>
       <label>
         <span>Title</span>
         <input
@@ -104,9 +130,21 @@ export function TicketCreateForm({ onCreated }: Props) {
           {create.error.detail ?? "Could not create ticket."}
         </p>
       ) : null}
-      <button type="submit" disabled={create.isPending || !title.trim()}>
-        {create.isPending ? "Creating…" : "Create"}
-      </button>
+      <div className="row">
+        <button type="submit" disabled={create.isPending || !title.trim()}>
+          {create.isPending ? "Creating…" : "Create"}
+        </button>
+        {onCancel ? (
+          <button
+            type="button"
+            className="secondary"
+            onClick={onCancel}
+            disabled={create.isPending}
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }

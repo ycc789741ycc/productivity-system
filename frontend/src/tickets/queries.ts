@@ -3,6 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiError } from "../api/client";
 import {
+  archiveTicket,
   createTicket,
   deleteTicket,
   getTicket,
@@ -130,6 +131,22 @@ export function useDeleteTicket() {
     mutationFn: deleteTicket,
     onSuccess: (_void, id) => {
       qc.removeQueries({ queryKey: ticketDetailKey(id) });
+      void invalidateLists(qc);
+    },
+  });
+}
+
+interface ArchiveVars {
+  id: string;
+  archived: boolean;
+}
+
+export function useArchiveTicket() {
+  const qc = useQueryClient();
+  return useMutation<Ticket, ApiError, ArchiveVars>({
+    mutationFn: ({ id, archived }) => archiveTicket(id, archived),
+    onSuccess: (ticket) => {
+      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
       void invalidateLists(qc);
     },
   });
