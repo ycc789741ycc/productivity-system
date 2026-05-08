@@ -1,0 +1,33 @@
+import { GanttChart } from "./GanttChart";
+import { useTicketList } from "./queries";
+import type { TicketListFilters } from "./types";
+
+interface Props {
+  filters: TicketListFilters;
+}
+
+const GANTT_LIMIT = 100;
+
+export function GanttView({ filters }: Props) {
+  const tickets = useTicketList({ ...filters, limit: GANTT_LIMIT });
+
+  if (tickets.isPending) return <p className="loading">Loading…</p>;
+  if (tickets.error) {
+    return (
+      <p role="alert" className="error">
+        {tickets.error.detail ?? "Could not load tickets."}
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <GanttChart tickets={tickets.data.items} />
+      {tickets.data.next_cursor ? (
+        <p className="muted kanban-truncated">
+          Showing the {GANTT_LIMIT} most recent tickets. Older items are not displayed.
+        </p>
+      ) : null}
+    </>
+  );
+}

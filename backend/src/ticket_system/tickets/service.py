@@ -1,0 +1,212 @@
+import base64
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ticket_system.tickets.lifecycle import (
+    TicketPriority,
+    TicketStatus,
+    apply_transition,
+)
+from ticket_system.tickets.models import Ticket
+
+MAX_LIMIT = 100
+DEFAULT_LIMIT = 50
+
+
+class CursorDecodeError(ValueError):
+    pass
+
+
+class InvalidParentError(ValueError):
+    """Raised when a parent_id assignment violates ownership, identity, or
+    cycle constraints."""
+
+
+def encode_cursor(created_at: datetime, ticket_id: uuid.UUID) -> str:
+    raw = f"{created_at.isoformat()}|{ticket_id}".encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_cursor(token: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode()).decode()
+        ts_str, id_str = raw.split("|", 1)
+        return datetime.fromisoformat(ts_str), uuid.UUID(id_str)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise CursorDecodeError("Invalid cursor") from exc
+
+
+@dataclass(frozen=True)
+class TicketPage:
+    items: list[Ticket]
+    next_cursor: str | None
+
+
+async def list_tickets(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    *,
+    status: TicketStatus | None = None,
+    priority: TicketPriority | None = None,
+    cursor: str | None = None,
+    limit: int = DEFAULT_LIMIT,
+) -> TicketPage:
+    limit = max(1, min(limit, MAX_LIMIT))
+
+    stmt = select(Ticket).where(Ticket.owner_id == owner_id)
+    if status is not None:
+        stmt = stmt.where(Ticket.status == status)
+    if priority is not None:
+        stmt = stmt.where(Ticket.priority == priority)
+
+    if cursor is not None:
+        cursor_ts, cursor_id = decode_cursor(cursor)
+        stmt = stmt.where(
+            or_(
+                Ticket.created_at < cursor_ts,
+                and_(Ticket.created_at == cursor_ts, Ticket.id < cursor_id),
+            )
+        )
+
+    stmt = stmt.order_by(Ticket.created_at.desc(), Ticket.id.desc()).limit(limit + 1)
+    rows = list((await db.execute(stmt)).scalars().all())
+
+    next_cursor: str | None = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1]
+        next_cursor = encode_cursor(last.created_at, last.id)
+
+    return TicketPage(items=rows, next_cursor=next_cursor)
+
+
+async def _validate_owned_parent(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    parent_id: uuid.UUID,
+) -> None:
+    """Confirm parent_id refers to a ticket owned by the same user."""
+    stmt = select(Ticket.id).where(Ticket.id == parent_id, Ticket.owner_id == owner_id)
+    if (await db.execute(stmt)).scalar_one_or_none() is None:
+        raise InvalidParentError("Parent ticket does not exist")
+
+
+async def _would_create_cycle(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    ticket_id: uuid.UUID,
+    candidate_parent_id: uuid.UUID,
+) -> bool:
+    """Walk up from candidate_parent_id; if we hit ticket_id, accepting this
+    parent would create a cycle. Self-parent is also reported as a cycle."""
+    if ticket_id == candidate_parent_id:
+        return True
+
+    visited: set[uuid.UUID] = set()
+    current: uuid.UUID | None = candidate_parent_id
+    while current is not None:
+        if current == ticket_id:
+            return True
+        if current in visited:
+            # Defensive: an existing cycle (shouldn't happen with our checks)
+            # would otherwise loop forever.
+            return True
+        visited.add(current)
+        stmt = select(Ticket.parent_id).where(Ticket.id == current, Ticket.owner_id == owner_id)
+        current = (await db.execute(stmt)).scalar_one_or_none()
+    return False
+
+
+async def create_ticket(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    *,
+    title: str,
+    description: str | None,
+    priority: TicketPriority,
+    parent_id: uuid.UUID | None = None,
+    start_at: datetime | None = None,
+    due_at: datetime | None = None,
+) -> Ticket:
+    if parent_id is not None:
+        await _validate_owned_parent(db, owner_id, parent_id)
+
+    kwargs: dict[str, object] = {
+        "owner_id": owner_id,
+        "title": title,
+        "description": description,
+        "priority": priority,
+        "parent_id": parent_id,
+        "due_at": due_at,
+    }
+    if start_at is not None:
+        kwargs["start_at"] = start_at
+
+    ticket = Ticket(**kwargs)
+    db.add(ticket)
+    await db.flush()
+    await db.refresh(ticket)
+    return ticket
+
+
+async def get_ticket(db: AsyncSession, owner_id: uuid.UUID, ticket_id: uuid.UUID) -> Ticket | None:
+    stmt = select(Ticket).where(Ticket.id == ticket_id, Ticket.owner_id == owner_id)
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def update_ticket(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    ticket: Ticket,
+    *,
+    title: str | None = None,
+    priority: TicketPriority | None = None,
+    description: str | None = None,
+    description_provided: bool = False,
+    parent_id: uuid.UUID | None = None,
+    parent_id_provided: bool = False,
+    start_at: datetime | None = None,
+    due_at: datetime | None = None,
+    due_at_provided: bool = False,
+) -> Ticket:
+    if title is not None:
+        ticket.title = title
+    if priority is not None:
+        ticket.priority = priority
+    if description_provided:
+        ticket.description = description
+    if start_at is not None:
+        ticket.start_at = start_at
+    if due_at_provided:
+        ticket.due_at = due_at
+    if parent_id_provided:
+        if parent_id is None:
+            ticket.parent_id = None
+        else:
+            await _validate_owned_parent(db, owner_id, parent_id)
+            if await _would_create_cycle(db, owner_id, ticket.id, parent_id):
+                raise InvalidParentError("Cannot set parent: would create a cycle")
+            ticket.parent_id = parent_id
+
+    await db.flush()
+    await db.refresh(ticket)
+    return ticket
+
+
+async def transition_ticket(db: AsyncSession, ticket: Ticket, target: TicketStatus) -> Ticket:
+    result = apply_transition(ticket.status, target)
+    ticket.status = result.new_status
+    ticket.resolved_at = result.resolved_at
+    await db.flush()
+    await db.refresh(ticket)
+    return ticket
+
+
+async def delete_ticket(db: AsyncSession, ticket: Ticket) -> None:
+    await db.delete(ticket)
+    await db.flush()

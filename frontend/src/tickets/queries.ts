@@ -1,0 +1,136 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
+
+import type { ApiError } from "../api/client";
+import {
+  createTicket,
+  deleteTicket,
+  getTicket,
+  listTickets,
+  transitionTicket,
+  updateTicket,
+} from "./api";
+import type {
+  Ticket,
+  TicketCreateInput,
+  TicketListFilters,
+  TicketListResponse,
+  TicketStatus,
+  TicketUpdateInput,
+} from "./types";
+
+const TICKETS_KEY = ["tickets"] as const;
+
+export interface ListQuery extends TicketListFilters {
+  limit?: number;
+  cursor?: string | null;
+}
+
+export function ticketListKey(query: ListQuery) {
+  return [...TICKETS_KEY, "list", query] as const;
+}
+
+export function ticketDetailKey(id: string) {
+  return [...TICKETS_KEY, "detail", id] as const;
+}
+
+export function useTicketList(query: ListQuery): UseQueryResult<TicketListResponse, ApiError> {
+  return useQuery<TicketListResponse, ApiError>({
+    queryKey: ticketListKey(query),
+    queryFn: ({ signal }) => listTickets(query, signal),
+  });
+}
+
+export function useTicket(id: string | undefined): UseQueryResult<Ticket, ApiError> {
+  return useQuery<Ticket, ApiError>({
+    queryKey: ticketDetailKey(id ?? ""),
+    queryFn: ({ signal }) => getTicket(id as string, signal),
+    enabled: Boolean(id),
+  });
+}
+
+function invalidateLists(qc: ReturnType<typeof useQueryClient>) {
+  return qc.invalidateQueries({ queryKey: TICKETS_KEY });
+}
+
+export function useCreateTicket() {
+  const qc = useQueryClient();
+  return useMutation<Ticket, ApiError, TicketCreateInput>({
+    mutationFn: createTicket,
+    onSuccess: (ticket) => {
+      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      void invalidateLists(qc);
+    },
+  });
+}
+
+export function useUpdateTicket(id: string) {
+  const qc = useQueryClient();
+  return useMutation<Ticket, ApiError, TicketUpdateInput>({
+    mutationFn: (input) => updateTicket(id, input),
+    onSuccess: (ticket) => {
+      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      void invalidateLists(qc);
+    },
+  });
+}
+
+export function useTransitionTicket(id: string) {
+  const qc = useQueryClient();
+  return useMutation<Ticket, ApiError, TicketStatus>({
+    mutationFn: (status) => transitionTicket(id, status),
+    onSuccess: (ticket) => {
+      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      void invalidateLists(qc);
+    },
+  });
+}
+
+interface BoardTransitionVars {
+  id: string;
+  status: TicketStatus;
+}
+
+interface BoardTransitionContext {
+  previous?: TicketListResponse;
+}
+
+/** Optimistic transition for the board: flips the card's status in the
+ * cached list immediately, rolls back if the server rejects. */
+export function useBoardTransitionTicket(query: ListQuery) {
+  const qc = useQueryClient();
+  return useMutation<Ticket, ApiError, BoardTransitionVars, BoardTransitionContext>({
+    mutationFn: ({ id, status }) => transitionTicket(id, status),
+    onMutate: async ({ id, status }) => {
+      const key = ticketListKey(query);
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TicketListResponse>(key);
+      if (previous) {
+        qc.setQueryData<TicketListResponse>(key, {
+          ...previous,
+          items: previous.items.map((t) => (t.id === id ? { ...t, status } : t)),
+        });
+      }
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) {
+        qc.setQueryData(ticketListKey(query), ctx.previous);
+      }
+    },
+    onSettled: () => {
+      void invalidateLists(qc);
+    },
+  });
+}
+
+export function useDeleteTicket() {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: deleteTicket,
+    onSuccess: (_void, id) => {
+      qc.removeQueries({ queryKey: ticketDetailKey(id) });
+      void invalidateLists(qc);
+    },
+  });
+}

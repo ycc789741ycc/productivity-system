@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1.7
+#
+# Dev image: installs only third-party dependencies into /app/.venv. The
+# project source is bind-mounted at /app/src (compose) and resolved via
+# PYTHONPATH so edits on the host trigger uvicorn --reload inside the
+# container without rebuilding.
+
+FROM python:3.13-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.5.20 /uv /usr/local/bin/uv
+
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libffi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/src"
+
+EXPOSE 8000
+
+# Migrations are run by the `migrator` compose service before this container
+# starts (see docker-compose.yml). Keep the CMD focused on serving.
+CMD ["uvicorn", "ticket_system.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]

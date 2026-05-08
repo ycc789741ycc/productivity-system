@@ -1,0 +1,26 @@
+{
+  "skill_name": "review-mr",
+  "evals": [
+    {
+      "id": 1,
+      "name": "real-branch-review",
+      "prompt": "/review-mr",
+      "expected_output": "A markdown file at .claude/reviews/feature/DE-12994.md following the template in SKILL.md: header with base ref/merge-base/commit count/file count, a Summary section, findings grouped by category (correctness, security, performance, API compatibility, migration) with severity tags and file:line references, a Clean areas section, and a Commits list. Findings should describe what is wrong and why it matters, without code patches. The chat reply should be a one-sentence headline pointing to the file path.",
+      "files": [],
+      "assertions": [
+        {"id": "a1", "name": "Output file exists at the expected location"},
+        {"id": "a2", "name": "Header records base ref and merge-base SHA"},
+        {"id": "a3", "name": "Branch name appears in title and is correct"},
+        {"id": "a4", "name": "Has Summary section with substantive content"},
+        {"id": "a5", "name": "Findings are grouped by required categories"},
+        {"id": "a6", "name": "All findings cite file:line references"},
+        {"id": "a7", "name": "Findings use severity tags from the defined set"},
+        {"id": "a8", "name": "No code patches in findings"},
+        {"id": "a9", "name": "Has Clean areas section"},
+        {"id": "a10", "name": "Has Commits list"},
+        {"id": "a11", "name": "Diff scope is correct (merge-base, not full develop)"},
+        {"id": "a12", "name": "Review feels like a real review, not a checklist"}
+      ]
+    }
+  ]
+}

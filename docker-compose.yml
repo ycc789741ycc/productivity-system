@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tickets
+      POSTGRES_PASSWORD: tickets
+      POSTGRES_DB: tickets
+    ports:
+      - "5439:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tickets -d tickets"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # One-shot service: applies pending Alembic migrations, then exits. Backend
+  # waits for `service_completed_successfully` so it never starts against a
+  # stale schema. `make migrate` re-runs this container ad-hoc.
+  migrator:
+    image: ticket-system-backend:dev
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tickets:tickets@postgres:5432/tickets
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-please-change-me-development-only}
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+    command: ["alembic", "upgrade", "head"]
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    image: ticket-system-backend:dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tickets:tickets@postgres:5432/tickets
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      # Override with a strong value via the host shell or a root-level .env file.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-please-change-me-development-only}
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: lax
+      ENVIRONMENT: dev
+      # Comma-separated list of extra Origin values that may issue mutating
+      # requests (POST/PUT/PATCH/DELETE). Empty -> use built-in defaults
+      # (localhost / 127.0.0.1 on common ports). Set this when accessing
+      # the dev frontend from a LAN IP, an SSH tunnel, ngrok, etc.
+      CSRF_ALLOWED_ORIGINS: ${CSRF_ALLOWED_ORIGINS:-}
+    # Source is mounted from the host so uvicorn --reload picks up changes
+    # without a rebuild. .venv stays inside the image (not overlaid).
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+    ports:
+      - "8009:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    image: ticket-system-frontend:dev
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      # vite.config.ts reads BACKEND_URL to wire the dev-server proxy.
+      BACKEND_URL: http://backend:8000
+    # Bind-mount the source for HMR. Anonymous volume on node_modules
+    # preserves the install from the image (host platform may differ).
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "${FRONTEND_PORT:-8088}:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres_data:

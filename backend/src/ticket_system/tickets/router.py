@@ -1,0 +1,159 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ticket_system.auth import get_current_user
+from ticket_system.auth.models import User
+from ticket_system.db import get_session
+from ticket_system.tickets.lifecycle import (
+    InvalidTransitionError,
+    TicketPriority,
+    TicketStatus,
+)
+from ticket_system.tickets.schemas import (
+    TicketCreate,
+    TicketListResponse,
+    TicketRead,
+    TicketStatusUpdate,
+    TicketUpdate,
+)
+from ticket_system.tickets.service import (
+    CursorDecodeError,
+    InvalidParentError,
+    create_ticket,
+    delete_ticket,
+    get_ticket,
+    list_tickets,
+    transition_ticket,
+    update_ticket,
+)
+
+router = APIRouter(prefix="/tickets", tags=["tickets"])
+
+DbDep = Annotated[AsyncSession, Depends(get_session)]
+UserDep = Annotated[User, Depends(get_current_user)]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=TicketRead)
+async def create_ticket_endpoint(
+    payload: TicketCreate, db: DbDep, current_user: UserDep
+) -> TicketRead:
+    try:
+        ticket = await create_ticket(
+            db,
+            current_user.id,
+            title=payload.title,
+            description=payload.description,
+            priority=payload.priority,
+            parent_id=payload.parent_id,
+            start_at=payload.start_at,
+            due_at=payload.due_at,
+        )
+    except InvalidParentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    return TicketRead.model_validate(ticket)
+
+
+@router.get("", response_model=TicketListResponse)
+async def list_tickets_endpoint(
+    db: DbDep,
+    current_user: UserDep,
+    status_filter: Annotated[TicketStatus | None, Query(alias="status")] = None,
+    priority: Annotated[TicketPriority | None, Query()] = None,
+    cursor: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> TicketListResponse:
+    try:
+        page = await list_tickets(
+            db,
+            current_user.id,
+            status=status_filter,
+            priority=priority,
+            cursor=cursor,
+            limit=limit,
+        )
+    except CursorDecodeError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return TicketListResponse(
+        items=[TicketRead.model_validate(t) for t in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get("/{ticket_id}", response_model=TicketRead)
+async def get_ticket_endpoint(ticket_id: uuid.UUID, db: DbDep, current_user: UserDep) -> TicketRead:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    return TicketRead.model_validate(ticket)
+
+
+@router.patch("/{ticket_id}", response_model=TicketRead)
+async def update_ticket_endpoint(
+    ticket_id: uuid.UUID,
+    payload: TicketUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> TicketRead:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+
+    data = payload.model_dump(exclude_unset=True)
+
+    try:
+        ticket = await update_ticket(
+            db,
+            current_user.id,
+            ticket,
+            title=data.get("title"),
+            priority=data.get("priority"),
+            description=data.get("description"),
+            description_provided="description" in data,
+            parent_id=data.get("parent_id"),
+            parent_id_provided="parent_id" in data,
+            start_at=data.get("start_at"),
+            due_at=data.get("due_at"),
+            due_at_provided="due_at" in data,
+        )
+    except InvalidParentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    return TicketRead.model_validate(ticket)
+
+
+@router.delete("/{ticket_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_ticket_endpoint(
+    ticket_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> Response:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    await delete_ticket(db, ticket)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{ticket_id}/status", response_model=TicketRead)
+async def transition_status(
+    ticket_id: uuid.UUID,
+    payload: TicketStatusUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> TicketRead:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    try:
+        ticket = await transition_ticket(db, ticket, payload.status)
+    except InvalidTransitionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return TicketRead.model_validate(ticket)

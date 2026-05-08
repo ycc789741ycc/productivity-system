@@ -1,0 +1,130 @@
+import asyncio
+import os
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    async_sessionmaker,
+    create_async_engine,
+)
+from testcontainers.postgres import PostgresContainer
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope="session")
+def _postgres() -> Iterator[PostgresContainer]:
+    with PostgresContainer("postgres:16-alpine", driver="asyncpg") as container:
+        yield container
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _env(_postgres: PostgresContainer) -> Iterator[None]:
+    overrides = {
+        "DATABASE_URL": _postgres.get_connection_url(),
+        "ADMIN_USERNAME": "tester",
+        "ADMIN_PASSWORD": "supersecret-please-change",
+        "COOKIE_SECURE": "false",
+        "ENVIRONMENT": "test",
+        "SESSION_COOKIE_NAME": "tk_session",
+    }
+    saved = {k: os.environ.get(k) for k in overrides}
+    os.environ.update(overrides)
+
+    from ticket_system.config import get_settings
+
+    get_settings.cache_clear()
+
+    yield
+
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    get_settings.cache_clear()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrations(_env: None) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(str(BACKEND_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    command.upgrade(cfg, "head")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _bootstrap_admin(_migrations: None) -> None:
+    from ticket_system.auth.service import bootstrap_admin
+    from ticket_system.config import get_settings
+
+    async def run() -> None:
+        eng = create_async_engine(get_settings().database_url, future=True)
+        try:
+            async with async_sessionmaker(eng, expire_on_commit=False)() as db:
+                await bootstrap_admin(db, get_settings())
+        finally:
+            await eng.dispose()
+
+    asyncio.run(run())
+
+
+@pytest_asyncio.fixture
+async def _engine() -> AsyncIterator[AsyncEngine]:
+    from ticket_system.config import get_settings
+
+    eng = create_async_engine(get_settings().database_url, future=True)
+    try:
+        yield eng
+    finally:
+        await eng.dispose()
+
+
+@pytest_asyncio.fixture
+async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
+    yield
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+    async with factory() as db:
+        await db.execute(text("TRUNCATE TABLE tickets, sessions"))
+        await db.commit()
+
+
+@pytest_asyncio.fixture
+async def client(_truncate: None, _engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
+    from ticket_system.db import get_session
+    from ticket_system.main import create_app
+
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+
+    async def _override_get_session() -> AsyncIterator[object]:
+        async with factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    app = create_app()
+    app.dependency_overrides[get_session] = _override_get_session
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+        yield c
+
+
+@pytest_asyncio.fixture
+async def authed_client(client: AsyncClient) -> AsyncClient:
+    resp = await client.post(
+        "/api/v1/sessions",
+        json={"username": "tester", "password": "supersecret-please-change"},
+    )
+    assert resp.status_code == 201
+    return client

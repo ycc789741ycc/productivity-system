@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy import (
+    Enum as SAEnum,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ticket_system.db import Base
+from ticket_system.tickets.lifecycle import TicketPriority, TicketStatus
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[TicketStatus] = mapped_column(
+        SAEnum(
+            TicketStatus,
+            name="ticket_status",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=False,
+        default=TicketStatus.OPEN,
+    )
+    priority: Mapped[TicketPriority] = mapped_column(
+        SAEnum(
+            TicketPriority,
+            name="ticket_priority",
+            values_callable=lambda enum: [member.value for member in enum],
+        ),
+        nullable=False,
+        default=TicketPriority.MEDIUM,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Hierarchy: a child references its parent. Roots have parent_id = None.
+    # ON DELETE SET NULL implements the "promote children to root" semantics.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tickets.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    parent: Mapped[Ticket | None] = relationship(
+        back_populates="children",
+        remote_side="Ticket.id",
+        foreign_keys=lambda: [Ticket.parent_id],
+    )
+    children: Mapped[list[Ticket]] = relationship(
+        back_populates="parent",
+        foreign_keys=lambda: [Ticket.parent_id],
+    )
+
+    # Scheduled timeline (independent from status lifecycle): start_at drives
+    # the Gantt bar's left edge; due_at is optional and may be open-ended.
+    start_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("ix_tickets_owner_created", "owner_id", "created_at", "id"),)
