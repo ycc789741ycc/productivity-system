@@ -146,6 +146,36 @@ label > span {
   text-decoration: none;
 }
 
+.app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.app-nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.app-nav-link {
+  color: var(--muted);
+  font-size: 0.95rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.app-nav-link:hover {
+  color: var(--text);
+  background: #f1f3f5;
+  text-decoration: none;
+}
+
+.app-nav-link.is-active {
+  color: var(--accent);
+  background: #eff6ff;
+}
+
 .app-header-right {
   display: flex;
   align-items: center;

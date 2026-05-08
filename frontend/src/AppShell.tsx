@@ -1,18 +1,37 @@
-import { Link, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
 
 export function AppShell() {
   const session = useCurrentSession();
   const logout = useLogout();
+  const isAuthenticated = Boolean(session.data);
 
   return (
     <div className="app-shell">
       <header className="app-header">
-        <Link to="/tickets" className="brand">
-          Tickets
-        </Link>
-        {session.data ? (
+        <div className="app-header-left">
+          <Link to="/" className="brand">
+            Productivity System
+          </Link>
+          {isAuthenticated ? (
+            <nav className="app-nav" aria-label="Primary">
+              <NavLink
+                to="/tickets"
+                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
+              >
+                Tickets
+              </NavLink>
+              <NavLink
+                to="/news"
+                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
+              >
+                News
+              </NavLink>
+            </nav>
+          ) : null}
+        </div>
+        {isAuthenticated && session.data ? (
           <div className="app-header-right">
             <span className="muted">{session.data.user.username}</span>
             <button
