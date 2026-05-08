@@ -44,7 +44,8 @@ function SubscriptionRow({ sub }: { sub: NewsSubscription }) {
             {sub.source_url}
           </p>
           <p className="ticket-card-meta muted">
-            Last fetched: {formatTimestamp(sub.last_fetched_at)}
+            Top K: <strong>{sub.max_articles}</strong> · Last fetched:{" "}
+            {formatTimestamp(sub.last_fetched_at)}
           </p>
           {sub.last_error ? (
             <p className="error" role="alert">

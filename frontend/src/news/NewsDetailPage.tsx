@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { NewsEditForm } from "./NewsEditForm";
 import { useNewsSubscription, useRefreshNewsSubscription } from "./queries";
 import type { NewsAIProvider, NewsPost } from "./types";
 import { formatTimestamp } from "./utils";
@@ -49,6 +51,7 @@ export function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
   const detail = useNewsSubscription(id);
   const refresh = useRefreshNewsSubscription();
+  const [editing, setEditing] = useState(false);
 
   if (!id) return <div className="error">Invalid subscription</div>;
   if (detail.isPending) return <div className="loading">Loading…</div>;
@@ -71,6 +74,9 @@ export function NewsDetailPage() {
       <header className="page-header">
         <h1>{subscription.name}</h1>
         <div className="page-header-actions">
+          <button type="button" className="secondary" onClick={() => setEditing((v) => !v)}>
+            {editing ? "Close" : "Edit"}
+          </button>
           <button
             type="button"
             onClick={() => refresh.mutate(subscription.id)}
@@ -81,11 +87,22 @@ export function NewsDetailPage() {
         </div>
       </header>
 
+      {editing ? (
+        <NewsEditForm
+          subscription={subscription}
+          onCancel={() => setEditing(false)}
+          onSaved={() => setEditing(false)}
+        />
+      ) : null}
+
       <div className="card">
         <p className="muted" style={{ wordBreak: "break-all" }}>
           {subscription.source_url}
         </p>
-        <p className="muted">Last fetched: {formatTimestamp(subscription.last_fetched_at)}</p>
+        <p className="muted">
+          Top K: <strong>{subscription.max_articles}</strong> · Last fetched:{" "}
+          {formatTimestamp(subscription.last_fetched_at)}
+        </p>
         {subscription.last_error ? (
           <p className="error" role="alert">
             {subscription.last_error}
