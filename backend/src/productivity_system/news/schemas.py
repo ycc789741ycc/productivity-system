@@ -11,10 +11,31 @@ class SubscriptionCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     source_url: AnyHttpUrl
+    # Top-K cap for the most recent articles to keep per fetch.
+    max_articles: int = Field(default=20, ge=1, le=200)
 
     @field_validator("name")
     @classmethod
     def _strip_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("name cannot be blank")
+        return stripped
+
+
+class SubscriptionUpdate(BaseModel):
+    """PATCH payload for editing a subscription. All fields optional."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    max_articles: int | None = Field(default=None, ge=1, le=200)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         stripped = value.strip()
         if not stripped:
             raise ValueError("name cannot be blank")
@@ -27,6 +48,7 @@ class SubscriptionRead(BaseModel):
     id: uuid.UUID
     name: str
     source_url: str
+    max_articles: int
     created_at: datetime
     updated_at: datetime
     last_fetched_at: datetime | None
@@ -64,3 +86,17 @@ class RefreshResponse(BaseModel):
     new_post_count: int
     skipped_count: int
     error: str | None
+
+
+class DigestRead(BaseModel):
+    """Latest cross-subscription digest for the user."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    content: str
+    generated_at: datetime
+    # Echo back the prompt that was active so the UI can populate the
+    # editor without a second round-trip. ``is_default`` distinguishes
+    # "user explicitly set this prompt" from "we used the built-in".
+    prompt: str
+    is_default_prompt: bool

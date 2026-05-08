@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -10,17 +11,25 @@ from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.config import Settings, get_settings
 from productivity_system.db import get_session
+from productivity_system.news.digest import (
+    DEFAULT_PROMPT,
+    NoSubscribedPostsError,
+    generate_digest,
+    get_digest,
+)
 from productivity_system.news.extractor import ArticleExtractor, ReadabilityArticleExtractor
 from productivity_system.news.fetcher import SafeFetcher
 from productivity_system.news.pipeline import run_subscription_fetch
 from productivity_system.news.scheduler import NewsScheduler
 from productivity_system.news.schemas import (
+    DigestRead,
     PostRead,
     RefreshResponse,
     SubscriptionCreate,
     SubscriptionDetailResponse,
     SubscriptionListResponse,
     SubscriptionRead,
+    SubscriptionUpdate,
 )
 from productivity_system.news.service import (
     SubscriptionConflictError,
@@ -29,8 +38,10 @@ from productivity_system.news.service import (
     get_subscription,
     list_posts,
     list_subscriptions,
+    update_subscription,
 )
 from productivity_system.news.summarizer import Summarizer, build_summarizer
+from productivity_system.news.summarizer.generate import DigestGenerationError
 from productivity_system.user_settings.service import get_or_none, resolve_ai_config
 
 router = APIRouter(prefix="/news", tags=["news"])
@@ -89,6 +100,7 @@ async def create_subscription_endpoint(
             current_user.id,
             name=payload.name,
             source_url=str(payload.source_url),
+            max_articles=payload.max_articles,
         )
     except SubscriptionConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -115,6 +127,29 @@ async def get_subscription_endpoint(
         ai_provider=provider,
         ai_model=model,
     )
+
+
+@router.patch(
+    "/subscriptions/{subscription_id}",
+    response_model=SubscriptionRead,
+)
+async def patch_subscription_endpoint(
+    subscription_id: uuid.UUID,
+    payload: SubscriptionUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> SubscriptionRead:
+    sub = await get_subscription(db, current_user.id, subscription_id)
+    if sub is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    data = payload.model_dump(exclude_unset=True)
+    sub = await update_subscription(
+        db,
+        sub,
+        name=data.get("name"),
+        max_articles=data.get("max_articles"),
+    )
+    return SubscriptionRead.model_validate(sub)
 
 
 @router.delete("/subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -163,7 +198,6 @@ async def refresh_subscription_endpoint(
             fetcher=fetcher,
             extractor=extractor,
             summarizer=summarizer,
-            max_articles=settings.news_fetch_max_articles,
             concurrency=settings.news_fetch_concurrency,
         )
     return RefreshResponse(
@@ -172,3 +206,61 @@ async def refresh_subscription_endpoint(
         skipped_count=outcome.skipped_count,
         error=outcome.error,
     )
+
+
+def _digest_to_read(
+    user_settings_digest_prompt: str | None,
+    content: str,
+    generated_at: datetime,
+) -> DigestRead:
+    is_default = not user_settings_digest_prompt
+    return DigestRead(
+        content=content,
+        generated_at=generated_at,
+        prompt=user_settings_digest_prompt or DEFAULT_PROMPT,
+        is_default_prompt=is_default,
+    )
+
+
+@router.get("/digest", response_model=DigestRead | None)
+async def get_digest_endpoint(
+    db: DbDep, current_user: UserDep
+) -> DigestRead | None:
+    digest = await get_digest(db, current_user.id)
+    if digest is None:
+        return None
+    user_settings_row = await get_or_none(db, current_user.id)
+    return _digest_to_read(
+        user_settings_row.digest_prompt if user_settings_row else None,
+        digest.content,
+        digest.generated_at,
+    )
+
+
+@router.post("/digest", response_model=DigestRead)
+async def generate_digest_endpoint(
+    db: DbDep, current_user: UserDep, settings: SettingsDep
+) -> DigestRead:
+    try:
+        digest = await generate_digest(db, settings, current_user.id)
+    except NoSubscribedPostsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    except DigestGenerationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
+        ) from exc
+    user_settings_row = await get_or_none(db, current_user.id)
+    return _digest_to_read(
+        user_settings_row.digest_prompt if user_settings_row else None,
+        digest.content,
+        digest.generated_at,
+    )
+
+
+@router.get("/digest/default-prompt", response_model=str)
+async def get_default_digest_prompt() -> str:
+    """Expose the built-in default so the UI can show it in the editor
+    placeholder and as a 'reset to default' button."""
+    return DEFAULT_PROMPT

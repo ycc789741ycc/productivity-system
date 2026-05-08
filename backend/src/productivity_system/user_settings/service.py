@@ -105,6 +105,7 @@ async def get_settings_view(
         api_key_configured=bool(api_plain),
         api_key_last4=_last4(api_plain),
         available_models=_available_models(),
+        digest_prompt=row.digest_prompt if row else None,
         updated_at=row.updated_at if row else None,
     )
 
@@ -147,6 +148,13 @@ async def upsert_settings(
             row.api_key_encrypted = None
         elif isinstance(raw, str):
             row.api_key_encrypted = encrypt_secret(settings, raw)
+
+    if "digest_prompt" in payload:
+        raw_prompt = payload["digest_prompt"]
+        # None or "" clears the override — fall back to the built-in default.
+        row.digest_prompt = (
+            raw_prompt.strip() if isinstance(raw_prompt, str) and raw_prompt.strip() else None
+        )
 
     await db.flush()
     await db.refresh(row)

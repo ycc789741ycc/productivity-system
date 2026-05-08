@@ -98,7 +98,10 @@ async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
     factory = async_sessionmaker(_engine, expire_on_commit=False)
     async with factory() as db:
         await db.execute(
-            text("TRUNCATE TABLE user_settings, news_posts, news_subscriptions, tickets, sessions")
+            text(
+                "TRUNCATE TABLE news_digests, user_settings, news_posts, "
+                "news_subscriptions, tickets, sessions"
+            )
         )
         await db.commit()
 

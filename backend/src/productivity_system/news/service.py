@@ -44,14 +44,36 @@ async def create_subscription(
     *,
     name: str,
     source_url: str,
+    max_articles: int = 20,
 ) -> NewsSubscription:
-    sub = NewsSubscription(owner_id=owner_id, name=name, source_url=source_url)
+    sub = NewsSubscription(
+        owner_id=owner_id,
+        name=name,
+        source_url=source_url,
+        max_articles=max_articles,
+    )
     db.add(sub)
     try:
         await db.flush()
     except IntegrityError as exc:
         await db.rollback()
         raise SubscriptionConflictError("subscription with this source URL already exists") from exc
+    await db.refresh(sub)
+    return sub
+
+
+async def update_subscription(
+    db: AsyncSession,
+    sub: NewsSubscription,
+    *,
+    name: str | None = None,
+    max_articles: int | None = None,
+) -> NewsSubscription:
+    if name is not None:
+        sub.name = name
+    if max_articles is not None:
+        sub.max_articles = max_articles
+    await db.flush()
     await db.refresh(sub)
     return sub
 

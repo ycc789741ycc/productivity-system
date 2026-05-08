@@ -6,9 +6,12 @@ interface Props {
   onCreated?: () => void;
 }
 
+const DEFAULT_MAX_ARTICLES = 20;
+
 export function NewsCreateForm({ onCreated }: Props) {
   const [name, setName] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
+  const [maxArticles, setMaxArticles] = useState<number>(DEFAULT_MAX_ARTICLES);
   const create = useCreateNewsSubscription();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -17,11 +20,12 @@ export function NewsCreateForm({ onCreated }: Props) {
     const trimmedUrl = sourceUrl.trim();
     if (!trimmedName || !trimmedUrl) return;
     create.mutate(
-      { name: trimmedName, source_url: trimmedUrl },
+      { name: trimmedName, source_url: trimmedUrl, max_articles: maxArticles },
       {
         onSuccess: () => {
           setName("");
           setSourceUrl("");
+          setMaxArticles(DEFAULT_MAX_ARTICLES);
           onCreated?.();
         },
       },
@@ -50,6 +54,16 @@ export function NewsCreateForm({ onCreated }: Props) {
           onChange={(e) => setSourceUrl(e.target.value)}
           placeholder="https://example.com/blog"
           required
+        />
+      </label>
+      <label>
+        <span>Top K (most-recent articles to fetch)</span>
+        <input
+          type="number"
+          min={1}
+          max={200}
+          value={maxArticles}
+          onChange={(e) => setMaxArticles(Number(e.target.value) || DEFAULT_MAX_ARTICLES)}
         />
       </label>
       {create.error ? (

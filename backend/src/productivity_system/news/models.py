@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -35,6 +36,12 @@ class NewsSubscription(Base):
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    # Top-K cap on how many of the most-recent articles to keep per fetch
+    # for this subscription. Defaults to 20 to match the original global
+    # cap; users can tune it down on noisier feeds or up to 200.
+    max_articles: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=20, server_default="20"
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -98,4 +105,25 @@ class NewsPost(Base):
     __table_args__ = (
         UniqueConstraint("subscription_id", "url", name="uq_news_post_sub_url"),
         Index("ix_news_post_sub_fetched", "subscription_id", "fetched_at", "id"),
+    )
+
+
+class NewsDigest(Base):
+    """A free-form AI-generated summary across all of a user's subscriptions.
+
+    One row per user (the latest digest). Regenerating overwrites it.
+    Content is plain prose (NOT bullets) shaped by the user's prompt
+    (or the built-in default focused on tech trends).
+    """
+
+    __tablename__ = "news_digests"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

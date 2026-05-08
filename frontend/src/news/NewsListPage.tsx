@@ -91,6 +91,9 @@ export function NewsListPage() {
       <header className="page-header">
         <h1>News</h1>
         <div className="page-header-actions">
+          <Link to="/news/digest" className="app-nav-link">
+            Digest
+          </Link>
           <button type="button" onClick={() => setShowForm((v) => !v)}>
             {showForm ? "Close" : "New subscription"}
           </button>

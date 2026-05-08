@@ -91,13 +91,17 @@ async def run_subscription_fetch(
     fetcher: SafeFetcher,
     extractor: ArticleExtractor,
     summarizer: Summarizer,
-    max_articles: int,
     concurrency: int,
 ) -> FetchOutcome:
-    """Run one fetch cycle. Commits its own writes."""
+    """Run one fetch cycle. Commits its own writes.
+
+    The article-discovery cap (top-K most-recent links) comes from
+    ``subscription.max_articles`` so each user can tune it per source.
+    """
     sub = await db.get(NewsSubscription, subscription_id)
     if sub is None:
         return FetchOutcome(subscription_id, 0, 0, "subscription missing")
+    max_articles = sub.max_articles
 
     # Fetch the homepage; an error here is the only thing that fails the cycle.
     try:

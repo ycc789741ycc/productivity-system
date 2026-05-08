@@ -43,6 +43,10 @@ class UserSettingsRead(BaseModel):
     api_key_configured: bool
     api_key_last4: str | None
     available_models: dict[str, list[str]]
+    # User-tuned digest prompt; ``None`` when the user hasn't overridden
+    # the built-in default. The News digest page can fetch the actual
+    # default text via /api/v1/news/digest/default-prompt.
+    digest_prompt: str | None
     updated_at: datetime | None
 
 
@@ -55,3 +59,6 @@ class UserSettingsUpdate(BaseModel):
     news_ai_provider: ProviderChoice | None = None
     news_ai_model: str | None = Field(default=None, max_length=64)
     api_key: str | None = Field(default=None, max_length=512)
+    # Empty string clears the override (back to default). Cap matches a
+    # generous prompt size; UI should enforce something smaller.
+    digest_prompt: str | None = Field(default=None, max_length=4000)

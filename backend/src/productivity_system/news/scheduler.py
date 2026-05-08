@@ -130,7 +130,6 @@ class NewsScheduler:
                     fetcher=fetcher,
                     extractor=self._extractor,
                     summarizer=summarizer,
-                    max_articles=self._settings.news_fetch_max_articles,
                     concurrency=self._settings.news_fetch_concurrency,
                 )
         if outcome.error:

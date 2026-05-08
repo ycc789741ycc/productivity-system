@@ -4,6 +4,7 @@ export interface NewsSubscription {
   id: string;
   name: string;
   source_url: string;
+  max_articles: number;
   created_at: string;
   updated_at: string;
   last_fetched_at: string | null;
@@ -44,4 +45,17 @@ export interface NewsRefreshResponse {
 export interface NewsSubscriptionCreateInput {
   name: string;
   source_url: string;
+  max_articles?: number;
+}
+
+export interface NewsSubscriptionUpdateInput {
+  name?: string;
+  max_articles?: number;
+}
+
+export interface NewsDigest {
+  content: string;
+  generated_at: string;
+  prompt: string;
+  is_default_prompt: boolean;
 }
