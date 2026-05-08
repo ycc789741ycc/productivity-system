@@ -27,15 +27,19 @@ ARCHIVE_AFTER = timedelta(days=7)
 ArchiveFilter = Literal["active", "archived", "all"]
 
 
+_TERMINAL_STATUSES = (TicketStatus.DONE, TicketStatus.FAILED)
+
+
 def _archived_predicate(threshold: datetime) -> ColumnElement[bool]:
     """A row is archived iff the user manually archived it (archived_at
-    set) OR it's terminal-Done with a resolved_at that crossed the auto
-    threshold. We require ``IS NOT NULL`` on the time columns so a NULL
-    never sneaks into either bucket via three-valued logic."""
+    set) OR it reached a terminal state (Done or Failed) with a
+    resolved_at that crossed the auto threshold. We require
+    ``IS NOT NULL`` on the time columns so a NULL never sneaks into
+    either bucket via three-valued logic."""
     return or_(
         Ticket.archived_at.is_not(None),
         and_(
-            Ticket.status == TicketStatus.DONE,
+            Ticket.status.in_(_TERMINAL_STATUSES),
             Ticket.resolved_at.is_not(None),
             Ticket.resolved_at <= threshold,
         ),
@@ -257,9 +261,11 @@ async def set_archived(db: AsyncSession, ticket: Ticket, archived: bool) -> Tick
         ticket.archived_at = datetime.now(UTC)
     else:
         ticket.archived_at = None
-        if ticket.status == TicketStatus.DONE:
+        if ticket.status in _TERMINAL_STATUSES:
             # Replay the lifecycle so the (status, resolved_at) pair
-            # stays consistent with apply_transition's contract.
+            # stays consistent with apply_transition's contract. Done
+            # and Failed are both terminal states that auto-archive,
+            # and both transition cleanly back to Open.
             transition_result = apply_transition(ticket.status, TicketStatus.OPEN)
             ticket.status = transition_result.new_status
             ticket.resolved_at = transition_result.resolved_at

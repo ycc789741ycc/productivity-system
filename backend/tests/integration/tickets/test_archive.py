@@ -107,17 +107,53 @@ async def test_reopening_unarchives(authed_client: AsyncClient, _backdate: Backd
 
 
 @pytest.mark.usefixtures("_truncate")
-async def test_failed_tickets_do_not_archive(
+async def test_old_failed_tickets_archive(
     authed_client: AsyncClient, _backdate: BackdateFn
 ) -> None:
-    """Only Done qualifies for the auto-archive bucket; old Failed stays active."""
+    """Failed tickets follow the same auto-archive rule as Done."""
     create = await authed_client.post(f"{API}/tickets", json={"title": "old failed"})
     tid = create.json()["id"]
     await authed_client.put(f"{API}/tickets/{tid}/status", json={"status": "Failed"})
     await _backdate(tid, datetime.now(UTC) - timedelta(days=30))
 
     active = (await authed_client.get(f"{API}/tickets")).json()
+    assert all(t["id"] != tid for t in active["items"])
+    archived_only = (
+        await authed_client.get(f"{API}/tickets", params={"archived": "archived"})
+    ).json()
+    assert any(t["id"] == tid for t in archived_only["items"])
+
+
+@pytest.mark.usefixtures("_truncate")
+async def test_recent_failed_tickets_stay_active(
+    authed_client: AsyncClient, _backdate: BackdateFn
+) -> None:
+    """A just-failed ticket should not be archived yet."""
+    create = await authed_client.post(f"{API}/tickets", json={"title": "fresh failed"})
+    tid = create.json()["id"]
+    await authed_client.put(f"{API}/tickets/{tid}/status", json={"status": "Failed"})
+    # resolved_at is now() — well within the archive window.
+
+    active = (await authed_client.get(f"{API}/tickets")).json()
     assert any(t["id"] == tid for t in active["items"])
+
+
+@pytest.mark.usefixtures("_truncate")
+async def test_unarchive_auto_archived_failed_reopens(
+    authed_client: AsyncClient, _backdate: BackdateFn
+) -> None:
+    """Unarchiving an auto-archived Failed ticket reopens it to Open."""
+    create = await authed_client.post(f"{API}/tickets", json={"title": "stale-failed"})
+    tid = create.json()["id"]
+    await authed_client.put(f"{API}/tickets/{tid}/status", json={"status": "Failed"})
+    await _backdate(tid, datetime.now(UTC) - timedelta(days=14))
+
+    unarchive = await authed_client.put(f"{API}/tickets/{tid}/archive", json={"archived": False})
+    assert unarchive.status_code == 200
+    body = unarchive.json()
+    assert body["archived_at"] is None
+    assert body["status"] == "Open"
+    assert body["resolved_at"] is None
 
 
 @pytest.mark.usefixtures("_truncate")
