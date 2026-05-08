@@ -30,7 +30,8 @@ from productivity_system.news.extractor import (
 from productivity_system.news.fetcher import SafeFetcher
 from productivity_system.news.models import NewsSubscription
 from productivity_system.news.pipeline import run_subscription_fetch
-from productivity_system.news.summarizer import Summarizer, build_summarizer
+from productivity_system.news.summarizer import build_summarizer
+from productivity_system.user_settings.service import get_or_none, resolve_ai_config
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +49,10 @@ class NewsScheduler:
         settings: Settings,
         session_factory: async_sessionmaker[AsyncSession],
         extractor: ArticleExtractor | None = None,
-        summarizer: Summarizer | None = None,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
         self._extractor = extractor or ReadabilityArticleExtractor()
-        self._summarizer = summarizer or build_summarizer(settings)
         self._scheduler = AsyncIOScheduler(timezone="UTC")
         self._started = False
 
@@ -111,22 +110,29 @@ class NewsScheduler:
             self.register_subscription(sub_id)
 
     async def _run_job(self, subscription_id: uuid.UUID) -> None:
-        async with (
-            self._session_factory() as session,
-            SafeFetcher(
+        # Resolve summarizer per-job so per-user keys take effect without
+        # needing to restart the scheduler when a user updates them.
+        async with self._session_factory() as session:
+            sub = await session.get(NewsSubscription, subscription_id)
+            if sub is None:
+                logger.info("news fetch job %s: subscription gone, skipping", subscription_id)
+                return
+            user_settings_row = await get_or_none(session, sub.owner_id)
+            ai_config = resolve_ai_config(self._settings, user_settings_row)
+            summarizer = build_summarizer(ai_config)
+            async with SafeFetcher(
                 timeout_seconds=self._settings.news_http_timeout_seconds,
                 max_bytes=self._settings.news_http_max_bytes,
-            ) as fetcher,
-        ):
-            outcome = await run_subscription_fetch(
-                session,
-                subscription_id=subscription_id,
-                fetcher=fetcher,
-                extractor=self._extractor,
-                summarizer=self._summarizer,
-                max_articles=self._settings.news_fetch_max_articles,
-                concurrency=self._settings.news_fetch_concurrency,
-            )
+            ) as fetcher:
+                outcome = await run_subscription_fetch(
+                    session,
+                    subscription_id=subscription_id,
+                    fetcher=fetcher,
+                    extractor=self._extractor,
+                    summarizer=summarizer,
+                    max_articles=self._settings.news_fetch_max_articles,
+                    concurrency=self._settings.news_fetch_concurrency,
+                )
         if outcome.error:
             logger.warning("news fetch for %s failed: %s", subscription_id, outcome.error)
         else:

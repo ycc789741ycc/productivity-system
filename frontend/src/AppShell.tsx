@@ -34,6 +34,16 @@ export function AppShell() {
         {isAuthenticated && session.data ? (
           <div className="app-header-right">
             <span className="muted">{session.data.user.username}</span>
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                isActive ? "app-icon-button is-active" : "app-icon-button"
+              }
+              aria-label="Settings"
+              title="Settings"
+            >
+              <span aria-hidden="true">⚙</span>
+            </NavLink>
             <button
               type="button"
               className="secondary"

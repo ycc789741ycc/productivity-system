@@ -24,7 +24,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe("NewsListPage", () => {
   it("renders empty state and provider notice when no subscriptions exist", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [], ai_provider: "none" }));
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ items: [], ai_provider: "none", ai_model: null }),
+    );
 
     renderWithProviders(<NewsListPage />);
 
@@ -32,10 +34,11 @@ describe("NewsListPage", () => {
       expect(screen.getByRole("heading", { level: 1, name: "News" })).toBeInTheDocument();
     });
     expect(screen.getByText(/No subscriptions yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI summarization is disabled/i)).toBeInTheDocument();
+    expect(screen.getByText(/AI summaries:/i)).toBeInTheDocument();
+    expect(screen.getByText("Disabled")).toBeInTheDocument();
   });
 
-  it("renders subscriptions returned from the API", async () => {
+  it("shows the active provider when one is configured", async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
         items: [
@@ -50,12 +53,16 @@ describe("NewsListPage", () => {
           },
         ],
         ai_provider: "claude",
+        ai_model: "claude-haiku-4-5",
       }),
     );
 
     renderWithProviders(<NewsListPage />);
 
     expect(await screen.findByRole("link", { name: "Example Blog" })).toBeInTheDocument();
-    expect(screen.queryByText(/AI summarization is disabled/i)).not.toBeInTheDocument();
+    // "Enabled" status shown with the actual model identifier.
+    expect(screen.getByText("Enabled")).toBeInTheDocument();
+    expect(screen.getByText("claude-haiku-4-5")).toBeInTheDocument();
+    expect(screen.queryByText("Disabled")).not.toBeInTheDocument();
   });
 });

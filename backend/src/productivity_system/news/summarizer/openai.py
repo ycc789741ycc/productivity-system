@@ -11,23 +11,30 @@ from productivity_system.news.summarizer._prompt import (
     build_user_prompt,
     parse_bullets,
 )
+from productivity_system.news.summarizer.models import default_model_for
 
 logger = logging.getLogger(__name__)
 
-_MODEL = "gpt-4o-mini"
 _MAX_TOKENS = 600
 
 
 class OpenAISummarizer:
-    def __init__(self, api_key: str, *, client: AsyncOpenAI | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        model: str | None = None,
+        client: AsyncOpenAI | None = None,
+    ) -> None:
         self._client = client or AsyncOpenAI(api_key=api_key)
+        self._model = model or default_model_for("openai") or "gpt-4o-mini"
 
     async def summarize(self, *, title: str, text: str) -> list[str]:
         if not text.strip():
             return []
         try:
             response = await self._client.chat.completions.create(
-                model=_MODEL,
+                model=self._model,
                 max_tokens=_MAX_TOKENS,
                 temperature=0.2,
                 messages=[

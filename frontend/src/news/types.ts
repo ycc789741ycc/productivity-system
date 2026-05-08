@@ -24,12 +24,14 @@ export interface NewsPost {
 export interface NewsSubscriptionListResponse {
   items: NewsSubscription[];
   ai_provider: NewsAIProvider;
+  ai_model: string | null;
 }
 
 export interface NewsSubscriptionDetailResponse {
   subscription: NewsSubscription;
   posts: NewsPost[];
   ai_provider: NewsAIProvider;
+  ai_model: string | null;
 }
 
 export interface NewsRefreshResponse {

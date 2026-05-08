@@ -51,6 +51,7 @@ describe("NewsDetailPage", () => {
           },
         ],
         ai_provider: "claude",
+        ai_model: "claude-haiku-4-5",
       }),
     );
 
@@ -86,6 +87,7 @@ describe("NewsDetailPage", () => {
         },
         posts: [],
         ai_provider: "none",
+        ai_model: null,
       }),
     );
 

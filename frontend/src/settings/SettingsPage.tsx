@@ -1,0 +1,237 @@
+import { useEffect, useState, type FormEvent } from "react";
+
+import { useUpdateUserSettings, useUserSettings } from "./queries";
+import type { ProviderChoice, UserSettingsUpdate } from "./types";
+
+const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string }[] = [
+  { value: "", label: "Use server default" },
+  { value: "claude", label: "Anthropic Claude" },
+  { value: "openai", label: "OpenAI" },
+];
+
+const PROVIDER_LABEL: Record<ProviderChoice, string> = {
+  claude: "Anthropic Claude",
+  openai: "OpenAI",
+  none: "Disabled",
+};
+
+function describeKeyState(configured: boolean, last4: string | null): string {
+  if (!configured) return "Not configured";
+  return last4 ? `Configured · ends in …${last4}` : "Configured";
+}
+
+export function SettingsPage() {
+  const settings = useUserSettings();
+  const update = useUpdateUserSettings();
+
+  const [provider, setProvider] = useState<"" | ProviderChoice>("");
+  const [model, setModel] = useState<string>("");
+  const [apiKey, setApiKey] = useState("");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (settings.data) {
+      setProvider(
+        settings.data.news_ai_provider === "none" ? "" : (settings.data.news_ai_provider ?? ""),
+      );
+      setModel(settings.data.news_ai_model ?? "");
+    }
+  }, [settings.data]);
+
+  if (settings.isPending) {
+    return <div className="loading">Loading settings…</div>;
+  }
+  if (settings.error) {
+    return (
+      <div className="error" role="alert">
+        Failed to load settings: {settings.error.detail ?? settings.error.message}
+      </div>
+    );
+  }
+
+  const data = settings.data;
+  const enabled = data.news_ai_enabled;
+  const savedProviderLabel: string =
+    data.news_ai_provider === null
+      ? `Using server default (${PROVIDER_LABEL[data.effective_provider]})`
+      : PROVIDER_LABEL[data.news_ai_provider];
+  // Models for the *currently-selected* provider in the form (which may
+  // differ from the persisted provider while the user is editing).
+  const modelOptions: string[] =
+    provider === "claude" || provider === "openai" ? (data.available_models?.[provider] ?? []) : [];
+  const modelDisplay: string =
+    data.effective_model ?? (data.effective_provider === "none" ? "—" : "default");
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setStatusMessage(null);
+    const payload: UserSettingsUpdate = {
+      news_ai_provider: provider === "" ? null : provider,
+      news_ai_model: model === "" ? null : model,
+    };
+    if (apiKey) payload.api_key = apiKey;
+    update.mutate(payload, {
+      onSuccess: () => {
+        setApiKey("");
+        setStatusMessage("Settings saved.");
+      },
+    });
+  }
+
+  function clearKey() {
+    setStatusMessage(null);
+    update.mutate(
+      { api_key: "" },
+      {
+        onSuccess: () => setStatusMessage("API key cleared."),
+      },
+    );
+  }
+
+  function toggleEnabled() {
+    setStatusMessage(null);
+    update.mutate(
+      { news_ai_enabled: !enabled },
+      {
+        onSuccess: () => {
+          setStatusMessage(enabled ? "AI summaries disabled." : "AI summaries enabled.");
+        },
+      },
+    );
+  }
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <h1>Settings</h1>
+      </header>
+
+      <form className="card" onSubmit={handleSubmit} aria-label="AI provider settings">
+        <div className="settings-card-header">
+          <h2>AI summary provider</h2>
+          <span
+            className={enabled ? "badge badge-done" : "badge badge-failed"}
+            aria-label={enabled ? "AI summaries enabled" : "AI summaries disabled"}
+          >
+            {enabled ? "Enabled" : "Disabled"}
+          </span>
+          <button
+            type="button"
+            className={enabled ? "secondary" : ""}
+            onClick={toggleEnabled}
+            disabled={update.isPending}
+            aria-pressed={enabled}
+          >
+            {update.isPending ? "Working…" : enabled ? "Disable" : "Enable"}
+          </button>
+        </div>
+
+        <dl className="settings-summary" aria-label="Current configuration">
+          <div>
+            <dt>Provider</dt>
+            <dd>{savedProviderLabel}</dd>
+          </div>
+          <div>
+            <dt>Model</dt>
+            <dd>
+              <code>{modelDisplay}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>API key</dt>
+            <dd>{describeKeyState(data.api_key_configured, data.api_key_last4)}</dd>
+          </div>
+        </dl>
+
+        <p className="muted">
+          Choose which model summarizes news posts for you. Per-user values override the server's
+          defaults. Saving runs a quick test call against the provider — your settings are persisted
+          only if it succeeds. Use the {enabled ? "Disable" : "Enable"} button above to toggle the
+          feature without losing your configuration.
+        </p>
+
+        <fieldset disabled={!enabled} className="settings-fieldset" aria-disabled={!enabled}>
+          <label>
+            <span>Provider</span>
+            <select
+              value={provider}
+              onChange={(e) => {
+                const next = e.target.value as "" | ProviderChoice;
+                setProvider(next);
+                // Switching providers clears any stale model selection so
+                // the dropdown shows the new provider's default first.
+                setModel("");
+              }}
+            >
+              {PROVIDER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {modelOptions.length > 0 ? (
+            <label>
+              <span>Model</span>
+              <select value={model} onChange={(e) => setModel(e.target.value)}>
+                <option value="">Use provider default ({modelOptions[0]})</option>
+                {modelOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+
+          <label>
+            <span>API key</span>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={data.api_key_configured ? "Leave blank to keep current" : "sk-…"}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+        </fieldset>
+
+        {update.error ? (
+          <div className="error" role="alert">
+            {update.error.detail ?? update.error.message}
+          </div>
+        ) : null}
+        {statusMessage ? (
+          <div className="muted" role="status">
+            {statusMessage}
+          </div>
+        ) : null}
+
+        <div className="row">
+          <button type="submit" disabled={update.isPending || !enabled}>
+            {update.isPending ? "Validating…" : "Save"}
+          </button>
+          {data.api_key_configured ? (
+            <button
+              type="button"
+              className="secondary"
+              onClick={clearKey}
+              disabled={update.isPending}
+            >
+              Clear key
+            </button>
+          ) : null}
+        </div>
+      </form>
+
+      <div className="card muted" role="note">
+        <p style={{ margin: 0 }}>
+          The key is encrypted before it's stored, never returned to the browser, and only ever
+          shown back as the last four characters for confirmation.
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -31,6 +31,7 @@ from productivity_system.news.service import (
     list_subscriptions,
 )
 from productivity_system.news.summarizer import Summarizer, build_summarizer
+from productivity_system.user_settings.service import get_or_none, resolve_ai_config
 
 router = APIRouter(prefix="/news", tags=["news"])
 
@@ -47,14 +48,27 @@ def get_news_scheduler(request: Request) -> NewsScheduler | None:
 SchedulerDep = Annotated[NewsScheduler | None, Depends(get_news_scheduler)]
 
 
+async def _effective_ai_status(
+    db: AsyncSession, settings: Settings, user_id: uuid.UUID
+) -> tuple[str, str | None]:
+    """Run the same env+user-override resolution the Settings page uses,
+    so the AI status the News pages display matches what's actually
+    going to run in the pipeline. Returns (provider, model)."""
+    user_settings_row = await get_or_none(db, user_id)
+    config = resolve_ai_config(settings, user_settings_row)
+    return config.provider, config.model
+
+
 @router.get("/subscriptions", response_model=SubscriptionListResponse)
 async def list_subscriptions_endpoint(
     db: DbDep, current_user: UserDep, settings: SettingsDep
 ) -> SubscriptionListResponse:
     subs = await list_subscriptions(db, current_user.id)
+    provider, model = await _effective_ai_status(db, settings, current_user.id)
     return SubscriptionListResponse(
         items=[SubscriptionRead.model_validate(s) for s in subs],
-        ai_provider=settings.news_ai_provider,
+        ai_provider=provider,
+        ai_model=model,
     )
 
 
@@ -94,10 +108,12 @@ async def get_subscription_endpoint(
     if sub is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
     posts = await list_posts(db, subscription_id)
+    provider, model = await _effective_ai_status(db, settings, current_user.id)
     return SubscriptionDetailResponse(
         subscription=SubscriptionRead.model_validate(sub),
         posts=[PostRead.model_validate(p) for p in posts],
-        ai_provider=settings.news_ai_provider,
+        ai_provider=provider,
+        ai_model=model,
     )
 
 
@@ -133,8 +149,10 @@ async def refresh_subscription_endpoint(
     if sub is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
 
+    user_settings_row = await get_or_none(db, current_user.id)
+    ai_config = resolve_ai_config(settings, user_settings_row)
     extractor: ArticleExtractor = ReadabilityArticleExtractor()
-    summarizer: Summarizer = build_summarizer(settings)
+    summarizer: Summarizer = build_summarizer(ai_config)
     async with SafeFetcher(
         timeout_seconds=settings.news_http_timeout_seconds,
         max_bytes=settings.news_http_max_bytes,

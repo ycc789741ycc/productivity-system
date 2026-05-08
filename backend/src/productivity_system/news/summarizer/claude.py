@@ -16,23 +16,30 @@ from productivity_system.news.summarizer._prompt import (
     build_user_prompt,
     parse_bullets,
 )
+from productivity_system.news.summarizer.models import default_model_for
 
 logger = logging.getLogger(__name__)
 
-_MODEL = "claude-haiku-4-5"
 _MAX_TOKENS = 600
 
 
 class ClaudeSummarizer:
-    def __init__(self, api_key: str, *, client: AsyncAnthropic | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        model: str | None = None,
+        client: AsyncAnthropic | None = None,
+    ) -> None:
         self._client = client or AsyncAnthropic(api_key=api_key)
+        self._model = model or default_model_for("claude") or "claude-haiku-4-5"
 
     async def summarize(self, *, title: str, text: str) -> list[str]:
         if not text.strip():
             return []
         try:
             message = await self._client.messages.create(
-                model=_MODEL,
+                model=self._model,
                 max_tokens=_MAX_TOKENS,
                 system=[
                     {

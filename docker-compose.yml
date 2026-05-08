@@ -32,6 +32,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://tickets:tickets@postgres:5432/tickets
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-please-change-me-development-only}
+      # Dev-only Fernet key. Generate a real one for prod with:
+      #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-50Nk6V3WuLw3c0_ufMKIByuqWorowRbN7j9HdNHrlXo=}
     volumes:
       - ./backend/src:/app/src
       - ./backend/alembic:/app/alembic
@@ -54,6 +57,8 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       # Override with a strong value via the host shell or a root-level .env file.
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-please-change-me-development-only}
+      # Override with a freshly generated Fernet key in prod.
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-50Nk6V3WuLw3c0_ufMKIByuqWorowRbN7j9HdNHrlXo=}
       COOKIE_SECURE: "false"
       COOKIE_SAMESITE: lax
       ENVIRONMENT: dev

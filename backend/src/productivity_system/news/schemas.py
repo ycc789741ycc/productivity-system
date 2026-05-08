@@ -36,6 +36,7 @@ class SubscriptionRead(BaseModel):
 class SubscriptionListResponse(BaseModel):
     items: list[SubscriptionRead]
     ai_provider: str
+    ai_model: str | None
 
 
 class PostRead(BaseModel):
@@ -55,6 +56,7 @@ class SubscriptionDetailResponse(BaseModel):
     subscription: SubscriptionRead
     posts: list[PostRead]
     ai_provider: str
+    ai_model: str | None
 
 
 class RefreshResponse(BaseModel):

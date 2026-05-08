@@ -35,6 +35,8 @@ def _env(_postgres: PostgresContainer) -> Iterator[None]:
         # Don't start an in-process scheduler during tests; news tests drive
         # the pipeline directly through the /refresh endpoint.
         "NEWS_SCHEDULER_ENABLED": "false",
+        # Fixed Fernet key so tests are deterministic.
+        "SETTINGS_ENCRYPTION_KEY": "50Nk6V3WuLw3c0_ufMKIByuqWorowRbN7j9HdNHrlXo=",
     }
     saved = {k: os.environ.get(k) for k in overrides}
     os.environ.update(overrides)
@@ -95,7 +97,9 @@ async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
     yield
     factory = async_sessionmaker(_engine, expire_on_commit=False)
     async with factory() as db:
-        await db.execute(text("TRUNCATE TABLE news_posts, news_subscriptions, tickets, sessions"))
+        await db.execute(
+            text("TRUNCATE TABLE user_settings, news_posts, news_subscriptions, tickets, sessions")
+        )
         await db.commit()
 
 

@@ -12,6 +12,7 @@ from productivity_system.health import router as health_router
 from productivity_system.news import router as news_router
 from productivity_system.news.scheduler import NewsScheduler
 from productivity_system.tickets import router as tickets_router
+from productivity_system.user_settings import router as user_settings_router
 
 
 @asynccontextmanager
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     v1.include_router(users_router)
     v1.include_router(tickets_router)
     v1.include_router(news_router)
+    v1.include_router(user_settings_router)
 
     app.include_router(v1)
     app.include_router(health_router)

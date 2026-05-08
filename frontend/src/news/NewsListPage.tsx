@@ -6,12 +6,17 @@ import { useDeleteNewsSubscription, useNewsSubscriptionList } from "./queries";
 import type { NewsAIProvider, NewsSubscription } from "./types";
 import { formatTimestamp } from "./utils";
 
-function ProviderNotice({ provider }: { provider: NewsAIProvider }) {
-  if (provider !== "none") return null;
+function ProviderNotice({ provider, model }: { provider: NewsAIProvider; model: string | null }) {
+  if (provider === "none") {
+    return (
+      <div className="card muted" role="status">
+        AI summaries: <strong>Disabled</strong>
+      </div>
+    );
+  }
   return (
     <div className="card muted" role="status">
-      AI summarization is disabled. Set <code>NEWS_AI_PROVIDER</code> and the corresponding API key
-      on the backend to receive summaries.
+      AI summaries: <strong>Enabled</strong> — using <code>{model ?? "default"}</code>
     </div>
   );
 }
@@ -94,7 +99,7 @@ export function NewsListPage() {
 
       {showForm ? <NewsCreateForm onCreated={() => setShowForm(false)} /> : null}
 
-      <ProviderNotice provider={list.data.ai_provider} />
+      <ProviderNotice provider={list.data.ai_provider} model={list.data.ai_model} />
 
       {items.length === 0 ? (
         <div className="card muted">

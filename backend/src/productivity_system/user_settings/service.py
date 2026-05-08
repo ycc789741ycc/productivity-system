@@ -1,0 +1,203 @@
+"""Read/write per-user settings, with encryption + provider resolution.
+
+The router exposes a single PATCH endpoint that accepts a payload and
+calls ``upsert_settings``. Reading goes through ``get_settings_view``
+which returns a struct safe to send to the client (no plaintext key).
+
+The summarizer pipeline calls ``resolve_ai_config`` to get the
+effective ``(provider, key, model)`` triple after applying user → env
+precedence — that's the only contract the news module depends on.
+
+A single ``api_key_encrypted`` column carries the credential for
+whichever provider is currently selected; switching providers replaces
+the key. ``news_ai_model`` is an optional override scoped to the chosen
+provider; the registry in ``news.summarizer.models`` is the source of
+truth for which models are valid.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass
+
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from productivity_system.config import NewsAIProvider, Settings
+from productivity_system.news.summarizer.models import (
+    MODELS_BY_PROVIDER,
+    default_model_for,
+    is_valid_model,
+)
+from productivity_system.user_settings.crypto import (
+    CryptoError,
+    decrypt_secret,
+    encrypt_secret,
+)
+from productivity_system.user_settings.models import UserSettings
+from productivity_system.user_settings.schemas import UserSettingsRead
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ResolvedAIConfig:
+    """Final summarizer inputs after env + user-override resolution."""
+
+    provider: NewsAIProvider
+    api_key: SecretStr | None  # None means: fall through to NullSummarizer
+    model: str | None  # None when provider is "none"; concrete model otherwise
+
+
+async def get_or_none(db: AsyncSession, user_id: uuid.UUID) -> UserSettings | None:
+    return await db.get(UserSettings, user_id)
+
+
+def _decrypt_or_none(settings: Settings, ciphertext: bytes | None) -> str | None:
+    if ciphertext is None:
+        return None
+    try:
+        return decrypt_secret(settings, ciphertext)
+    except CryptoError:
+        # Stored ciphertext can't be decrypted — most likely the master
+        # key was rotated. Treat as "no key set" rather than 500ing the
+        # whole API surface; the user can re-enter the key.
+        logger.warning("user-settings: ciphertext failed to decrypt; ignoring")
+        return None
+
+
+def _last4(value: str | None) -> str | None:
+    if not value:
+        return None
+    return value[-4:] if len(value) >= 4 else value
+
+
+def _available_models() -> dict[str, list[str]]:
+    return {provider: list(models) for provider, models in MODELS_BY_PROVIDER.items()}
+
+
+async def get_settings_view(
+    db: AsyncSession, settings: Settings, user_id: uuid.UUID
+) -> UserSettingsRead:
+    row = await get_or_none(db, user_id)
+
+    enabled: bool = row.news_ai_enabled if row else True
+    user_provider: str | None = row.news_ai_provider if row else None
+    user_model: str | None = row.news_ai_model if row else None
+    api_plain = _decrypt_or_none(settings, row.api_key_encrypted) if row else None
+
+    effective_provider: str = (
+        "none" if not enabled else (user_provider or settings.news_ai_provider)
+    )
+    effective_model: str | None = (
+        user_model
+        if is_valid_model(effective_provider, user_model)
+        else default_model_for(effective_provider)
+    )
+
+    return UserSettingsRead.model_construct(
+        news_ai_enabled=enabled,
+        news_ai_provider=user_provider,  # type: ignore[arg-type]
+        news_ai_model=user_model,
+        effective_provider=effective_provider,  # type: ignore[arg-type]
+        effective_model=effective_model,
+        api_key_configured=bool(api_plain),
+        api_key_last4=_last4(api_plain),
+        available_models=_available_models(),
+        updated_at=row.updated_at if row else None,
+    )
+
+
+async def upsert_settings(
+    db: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    *,
+    payload: dict[str, object],
+) -> UserSettings:
+    """Apply a PATCH payload to the user's settings row, creating it if
+    needed. ``payload`` should already be filtered with ``exclude_unset``
+    so absent keys leave existing values alone."""
+    row = await get_or_none(db, user_id)
+    if row is None:
+        row = UserSettings(user_id=user_id)
+        db.add(row)
+
+    if "news_ai_enabled" in payload:
+        enabled = payload["news_ai_enabled"]
+        if isinstance(enabled, bool):
+            row.news_ai_enabled = enabled
+
+    if "news_ai_provider" in payload:
+        provider = payload["news_ai_provider"]
+        # None or "" clears the override — fall back to env default.
+        row.news_ai_provider = provider if isinstance(provider, str) and provider else None
+
+    if "news_ai_model" in payload:
+        model = payload["news_ai_model"]
+        # None or "" clears the override. Otherwise we accept any string;
+        # cross-provider validity is checked at resolution time so the
+        # value persists across provider toggles without being clobbered.
+        row.news_ai_model = model if isinstance(model, str) and model else None
+
+    if "api_key" in payload:
+        raw = payload["api_key"]
+        if raw is None or raw == "":
+            row.api_key_encrypted = None
+        elif isinstance(raw, str):
+            row.api_key_encrypted = encrypt_secret(settings, raw)
+
+    await db.flush()
+    await db.refresh(row)
+    return row
+
+
+def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) -> ResolvedAIConfig:
+    """Return the effective ``(provider, api_key, model)`` triple.
+
+    Master switch: if the user has explicitly disabled the feature
+    (``news_ai_enabled = False``), short-circuit to all-None regardless
+    of provider/key. Otherwise: provider resolution is user override →
+    env default; key resolution prefers the user's stored key (decrypted)
+    over the env-var key for that provider; model resolution prefers the
+    user's stored model when it is valid for the resolved provider, else
+    falls back to that provider's default.
+    """
+    # Use ``is False`` rather than truthiness: a freshly-constructed
+    # in-memory ``UserSettings`` has ``news_ai_enabled = None`` until
+    # SQLAlchemy applies the server default on flush. We treat that as
+    # "enabled" (the new-row default) rather than "disabled".
+    if user_settings is not None and user_settings.news_ai_enabled is False:
+        return ResolvedAIConfig(provider="none", api_key=None, model=None)
+
+    user_provider: str | None = user_settings.news_ai_provider if user_settings else None
+    if user_provider in {"claude", "openai", "none"}:
+        provider: NewsAIProvider = user_provider  # type: ignore[assignment]
+    else:
+        provider = settings.news_ai_provider
+
+    if provider == "none":
+        return ResolvedAIConfig(provider="none", api_key=None, model=None)
+
+    user_ciphertext: bytes | None = (
+        user_settings.api_key_encrypted if user_settings is not None else None
+    )
+    user_plain = _decrypt_or_none(settings, user_ciphertext) if user_ciphertext else None
+    env_key: SecretStr | None = (
+        settings.anthropic_api_key if provider == "claude" else settings.openai_api_key
+    )
+
+    user_model: str | None = user_settings.news_ai_model if user_settings else None
+    model: str | None = (
+        user_model if is_valid_model(provider, user_model) else default_model_for(provider)
+    )
+
+    api_key: SecretStr | None
+    if user_plain:
+        api_key = SecretStr(user_plain)
+    elif env_key is not None:
+        api_key = env_key
+    else:
+        api_key = None
+    return ResolvedAIConfig(provider=provider, api_key=api_key, model=model)

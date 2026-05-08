@@ -3,6 +3,7 @@ import { Navigate, type RouteObject } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { LoginPage, ProtectedRoute, RegisterPage } from "./auth";
 import { NewsDetailPage, NewsListPage } from "./news";
+import { SettingsPage } from "./settings";
 import { TicketDetailPage, TicketListPage } from "./tickets";
 
 export const routes: RouteObject[] = [
@@ -19,6 +20,7 @@ export const routes: RouteObject[] = [
           { path: "tickets/:id", element: <TicketDetailPage /> },
           { path: "news", element: <NewsListPage /> },
           { path: "news/:id", element: <NewsDetailPage /> },
+          { path: "settings", element: <SettingsPage /> },
         ],
       },
       { path: "*", element: <Navigate to="/tickets" replace /> },

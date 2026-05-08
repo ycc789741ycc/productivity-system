@@ -2,12 +2,44 @@
 
 from __future__ import annotations
 
-from httpx import AsyncClient
+import respx
+from httpx import AsyncClient, Response
 
 
 async def test_unauthenticated_listing_returns_401(client: AsyncClient) -> None:
     resp = await client.get("/api/v1/news/subscriptions")
     assert resp.status_code == 401
+
+
+@respx.mock
+async def test_news_ai_provider_matches_settings_endpoint(authed_client: AsyncClient) -> None:
+    """The ``ai_provider`` returned by the news endpoints must match the
+    user's ``effective_provider`` from /user/settings — otherwise the News
+    page status disagrees with the Settings page."""
+    # 1. Both endpoints agree on "none" for a user with no settings row.
+    news = (await authed_client.get("/api/v1/news/subscriptions")).json()
+    settings = (await authed_client.get("/api/v1/user/settings")).json()
+    assert news["ai_provider"] == settings["effective_provider"] == "none"
+
+    # 2. Configure claude with a (mocked) valid key. Both endpoints flip together.
+    respx.get("https://api.anthropic.com/v1/models").mock(
+        return_value=Response(200, json={"data": []})
+    )
+    save = await authed_client.patch(
+        "/api/v1/user/settings",
+        json={"news_ai_provider": "claude", "api_key": "sk-ant-good"},
+    )
+    assert save.status_code == 200
+    news = (await authed_client.get("/api/v1/news/subscriptions")).json()
+    settings = (await authed_client.get("/api/v1/user/settings")).json()
+    assert news["ai_provider"] == settings["effective_provider"] == "claude"
+
+    # 3. Disable via the master toggle. Both endpoints flip back to "none".
+    disable = await authed_client.patch("/api/v1/user/settings", json={"news_ai_enabled": False})
+    assert disable.status_code == 200
+    news = (await authed_client.get("/api/v1/news/subscriptions")).json()
+    settings = (await authed_client.get("/api/v1/user/settings")).json()
+    assert news["ai_provider"] == settings["effective_provider"] == "none"
 
 
 async def test_create_list_get_delete_flow(authed_client: AsyncClient) -> None:

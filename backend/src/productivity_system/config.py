@@ -69,6 +69,14 @@ class Settings(BaseSettings):
     # available regardless.
     news_scheduler_enabled: bool = True
 
+    # --- User settings encryption --------------------------------------
+    # Fernet key (urlsafe base64-encoded 32-byte secret) used to encrypt
+    # per-user credentials at rest. Required: rotating it invalidates all
+    # stored user keys (they decrypt to None and the app falls back to env
+    # defaults). Generate with:
+    #     python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    settings_encryption_key: SecretStr = Field(..., min_length=44, max_length=44)
+
     @field_validator("csrf_allowed_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: Any) -> Any:

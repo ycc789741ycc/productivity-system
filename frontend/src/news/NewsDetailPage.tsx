@@ -4,12 +4,18 @@ import { useNewsSubscription, useRefreshNewsSubscription } from "./queries";
 import type { NewsAIProvider, NewsPost } from "./types";
 import { formatTimestamp } from "./utils";
 
-function ProviderNotice({ provider }: { provider: NewsAIProvider }) {
-  if (provider !== "none") return null;
+function ProviderNotice({ provider, model }: { provider: NewsAIProvider; model: string | null }) {
+  if (provider === "none") {
+    return (
+      <p className="muted" role="status" style={{ fontSize: "0.85rem" }}>
+        AI summaries: <strong>Disabled</strong>
+      </p>
+    );
+  }
   return (
-    <div className="muted" role="status" style={{ fontSize: "0.85rem" }}>
-      AI summaries are disabled — bullet lists will be empty until a provider is configured.
-    </div>
+    <p className="muted" role="status" style={{ fontSize: "0.85rem" }}>
+      AI summaries: <strong>Enabled</strong> — using <code>{model ?? "default"}</code>
+    </p>
   );
 }
 
@@ -54,7 +60,7 @@ export function NewsDetailPage() {
     );
   }
 
-  const { subscription, posts, ai_provider } = detail.data;
+  const { subscription, posts, ai_provider, ai_model } = detail.data;
   const refreshError = refresh.data?.error;
 
   return (
@@ -95,7 +101,7 @@ export function NewsDetailPage() {
             Refresh failed: {refreshError}
           </p>
         ) : null}
-        <ProviderNotice provider={ai_provider} />
+        <ProviderNotice provider={ai_provider} model={ai_model} />
       </div>
 
       {posts.length === 0 ? (
