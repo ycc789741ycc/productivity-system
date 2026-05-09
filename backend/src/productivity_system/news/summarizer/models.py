@@ -31,12 +31,5 @@ DEFAULT_MODEL_BY_PROVIDER: dict[str, str] = {
 }
 
 
-def is_valid_model(provider: str, model: str | None) -> bool:
-    if model is None:
-        return False
-    allowed = MODELS_BY_PROVIDER.get(provider)
-    return allowed is not None and model in allowed
-
-
 def default_model_for(provider: str) -> str | None:
     return DEFAULT_MODEL_BY_PROVIDER.get(provider)

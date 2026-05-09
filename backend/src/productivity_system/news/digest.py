@@ -59,9 +59,7 @@ class _DigestSource:
     excerpt: str | None
 
 
-async def _recent_posts(
-    db: AsyncSession, user_id: uuid.UUID, *, limit: int
-) -> list[_DigestSource]:
+async def _recent_posts(db: AsyncSession, user_id: uuid.UUID, *, limit: int) -> list[_DigestSource]:
     """Return up to ``limit`` of the user's most-recent posts joined with
     their subscription's name. Order is fetched_at desc so the digest
     sees the freshest items first when the prompt budget is tight."""
@@ -135,9 +133,7 @@ async def generate_digest(
 
     existing = await db.get(NewsDigest, user_id)
     if existing is None:
-        digest = NewsDigest(
-            user_id=user_id, content=content, generated_at=datetime.now(UTC)
-        )
+        digest = NewsDigest(user_id=user_id, content=content, generated_at=datetime.now(UTC))
         db.add(digest)
     else:
         existing.content = content

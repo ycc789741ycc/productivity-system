@@ -23,9 +23,7 @@ class DigestGenerationError(Exception):
     """The provider rejected the request or no AI provider is available."""
 
 
-async def generate_text(
-    config: ResolvedAIConfig, *, system_prompt: str, user_prompt: str
-) -> str:
+async def generate_text(config: ResolvedAIConfig, *, system_prompt: str, user_prompt: str) -> str:
     if config.provider == "none" or config.api_key is None:
         raise DigestGenerationError(
             "AI summaries are disabled — configure a provider and API key in Settings."

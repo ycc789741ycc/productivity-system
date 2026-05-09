@@ -22,20 +22,18 @@ import uuid
 from dataclasses import dataclass
 
 from pydantic import SecretStr
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.config import NewsAIProvider, Settings
-from productivity_system.news.summarizer.models import (
-    MODELS_BY_PROVIDER,
-    default_model_for,
-    is_valid_model,
-)
+from productivity_system.news.summarizer.catalog import get_models_by_provider
+from productivity_system.news.summarizer.models import MODELS_BY_PROVIDER
 from productivity_system.user_settings.crypto import (
     CryptoError,
     decrypt_secret,
     encrypt_secret,
 )
-from productivity_system.user_settings.models import UserSettings
+from productivity_system.user_settings.models import ModelCatalogCache, UserSettings
 from productivity_system.user_settings.schemas import UserSettingsRead
 
 logger = logging.getLogger(__name__)
@@ -52,6 +50,16 @@ class ResolvedAIConfig:
 
 async def get_or_none(db: AsyncSession, user_id: uuid.UUID) -> UserSettings | None:
     return await db.get(UserSettings, user_id)
+
+
+async def _invalidate_model_catalog(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Drop every cached model list for this user.
+
+    Called whenever the API key changes — the cached IDs were
+    authenticated against the previous key and may not reflect what the
+    new key has access to.
+    """
+    await db.execute(delete(ModelCatalogCache).where(ModelCatalogCache.user_id == user_id))
 
 
 def _decrypt_or_none(settings: Settings, ciphertext: bytes | None) -> str | None:
@@ -73,8 +81,34 @@ def _last4(value: str | None) -> str | None:
     return value[-4:] if len(value) >= 4 else value
 
 
-def _available_models() -> dict[str, list[str]]:
+def _fallback_available_models() -> dict[str, list[str]]:
     return {provider: list(models) for provider, models in MODELS_BY_PROVIDER.items()}
+
+
+async def _resolve_available_models(
+    db: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    *,
+    keyed_provider: str | None,
+    api_key_plain: str | None,
+) -> dict[str, list[str]]:
+    """Cache-backed model catalog lookup with a hardcoded fallback.
+
+    Wrapped so a failure inside the catalog layer (DB hiccup, missing
+    table during migration window, SDK quirk) cannot bring down the
+    settings endpoint — the dropdown still gets the registry list.
+    """
+    try:
+        return await get_models_by_provider(
+            db,
+            user_id=user_id,
+            keyed_provider=keyed_provider,
+            api_key=api_key_plain,
+        )
+    except Exception as exc:  # noqa: BLE001 - last-resort fallback so GET /settings stays up
+        logger.warning("model catalog lookup failed; serving hardcoded list: %s", exc)
+        return _fallback_available_models()
 
 
 async def get_settings_view(
@@ -90,10 +124,18 @@ async def get_settings_view(
     effective_provider: str = (
         "none" if not enabled else (user_provider or settings.news_ai_provider)
     )
-    effective_model: str | None = (
-        user_model
-        if is_valid_model(effective_provider, user_model)
-        else default_model_for(effective_provider)
+    effective_model: str | None = user_model
+
+    # The user's stored key only authenticates against the provider they
+    # picked — pass it to the catalog only for that provider so we don't
+    # accidentally probe OpenAI with an Anthropic key.
+    keyed_provider = user_provider if user_provider in MODELS_BY_PROVIDER else None
+    available_models = await _resolve_available_models(
+        db,
+        settings,
+        user_id,
+        keyed_provider=keyed_provider,
+        api_key_plain=api_plain,
     )
 
     return UserSettingsRead.model_construct(
@@ -104,7 +146,7 @@ async def get_settings_view(
         effective_model=effective_model,
         api_key_configured=bool(api_plain),
         api_key_last4=_last4(api_plain),
-        available_models=_available_models(),
+        available_models=available_models,
         digest_prompt=row.digest_prompt if row else None,
         updated_at=row.updated_at if row else None,
     )
@@ -148,6 +190,11 @@ async def upsert_settings(
             row.api_key_encrypted = None
         elif isinstance(raw, str):
             row.api_key_encrypted = encrypt_secret(settings, raw)
+        # Whenever the key changes (set, replaced, or cleared), drop any
+        # cached model catalogs for this user so the next read re-fetches
+        # with the new credential rather than serving a list authenticated
+        # against the previous one.
+        await _invalidate_model_catalog(db, user_id)
 
     if "digest_prompt" in payload:
         raw_prompt = payload["digest_prompt"]
@@ -197,9 +244,7 @@ def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) ->
     )
 
     user_model: str | None = user_settings.news_ai_model if user_settings else None
-    model: str | None = (
-        user_model if is_valid_model(provider, user_model) else default_model_for(provider)
-    )
+    model: str | None = user_model
 
     api_key: SecretStr | None
     if user_plain:

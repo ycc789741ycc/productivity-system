@@ -59,9 +59,7 @@ async def test_patch_subscription_rejects_invalid_top_k(authed_client: AsyncClie
         json={"name": "x", "source_url": "https://x.example/"},
     )
     sub_id = create.json()["id"]
-    bad = await authed_client.patch(
-        f"{API}/news/subscriptions/{sub_id}", json={"max_articles": 0}
-    )
+    bad = await authed_client.patch(f"{API}/news/subscriptions/{sub_id}", json={"max_articles": 0})
     assert bad.status_code == 422
     huge = await authed_client.patch(
         f"{API}/news/subscriptions/{sub_id}", json={"max_articles": 999}
@@ -90,7 +88,9 @@ async def test_default_prompt_endpoint_returns_built_in(
 async def test_generate_digest_409_when_no_posts(authed_client: AsyncClient) -> None:
     resp = await authed_client.post(f"{API}/news/digest")
     assert resp.status_code == 409
-    assert "subscription" in resp.json()["detail"].lower() or "post" in resp.json()["detail"].lower()
+    assert (
+        "subscription" in resp.json()["detail"].lower() or "post" in resp.json()["detail"].lower()
+    )
 
 
 @respx.mock
@@ -146,10 +146,7 @@ async def test_generate_digest_happy_path(authed_client: AsyncClient) -> None:
     respx.get("https://feed.test.example/").mock(
         return_value=Response(
             200,
-            html=(
-                "<main><article><h2><a href='/p1'>"
-                "AI accelerator news</a></h2></article></main>"
-            ),
+            html=("<main><article><h2><a href='/p1'>AI accelerator news</a></h2></article></main>"),
         )
     )
     respx.get("https://feed.test.example/p1").mock(

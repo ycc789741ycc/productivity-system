@@ -223,9 +223,7 @@ def _digest_to_read(
 
 
 @router.get("/digest", response_model=DigestRead | None)
-async def get_digest_endpoint(
-    db: DbDep, current_user: UserDep
-) -> DigestRead | None:
+async def get_digest_endpoint(db: DbDep, current_user: UserDep) -> DigestRead | None:
     digest = await get_digest(db, current_user.id)
     if digest is None:
         return None
@@ -244,13 +242,9 @@ async def generate_digest_endpoint(
     try:
         digest = await generate_digest(db, settings, current_user.id)
     except NoSubscribedPostsError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except DigestGenerationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     user_settings_row = await get_or_none(db, current_user.id)
     return _digest_to_read(
         user_settings_row.digest_prompt if user_settings_row else None,
