@@ -12,6 +12,8 @@ venv/
 htmlcov/
 dist/
 build/
+data/
+backups/
 
 .vscode/
 .idea/
