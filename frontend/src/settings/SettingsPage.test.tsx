@@ -70,7 +70,7 @@ describe("SettingsPage", () => {
     const select = screen.getByRole("combobox", { name: /Provider/i });
     await userEvent.selectOptions(select, "claude");
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-ant-secret-1234");
-    await userEvent.click(screen.getByRole("button", { name: /Save/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Settings saved.");
@@ -97,7 +97,7 @@ describe("SettingsPage", () => {
     expect(await screen.findByText("Disabled")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /Provider/i })).toBeDisabled();
     expect(screen.getByLabelText(/API key/i)).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Save/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Save$/i })).toBeDisabled();
     // Toggle button shows the inverse action.
     expect(screen.getByRole("button", { name: /Enable/i })).toBeEnabled();
   });
@@ -172,7 +172,7 @@ describe("SettingsPage", () => {
     });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Provider/i }), "claude");
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-bad");
-    await userEvent.click(screen.getByRole("button", { name: /Save/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/rejected the API key/i);
     // Status confirmation should NOT appear on failure.

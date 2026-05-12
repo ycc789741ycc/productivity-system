@@ -78,6 +78,20 @@ export function SettingsPage() {
     });
   }
 
+  function saveModelOnly() {
+    setStatusMessage(null);
+    // Sending only news_ai_model tells the backend to skip the
+    // credential re-validation roundtrip. The stored key was already
+    // authenticated when it was set; changing the model doesn't
+    // re-authenticate.
+    update.mutate(
+      { news_ai_model: model === "" ? null : model },
+      {
+        onSuccess: () => setStatusMessage("Model saved."),
+      },
+    );
+  }
+
   function clearKey() {
     setStatusMessage(null);
     update.mutate(
@@ -108,7 +122,7 @@ export function SettingsPage() {
 
       <form className="card" onSubmit={handleSubmit} aria-label="AI provider settings">
         <div className="settings-card-header">
-          <h2>AI summary provider</h2>
+          <h2>AI configuration</h2>
           <span
             className={enabled ? "badge badge-done" : "badge badge-failed"}
             aria-label={enabled ? "AI summaries enabled" : "AI summaries disabled"}
@@ -172,17 +186,30 @@ export function SettingsPage() {
           </label>
 
           {modelOptions.length > 0 ? (
-            <label>
-              <span>Model</span>
-              <select value={model} onChange={(e) => setModel(e.target.value)}>
-                <option value="">Use provider default ({modelOptions[0]})</option>
-                {modelOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div>
+              <label>
+                <span>Model</span>
+                <select value={model} onChange={(e) => setModel(e.target.value)}>
+                  <option value="">Use provider default ({modelOptions[0]})</option>
+                  {modelOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="row" style={{ marginTop: "0.5rem" }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={saveModelOnly}
+                  disabled={update.isPending || model === (data.news_ai_model ?? "") || !enabled}
+                  title="Save the selected model without re-validating the API key."
+                >
+                  {update.isPending ? "Saving…" : "Save model"}
+                </button>
+              </div>
+            </div>
           ) : null}
 
           <label>
