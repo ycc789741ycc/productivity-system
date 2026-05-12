@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from productivity_system.auth import models as _auth_models  # noqa: F401
 from productivity_system.config import get_settings
 from productivity_system.db import Base
+from productivity_system.flashcards import models as _flashcard_models  # noqa: F401
 from productivity_system.news import models as _news_models  # noqa: F401
 from productivity_system.tickets import models as _ticket_models  # noqa: F401
 from productivity_system.user_settings import models as _user_settings_models  # noqa: F401

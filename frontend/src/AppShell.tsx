@@ -1,11 +1,16 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
+import { useDueFlashcards } from "./flashcards";
 
 export function AppShell() {
   const session = useCurrentSession();
   const logout = useLogout();
   const isAuthenticated = Boolean(session.data);
+  // Polled count of due cards so the nav can surface "Flashcards (3)"
+  // without requiring the user to visit the page first.
+  const due = useDueFlashcards({ enabled: isAuthenticated });
+  const dueCount = due.data?.total ?? 0;
 
   return (
     <div className="app-shell">
@@ -27,6 +32,12 @@ export function AppShell() {
                 className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
               >
                 News
+              </NavLink>
+              <NavLink
+                to="/flashcards"
+                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
+              >
+                Flashcards{dueCount > 0 ? ` (${dueCount})` : ""}
               </NavLink>
             </nav>
           ) : null}

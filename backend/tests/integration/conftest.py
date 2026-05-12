@@ -100,7 +100,7 @@ async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
         await db.execute(
             text(
                 "TRUNCATE TABLE model_catalog_cache, news_digests, user_settings, "
-                "news_posts, news_subscriptions, tickets, sessions"
+                "news_posts, news_subscriptions, tickets, flashcards, sessions"
             )
         )
         await db.commit()

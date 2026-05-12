@@ -1,0 +1,47 @@
+export const REVIEW_OUTCOMES = ["got_it", "forgot"] as const;
+export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
+
+export const FLASHCARD_MIN_ITERATIONS = 1;
+export const FLASHCARD_MAX_ITERATIONS = 100;
+export const FLASHCARD_DEFAULT_ITERATIONS = 5;
+
+export interface Flashcard {
+  id: string;
+  front: string;
+  back: string;
+  iteration: number;
+  max_iterations: number;
+  next_review_at: string | null;
+  last_reviewed_at: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlashcardListResponse {
+  items: Flashcard[];
+  next_cursor: string | null;
+}
+
+export interface FlashcardDueResponse {
+  items: Flashcard[];
+  total: number;
+}
+
+export interface FlashcardCreateInput {
+  front: string;
+  back: string;
+  max_iterations?: number;
+}
+
+export interface FlashcardUpdateInput {
+  front?: string;
+  back?: string;
+  max_iterations?: number;
+}
+
+export type ArchiveFilter = "active" | "archived" | "all";
+
+export interface FlashcardListFilters {
+  archived?: ArchiveFilter;
+}

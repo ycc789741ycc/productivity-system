@@ -112,10 +112,7 @@ async def test_cache_refreshes_after_ttl(
     factory = async_sessionmaker(_engine, expire_on_commit=False)
     async with factory() as db:
         await db.execute(
-            text(
-                "UPDATE model_catalog_cache SET fetched_at = :ts "
-                "WHERE provider = 'claude'"
-            ),
+            text("UPDATE model_catalog_cache SET fetched_at = :ts WHERE provider = 'claude'"),
             {"ts": datetime.now(UTC) - timedelta(hours=25)},
         )
         await db.commit()

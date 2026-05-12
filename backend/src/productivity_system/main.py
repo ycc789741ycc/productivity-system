@@ -8,6 +8,7 @@ from productivity_system.auth.service import bootstrap_admin
 from productivity_system.config import Settings, get_settings
 from productivity_system.csrf import build_origin_csrf_middleware
 from productivity_system.db import get_session_factory
+from productivity_system.flashcards import router as flashcards_router
 from productivity_system.health import router as health_router
 from productivity_system.news import router as news_router
 from productivity_system.news.scheduler import NewsScheduler
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     v1.include_router(tickets_router)
     v1.include_router(news_router)
     v1.include_router(user_settings_router)
+    v1.include_router(flashcards_router)
 
     app.include_router(v1)
     app.include_router(health_router)

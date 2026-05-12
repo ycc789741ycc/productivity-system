@@ -1,0 +1,163 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from productivity_system.auth import get_current_user
+from productivity_system.auth.models import User
+from productivity_system.db import get_session
+from productivity_system.flashcards.lifecycle import InvalidReviewError
+from productivity_system.flashcards.schemas import (
+    FlashcardArchiveUpdate,
+    FlashcardCreate,
+    FlashcardDueResponse,
+    FlashcardListResponse,
+    FlashcardRead,
+    FlashcardReviewRequest,
+    FlashcardUpdate,
+)
+from productivity_system.flashcards.service import (
+    ArchiveFilter,
+    CursorDecodeError,
+    create_flashcard,
+    delete_flashcard,
+    get_flashcard,
+    list_due_flashcards,
+    list_flashcards,
+    review_flashcard,
+    set_archived,
+    update_flashcard,
+)
+
+router = APIRouter(prefix="/flashcards", tags=["flashcards"])
+
+DbDep = Annotated[AsyncSession, Depends(get_session)]
+UserDep = Annotated[User, Depends(get_current_user)]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=FlashcardRead)
+async def create_flashcard_endpoint(
+    payload: FlashcardCreate, db: DbDep, current_user: UserDep
+) -> FlashcardRead:
+    card = await create_flashcard(
+        db,
+        current_user.id,
+        front=payload.front,
+        back=payload.back,
+        max_iterations=payload.max_iterations,
+    )
+    return FlashcardRead.model_validate(card)
+
+
+@router.get("", response_model=FlashcardListResponse)
+async def list_flashcards_endpoint(
+    db: DbDep,
+    current_user: UserDep,
+    cursor: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    archived: Annotated[ArchiveFilter, Query()] = "active",
+) -> FlashcardListResponse:
+    try:
+        page = await list_flashcards(
+            db, current_user.id, archived=archived, cursor=cursor, limit=limit
+        )
+    except CursorDecodeError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return FlashcardListResponse(
+        items=[FlashcardRead.model_validate(c) for c in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+# NOTE: ``/due`` must precede ``/{card_id}`` so FastAPI matches the
+# literal path before treating "due" as a UUID. Keep these routes in
+# this order.
+@router.get("/due", response_model=FlashcardDueResponse)
+async def list_due_endpoint(
+    db: DbDep,
+    current_user: UserDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> FlashcardDueResponse:
+    items, total = await list_due_flashcards(db, current_user.id, limit=limit)
+    return FlashcardDueResponse(
+        items=[FlashcardRead.model_validate(c) for c in items],
+        total=total,
+    )
+
+
+@router.get("/{card_id}", response_model=FlashcardRead)
+async def get_flashcard_endpoint(
+    card_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> FlashcardRead:
+    card = await get_flashcard(db, current_user.id, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flashcard not found")
+    return FlashcardRead.model_validate(card)
+
+
+@router.patch("/{card_id}", response_model=FlashcardRead)
+async def update_flashcard_endpoint(
+    card_id: uuid.UUID,
+    payload: FlashcardUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> FlashcardRead:
+    card = await get_flashcard(db, current_user.id, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flashcard not found")
+
+    data = payload.model_dump(exclude_unset=True)
+    card = await update_flashcard(
+        db,
+        card,
+        front=data.get("front"),
+        back=data.get("back"),
+        max_iterations=data.get("max_iterations"),
+    )
+    return FlashcardRead.model_validate(card)
+
+
+@router.post("/{card_id}/review", response_model=FlashcardRead)
+async def review_flashcard_endpoint(
+    card_id: uuid.UUID,
+    payload: FlashcardReviewRequest,
+    db: DbDep,
+    current_user: UserDep,
+) -> FlashcardRead:
+    card = await get_flashcard(db, current_user.id, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flashcard not found")
+    try:
+        card = await review_flashcard(db, card, payload.outcome)
+    except InvalidReviewError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    return FlashcardRead.model_validate(card)
+
+
+@router.put("/{card_id}/archive", response_model=FlashcardRead)
+async def archive_flashcard_endpoint(
+    card_id: uuid.UUID,
+    payload: FlashcardArchiveUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> FlashcardRead:
+    card = await get_flashcard(db, current_user.id, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flashcard not found")
+    card = await set_archived(db, card, payload.archived)
+    return FlashcardRead.model_validate(card)
+
+
+@router.delete("/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_flashcard_endpoint(
+    card_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> Response:
+    card = await get_flashcard(db, current_user.id, card_id)
+    if card is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flashcard not found")
+    await delete_flashcard(db, card)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
