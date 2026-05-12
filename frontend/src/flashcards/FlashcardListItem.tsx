@@ -127,7 +127,9 @@ export function FlashcardListItem({ card }: Props) {
           {isArchived ? "Archived" : `${card.iteration} / ${card.max_iterations}`}
         </span>
       </header>
-      <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{card.back}</p>
+      {/* The answer is intentionally not rendered here — peeking at it
+          outside a review undermines spaced repetition. It's still
+          editable via the Edit action, and revealed by the review page. */}
       <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
         Next review: {formatTimestamp(card.next_review_at)} · Last reviewed:{" "}
         {formatTimestamp(card.last_reviewed_at)}
