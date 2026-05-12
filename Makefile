@@ -3,6 +3,7 @@ COMPOSE := docker compose
 
 .PHONY: help \
         build start stop down reset logs ps restart rebuild \
+        start-infra stop-infra \
         migrate migration rollback \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
@@ -16,15 +17,21 @@ help: ## Show this help
 build: ## Build all Docker images
 	$(COMPOSE) build
 
-start: migrate ## Start the stack in the background (auto-runs migrations first)
-	$(COMPOSE) up -d
+start: migrate ## Start backend and frontend in the background (auto-runs migrations first)
+	$(COMPOSE) up -d backend frontend
 	@echo
 	@echo "Frontend: http://localhost:$${FRONTEND_PORT:-8088}"
 	@echo "Backend:  http://localhost:8000"
 	@echo "Logs:     make logs"
 
-stop: ## Stop the running services (containers preserved)
-	$(COMPOSE) stop
+stop: ## Stop backend and frontend (containers preserved)
+	$(COMPOSE) stop backend frontend
+
+start-infra: ## Start only infrastructure services (postgres)
+	$(COMPOSE) up -d postgres
+
+stop-infra: ## Stop only infrastructure services (postgres)
+	$(COMPOSE) stop postgres
 
 down: ## Stop and remove containers and the network
 	$(COMPOSE) down
@@ -50,8 +57,7 @@ rebuild: ## Rebuild images and recreate containers (also refreshes the node_modu
 # up-to-date schema. Use `make migrate` on its own to apply a freshly added
 # revision to a running stack without restarting the backend.
 
-migrate: ## Apply pending Alembic migrations (auto: brings up postgres + runs migrator)
-	$(COMPOSE) up -d postgres
+migrate:
 	$(COMPOSE) run --rm migrator
 
 migration: ## Create a new empty migration: make migration name="describe change"
