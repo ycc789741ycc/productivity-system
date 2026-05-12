@@ -6,7 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
+from productivity_system.config import Settings, get_settings
 from productivity_system.db import get_session
+from productivity_system.flashcards.answer_generator import (
+    AnswerGenerationError,
+    generate_answer,
+)
 from productivity_system.flashcards.lifecycle import InvalidReviewError
 from productivity_system.flashcards.schemas import (
     FlashcardArchiveUpdate,
@@ -16,6 +21,8 @@ from productivity_system.flashcards.schemas import (
     FlashcardRead,
     FlashcardReviewRequest,
     FlashcardUpdate,
+    GenerateAnswerRequest,
+    GenerateAnswerResponse,
 )
 from productivity_system.flashcards.service import (
     ArchiveFilter,
@@ -29,11 +36,13 @@ from productivity_system.flashcards.service import (
     set_archived,
     update_flashcard,
 )
+from productivity_system.user_settings.service import get_or_none, resolve_ai_config
 
 router = APIRouter(prefix="/flashcards", tags=["flashcards"])
 
 DbDep = Annotated[AsyncSession, Depends(get_session)]
 UserDep = Annotated[User, Depends(get_current_user)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=FlashcardRead)
@@ -69,6 +78,29 @@ async def list_flashcards_endpoint(
         items=[FlashcardRead.model_validate(c) for c in page.items],
         next_cursor=page.next_cursor,
     )
+
+
+@router.post("/generate-answer", response_model=GenerateAnswerResponse)
+async def generate_answer_endpoint(
+    payload: GenerateAnswerRequest,
+    db: DbDep,
+    current_user: UserDep,
+    settings: SettingsDep,
+) -> GenerateAnswerResponse:
+    """Produce an AI-generated back face for a given front.
+
+    Uses the same provider/key resolution as news summarization. Errors
+    from the AI layer become 400s with the message — the create form
+    surfaces them inline so the user can either fix Settings or fall
+    back to typing their own answer.
+    """
+    user_row = await get_or_none(db, current_user.id)
+    config = resolve_ai_config(settings, user_row)
+    try:
+        back = await generate_answer(config, payload.front)
+    except AnswerGenerationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return GenerateAnswerResponse(back=back)
 
 
 # NOTE: ``/due`` must precede ``/{card_id}`` so FastAPI matches the

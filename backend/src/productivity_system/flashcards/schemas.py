@@ -73,3 +73,12 @@ class FlashcardListResponse(BaseModel):
 class FlashcardDueResponse(BaseModel):
     items: list[FlashcardRead]
     total: int
+
+
+class GenerateAnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    front: str = Field(min_length=1, max_length=500)
+
+
+class GenerateAnswerResponse(BaseModel):
+    back: str

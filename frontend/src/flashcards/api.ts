@@ -6,6 +6,7 @@ import type {
   FlashcardListFilters,
   FlashcardListResponse,
   FlashcardUpdateInput,
+  GenerateAnswerResponse,
   ReviewOutcome,
 } from "./types";
 
@@ -62,4 +63,11 @@ export async function archiveFlashcard(id: string, archived: boolean): Promise<F
 
 export async function deleteFlashcard(id: string): Promise<void> {
   await apiRequest<void>(`${BASE}/${id}`, { method: "DELETE" });
+}
+
+export async function generateFlashcardAnswer(front: string): Promise<GenerateAnswerResponse> {
+  return apiRequest<GenerateAnswerResponse>(`${BASE}/generate-answer`, {
+    method: "POST",
+    body: { front },
+  });
 }

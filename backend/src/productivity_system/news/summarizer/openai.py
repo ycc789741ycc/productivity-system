@@ -33,9 +33,11 @@ class OpenAISummarizer:
         if not text.strip():
             return []
         try:
+            # ``max_completion_tokens`` is the current OpenAI parameter;
+            # newer models reject the legacy ``max_tokens`` outright.
             response = await self._client.chat.completions.create(
                 model=self._model,
-                max_tokens=_MAX_TOKENS,
+                max_completion_tokens=_MAX_TOKENS,
                 temperature=0.2,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},

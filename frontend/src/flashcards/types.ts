@@ -40,6 +40,14 @@ export interface FlashcardUpdateInput {
   max_iterations?: number;
 }
 
+export interface GenerateAnswerInput {
+  front: string;
+}
+
+export interface GenerateAnswerResponse {
+  back: string;
+}
+
 export type ArchiveFilter = "active" | "archived" | "all";
 
 export interface FlashcardListFilters {

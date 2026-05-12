@@ -6,6 +6,7 @@ import {
   archiveFlashcard,
   createFlashcard,
   deleteFlashcard,
+  generateFlashcardAnswer,
   getFlashcard,
   listDueFlashcards,
   listFlashcards,
@@ -19,6 +20,7 @@ import type {
   FlashcardListFilters,
   FlashcardListResponse,
   FlashcardUpdateInput,
+  GenerateAnswerResponse,
   ReviewOutcome,
 } from "./types";
 
@@ -139,5 +141,11 @@ export function useDeleteFlashcard() {
       qc.removeQueries({ queryKey: flashcardDetailKey(id) });
       void invalidateAll(qc);
     },
+  });
+}
+
+export function useGenerateFlashcardAnswer() {
+  return useMutation<GenerateAnswerResponse, ApiError, string>({
+    mutationFn: generateFlashcardAnswer,
   });
 }

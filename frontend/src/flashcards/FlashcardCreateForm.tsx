@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useCreateFlashcard } from "./queries";
+import { useCreateFlashcard, useGenerateFlashcardAnswer } from "./queries";
 import {
   FLASHCARD_DEFAULT_ITERATIONS,
   FLASHCARD_MAX_ITERATIONS,
@@ -14,12 +14,12 @@ interface Props {
 
 export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
   const create = useCreateFlashcard();
+  const generate = useGenerateFlashcardAnswer();
 
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
   // Each card owns its iteration cap. Pre-fill with the system default
-  // so the user can submit without thinking about it, but every card
-  // gets to set its own value here.
+  // so the user can submit without thinking about it.
   const [maxIterations, setMaxIterations] = useState<string>(String(FLASHCARD_DEFAULT_ITERATIONS));
 
   const onSubmit = (e: React.FormEvent) => {
@@ -38,10 +38,18 @@ export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
           setFront("");
           setBack("");
           setMaxIterations(String(FLASHCARD_DEFAULT_ITERATIONS));
+          generate.reset();
           onCreated?.(card.id);
         },
       },
     );
+  };
+
+  const onGenerate = () => {
+    if (!front.trim()) return;
+    generate.mutate(front.trim(), {
+      onSuccess: ({ back: generated }) => setBack(generated),
+    });
   };
 
   return (
@@ -67,6 +75,30 @@ export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
           required
         />
       </label>
+      <div className="row">
+        <button
+          type="button"
+          className="secondary"
+          onClick={onGenerate}
+          disabled={!front.trim() || generate.isPending}
+          aria-label="Generate answer with AI"
+          title={
+            !front.trim()
+              ? "Type the front first, then I'll generate the answer."
+              : "Fill the back using the AI provider configured in Settings."
+          }
+        >
+          {generate.isPending ? "Generating…" : "Generate with AI"}
+        </button>
+        <span className="muted" style={{ fontSize: "0.85rem", alignSelf: "center" }}>
+          Or type the answer yourself.
+        </span>
+      </div>
+      {generate.error ? (
+        <p role="alert" className="error">
+          {generate.error.detail ?? "Could not generate answer."}
+        </p>
+      ) : null}
       <label>
         <span>Iterations until archived</span>
         <input
