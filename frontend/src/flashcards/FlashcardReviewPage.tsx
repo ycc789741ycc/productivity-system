@@ -9,9 +9,41 @@ export function FlashcardReviewPage() {
   const review = useReviewFlashcard();
 
   const [revealed, setRevealed] = useState(false);
+  const [shuffledIds, setShuffledIds] = useState<string[] | null>(null);
 
-  const current = due.data?.items[0] ?? null;
+  const serverItems = due.data?.items ?? [];
+  const currentId = shuffledIds !== null ? shuffledIds[0] : serverItems[0]?.id;
+  const current = currentId ? (serverItems.find(c => c.id === currentId) ?? null) : null;
   const remaining = due.data?.total ?? 0;
+
+  // Keep the shuffled ID list in sync with the server list after each review.
+  // Uses the functional setter to avoid a stale closure on shuffledIds.
+  useEffect(() => {
+    setShuffledIds(prev => {
+      if (prev === null) return null;
+      const serverIds = new Set(serverItems.map(c => c.id));
+      const filtered = prev.filter(id => serverIds.has(id));
+      const filteredSet = new Set(filtered);
+      const newIds = serverItems.filter(c => !filteredSet.has(c.id)).map(c => c.id);
+      // Insert newly-due cards at random positions after position 0 so they
+      // don't interrupt the card already at the front of the queue.
+      const result = [...filtered];
+      for (const id of newIds) {
+        const pos = result.length > 0 ? 1 + Math.floor(Math.random() * result.length) : 0;
+        result.splice(pos, 0, id);
+      }
+      return result;
+    });
+  }, [due.data]);
+
+  const onShuffle = () => {
+    const ids = serverItems.map(c => c.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    setShuffledIds(ids);
+  };
 
   // When the current card changes (due-queue refetches after a review),
   // hide the answer again. Without this, the next card would show up
@@ -62,9 +94,14 @@ export function FlashcardReviewPage() {
     <div className="page">
       <header className="page-header row" style={{ justifyContent: "space-between" }}>
         <h1>Review</h1>
-        <span className="muted" aria-live="polite">
-          {remaining} card{remaining === 1 ? "" : "s"} due
-        </span>
+        <div className="row" style={{ gap: "1rem", alignItems: "center" }}>
+          <button type="button" className="secondary" onClick={onShuffle}>
+            Shuffle
+          </button>
+          <span className="muted" aria-live="polite">
+            {remaining} card{remaining === 1 ? "" : "s"} due
+          </span>
+        </div>
       </header>
 
       <article className="card" aria-label="Flashcard">
