@@ -16,15 +16,15 @@ const PALETTE = [
 ];
 
 function buildDateRange(windowDays: number): string[] {
-  const dates: string[] = [];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  for (let i = windowDays - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-  return dates;
+  // Use current UTC timestamp so "today" always matches the backend's
+  // DATE_TRUNC('day', ... AT TIME ZONE 'UTC'). setHours(0,0,0,0) would
+  // anchor to local midnight, which toISOString() converts back to UTC
+  // and can land on yesterday for UTC+ timezones.
+  const MS_PER_DAY = 86_400_000;
+  const now = Date.now();
+  return Array.from({ length: windowDays }, (_, i) =>
+    new Date(now - (windowDays - 1 - i) * MS_PER_DAY).toISOString().slice(0, 10),
+  );
 }
 
 interface LineChartProps {
