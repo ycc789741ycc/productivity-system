@@ -13,7 +13,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from productivity_system.db import Base
@@ -30,6 +30,7 @@ class Flashcard(Base):
     )
     front: Mapped[str] = mapped_column(String(500), nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
 
     # Number of consecutive successful reviews so far. Increments on
     # "got_it", resets to 0 on "forgot". When this reaches
@@ -67,4 +68,32 @@ class Flashcard(Base):
         CheckConstraint("iteration >= 0", name="ck_flashcards_iteration_nonneg"),
         Index("ix_flashcards_owner_created", "owner_id", "created_at", "id"),
         Index("ix_flashcards_owner_due", "owner_id", "next_review_at"),
+        Index("ix_flashcards_tags", "tags", postgresql_using="gin"),
+    )
+
+
+class FlashcardReview(Base):
+    __tablename__ = "flashcard_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    flashcard_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("flashcards.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    outcome: Mapped[str] = mapped_column(String(10), nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('got_it', 'forgot')",
+            name="ck_flashcard_reviews_outcome",
+        ),
+        Index("ix_flashcard_reviews_owner_day", "owner_id", "reviewed_at"),
+        Index("ix_flashcard_reviews_flashcard", "flashcard_id"),
     )

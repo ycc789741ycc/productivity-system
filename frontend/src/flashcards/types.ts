@@ -9,6 +9,7 @@ export interface Flashcard {
   id: string;
   front: string;
   back: string;
+  tags: string[];
   iteration: number;
   max_iterations: number;
   next_review_at: string | null;
@@ -32,12 +33,39 @@ export interface FlashcardCreateInput {
   front: string;
   back: string;
   max_iterations?: number;
+  tags?: string[];
 }
 
 export interface FlashcardUpdateInput {
   front?: string;
   back?: string;
   max_iterations?: number;
+  tags?: string[];
+}
+
+export interface DailyTagStats {
+  date: string;
+  total_reviews: number;
+  got_it_count: number;
+  forgot_count: number;
+  unique_cards: number;
+}
+
+export interface TagStats {
+  tag: string;
+  days: DailyTagStats[];
+  total_reviews: number;
+  got_it_count: number;
+  streak: number;
+}
+
+export interface FlashcardStatsResponse {
+  tags: TagStats[];
+  window_days: number;
+}
+
+export interface FlashcardTagsResponse {
+  tags: string[];
 }
 
 export interface GenerateAnswerInput {

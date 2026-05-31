@@ -8,6 +8,8 @@ import {
   deleteFlashcard,
   generateFlashcardAnswer,
   getFlashcard,
+  getFlashcardStats,
+  getFlashcardTags,
   listDueFlashcards,
   listFlashcards,
   reviewFlashcard,
@@ -19,6 +21,8 @@ import type {
   FlashcardDueResponse,
   FlashcardListFilters,
   FlashcardListResponse,
+  FlashcardStatsResponse,
+  FlashcardTagsResponse,
   FlashcardUpdateInput,
   GenerateAnswerResponse,
   ReviewOutcome,
@@ -147,5 +151,31 @@ export function useDeleteFlashcard() {
 export function useGenerateFlashcardAnswer() {
   return useMutation<GenerateAnswerResponse, ApiError, string>({
     mutationFn: generateFlashcardAnswer,
+  });
+}
+
+export function flashcardStatsKey(windowDays?: number) {
+  return [...FLASHCARDS_KEY, "stats", windowDays ?? 7] as const;
+}
+
+export function useFlashcardStats(
+  windowDays: 7 | 30 = 7,
+): UseQueryResult<FlashcardStatsResponse, ApiError> {
+  return useQuery<FlashcardStatsResponse, ApiError>({
+    queryKey: flashcardStatsKey(windowDays),
+    queryFn: ({ signal }) => getFlashcardStats(windowDays, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function flashcardTagsKey() {
+  return [...FLASHCARDS_KEY, "tags"] as const;
+}
+
+export function useFlashcardTags(): UseQueryResult<FlashcardTagsResponse, ApiError> {
+  return useQuery<FlashcardTagsResponse, ApiError>({
+    queryKey: flashcardTagsKey(),
+    queryFn: ({ signal }) => getFlashcardTags(signal),
+    staleTime: 30_000,
   });
 }

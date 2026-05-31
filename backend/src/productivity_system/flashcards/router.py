@@ -20,6 +20,8 @@ from productivity_system.flashcards.schemas import (
     FlashcardListResponse,
     FlashcardRead,
     FlashcardReviewRequest,
+    FlashcardStatsResponse,
+    FlashcardTagsResponse,
     FlashcardUpdate,
     GenerateAnswerRequest,
     GenerateAnswerResponse,
@@ -32,10 +34,12 @@ from productivity_system.flashcards.service import (
     get_flashcard,
     list_due_flashcards,
     list_flashcards,
+    list_tags,
     review_flashcard,
     set_archived,
     update_flashcard,
 )
+from productivity_system.flashcards.stats_service import get_stats
 from productivity_system.user_settings.service import get_or_none, resolve_ai_config
 
 router = APIRouter(prefix="/flashcards", tags=["flashcards"])
@@ -55,6 +59,7 @@ async def create_flashcard_endpoint(
         front=payload.front,
         back=payload.back,
         max_iterations=payload.max_iterations,
+        tags=payload.tags,
     )
     return FlashcardRead.model_validate(card)
 
@@ -103,9 +108,23 @@ async def generate_answer_endpoint(
     return GenerateAnswerResponse(back=back)
 
 
-# NOTE: ``/due`` must precede ``/{card_id}`` so FastAPI matches the
-# literal path before treating "due" as a UUID. Keep these routes in
-# this order.
+# NOTE: literal-path routes (/due, /stats, /tags, /generate-answer) must all
+# precede ``/{card_id}`` so FastAPI matches them before treating the
+# segment as a UUID. Keep these routes in this order.
+@router.get("/stats", response_model=FlashcardStatsResponse)
+async def get_stats_endpoint(
+    db: DbDep,
+    current_user: UserDep,
+    days: Annotated[int, Query(ge=7, le=30)] = 7,
+) -> FlashcardStatsResponse:
+    return await get_stats(db, current_user.id, window_days=days)
+
+
+@router.get("/tags", response_model=FlashcardTagsResponse)
+async def list_tags_endpoint(db: DbDep, current_user: UserDep) -> FlashcardTagsResponse:
+    return FlashcardTagsResponse(tags=await list_tags(db, current_user.id))
+
+
 @router.get("/due", response_model=FlashcardDueResponse)
 async def list_due_endpoint(
     db: DbDep,
@@ -147,6 +166,7 @@ async def update_flashcard_endpoint(
         front=data.get("front"),
         back=data.get("back"),
         max_iterations=data.get("max_iterations"),
+        tags=data.get("tags"),
     )
     return FlashcardRead.model_validate(card)
 

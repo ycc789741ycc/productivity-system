@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { useCreateFlashcard, useGenerateFlashcardAnswer } from "./queries";
+import { useCreateFlashcard, useFlashcardTags, useGenerateFlashcardAnswer } from "./queries";
+import { TagInput } from "./TagInput";
 import {
   FLASHCARD_DEFAULT_ITERATIONS,
   FLASHCARD_MAX_ITERATIONS,
@@ -15,9 +16,11 @@ interface Props {
 export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
   const create = useCreateFlashcard();
   const generate = useGenerateFlashcardAnswer();
+  const existingTags = useFlashcardTags();
 
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   // Each card owns its iteration cap. Pre-fill with the system default
   // so the user can submit without thinking about it.
   const [maxIterations, setMaxIterations] = useState<string>(String(FLASHCARD_DEFAULT_ITERATIONS));
@@ -32,11 +35,13 @@ export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
         front: front.trim(),
         back: back.trim(),
         max_iterations: explicit,
+        tags,
       },
       {
         onSuccess: (card) => {
           setFront("");
           setBack("");
+          setTags([]);
           setMaxIterations(String(FLASHCARD_DEFAULT_ITERATIONS));
           generate.reset();
           onCreated?.(card.id);
@@ -99,6 +104,10 @@ export function FlashcardCreateForm({ onCreated, onCancel }: Props) {
           {generate.error.detail ?? "Could not generate answer."}
         </p>
       ) : null}
+      <label>
+        <span>Tags</span>
+        <TagInput value={tags} onChange={setTags} suggestions={existingTags.data?.tags ?? []} />
+      </label>
       <label>
         <span>Iterations until archived</span>
         <input

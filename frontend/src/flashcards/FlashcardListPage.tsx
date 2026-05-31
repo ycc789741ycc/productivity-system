@@ -29,6 +29,11 @@ export function FlashcardListPage() {
               Review{due.data && due.data.total > 0 ? ` (${due.data.total})` : ""}
             </button>
           </Link>
+          <Link to="/flashcards/stats" className="button-link">
+            <button type="button" className="secondary">
+              Stats
+            </button>
+          </Link>
           <button type="button" onClick={() => setShowCreate((s) => !s)}>
             {showCreate ? "Close" : "New flashcard"}
           </button>

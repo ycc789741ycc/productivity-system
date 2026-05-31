@@ -4,13 +4,30 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from productivity_system.flashcards.lifecycle import (
     MAX_MAX_ITERATIONS,
     MIN_MAX_ITERATIONS,
     ReviewOutcome,
 )
+
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 50
+
+
+def _normalize_tags(tags: list[str]) -> list[str]:
+    seen: dict[str, None] = {}
+    for raw in tags:
+        t = raw.strip().lower()
+        if not t:
+            raise ValueError("Tag must not be empty or whitespace-only")
+        if len(t) > MAX_TAG_LENGTH:
+            raise ValueError(f"Tag exceeds {MAX_TAG_LENGTH} characters")
+        seen[t] = None
+    if len(seen) > MAX_TAGS:
+        raise ValueError(f"A card may have at most {MAX_TAGS} tags")
+    return list(seen)
 
 
 class FlashcardCreate(BaseModel):
@@ -20,6 +37,12 @@ class FlashcardCreate(BaseModel):
     # Optional: defaults to the user's flashcard_default_iterations
     # (which itself defaults to 5) when not supplied.
     max_iterations: int | None = Field(default=None, ge=MIN_MAX_ITERATIONS, le=MAX_MAX_ITERATIONS)
+    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("tags")
+    @classmethod
+    def _validate_tags(cls, v: list[str]) -> list[str]:
+        return _normalize_tags(v)
 
 
 class FlashcardUpdate(BaseModel):
@@ -27,15 +50,23 @@ class FlashcardUpdate(BaseModel):
     front: str | None = Field(default=None, min_length=1, max_length=500)
     back: str | None = Field(default=None, min_length=1, max_length=10_000)
     max_iterations: int | None = Field(default=None, ge=MIN_MAX_ITERATIONS, le=MAX_MAX_ITERATIONS)
+    tags: list[str] | None = Field(default=None)
+
+    @field_validator("tags")
+    @classmethod
+    def _validate_tags(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        return _normalize_tags(v)
 
     @model_validator(mode="before")
     @classmethod
     def _forbid_null(cls, data: Any) -> Any:
-        # All editable fields are non-nullable. An explicit `null` is a
+        # All editable scalar fields are non-nullable. An explicit `null` is a
         # validation error; absence means "leave unchanged" via
         # model_dump(exclude_unset=True).
         if isinstance(data, dict):
-            for field in ("front", "back", "max_iterations"):
+            for field in ("front", "back", "max_iterations", "tags"):
                 if field in data and data[field] is None:
                     raise ValueError(f"{field} must not be null")
         return data
@@ -56,6 +87,7 @@ class FlashcardRead(BaseModel):
     id: uuid.UUID
     front: str
     back: str
+    tags: list[str]
     iteration: int
     max_iterations: int
     next_review_at: datetime | None
@@ -82,3 +114,28 @@ class GenerateAnswerRequest(BaseModel):
 
 class GenerateAnswerResponse(BaseModel):
     back: str
+
+
+class DailyTagStats(BaseModel):
+    date: str
+    total_reviews: int
+    got_it_count: int
+    forgot_count: int
+    unique_cards: int
+
+
+class TagStats(BaseModel):
+    tag: str
+    days: list[DailyTagStats]
+    total_reviews: int
+    got_it_count: int
+    streak: int
+
+
+class FlashcardStatsResponse(BaseModel):
+    tags: list[TagStats]
+    window_days: int = 7
+
+
+class FlashcardTagsResponse(BaseModel):
+    tags: list[str]

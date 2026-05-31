@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.flashcards.lifecycle import (
@@ -24,7 +24,7 @@ from productivity_system.flashcards.lifecycle import (
     apply_review,
     initial_next_review_at,
 )
-from productivity_system.flashcards.models import Flashcard
+from productivity_system.flashcards.models import Flashcard, FlashcardReview
 
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50
@@ -64,6 +64,7 @@ async def create_flashcard(
     front: str,
     back: str,
     max_iterations: int | None = None,
+    tags: list[str] | None = None,
 ) -> Flashcard:
     # Per-card setting: honour an explicit value, otherwise fall back to
     # the system default. There is no per-user default anymore.
@@ -73,6 +74,7 @@ async def create_flashcard(
         owner_id=owner_id,
         front=front,
         back=back,
+        tags=tags or [],
         iteration=0,
         max_iterations=resolved_max,
         next_review_at=initial_next_review_at(now),
@@ -169,6 +171,7 @@ async def update_flashcard(
     front: str | None = None,
     back: str | None = None,
     max_iterations: int | None = None,
+    tags: list[str] | None = None,
 ) -> Flashcard:
     if front is not None:
         card.front = front
@@ -185,6 +188,8 @@ async def update_flashcard(
             now = datetime.now(UTC)
             card.archived_at = now
             card.next_review_at = None
+    if tags is not None:
+        card.tags = tags
 
     await db.flush()
     await db.refresh(card)
@@ -205,6 +210,16 @@ async def review_flashcard(db: AsyncSession, card: Flashcard, outcome: ReviewOut
         card.archived_at = result.archived_at
     await db.flush()
     await db.refresh(card)
+
+    review_row = FlashcardReview(
+        flashcard_id=card.id,
+        owner_id=card.owner_id,
+        outcome=outcome.value,
+        reviewed_at=result.reviewed_at,
+    )
+    db.add(review_row)
+    await db.flush()
+
     return card
 
 
@@ -232,3 +247,16 @@ async def set_archived(db: AsyncSession, card: Flashcard, archived: bool) -> Fla
 async def delete_flashcard(db: AsyncSession, card: Flashcard) -> None:
     await db.delete(card)
     await db.flush()
+
+
+async def list_tags(db: AsyncSession, owner_id: uuid.UUID) -> list[str]:
+    stmt = text(
+        """
+        SELECT DISTINCT UNNEST(tags) AS tag
+        FROM flashcards
+        WHERE owner_id = :owner_id
+          AND array_length(tags, 1) > 0
+        ORDER BY tag
+        """
+    )
+    return list((await db.execute(stmt, {"owner_id": owner_id})).scalars().all())

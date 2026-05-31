@@ -5,6 +5,8 @@ import type {
   FlashcardDueResponse,
   FlashcardListFilters,
   FlashcardListResponse,
+  FlashcardStatsResponse,
+  FlashcardTagsResponse,
   FlashcardUpdateInput,
   GenerateAnswerResponse,
   ReviewOutcome,
@@ -70,4 +72,18 @@ export async function generateFlashcardAnswer(front: string): Promise<GenerateAn
     method: "POST",
     body: { front },
   });
+}
+
+export async function getFlashcardStats(
+  days?: number,
+  signal?: AbortSignal,
+): Promise<FlashcardStatsResponse> {
+  return apiRequest<FlashcardStatsResponse>(`${BASE}/stats`, {
+    query: days !== undefined ? { days } : undefined,
+    signal,
+  });
+}
+
+export async function getFlashcardTags(signal?: AbortSignal): Promise<FlashcardTagsResponse> {
+  return apiRequest<FlashcardTagsResponse>(`${BASE}/tags`, { signal });
 }
