@@ -37,4 +37,16 @@ def build_summarizer(config: ResolvedAIConfig) -> Summarizer:
         from productivity_system.news.summarizer.openai import OpenAISummarizer
 
         return OpenAISummarizer(config.api_key.get_secret_value(), model=config.model)
+    if config.provider == "vllm":
+        if not config.base_url:
+            logger.warning(
+                "news_ai_provider=vllm but no base URL is configured; "
+                "falling back to NullSummarizer"
+            )
+            return NullSummarizer()
+        from productivity_system.news.summarizer.vllm import VLLMSummarizer
+
+        return VLLMSummarizer(
+            config.api_key.get_secret_value(), base_url=config.base_url, model=config.model
+        )
     return NullSummarizer()

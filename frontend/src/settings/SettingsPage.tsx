@@ -7,11 +7,13 @@ const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string }[] = [
   { value: "", label: "Use server default" },
   { value: "claude", label: "Anthropic Claude" },
   { value: "openai", label: "OpenAI" },
+  { value: "vllm", label: "vLLM (self-hosted)" },
 ];
 
 const PROVIDER_LABEL: Record<ProviderChoice, string> = {
   claude: "Anthropic Claude",
   openai: "OpenAI",
+  vllm: "vLLM (self-hosted)",
   none: "Disabled",
 };
 
@@ -26,6 +28,7 @@ export function SettingsPage() {
 
   const [provider, setProvider] = useState<"" | ProviderChoice>("");
   const [model, setModel] = useState<string>("");
+  const [baseUrl, setBaseUrl] = useState<string>("");
   const [apiKey, setApiKey] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -35,6 +38,7 @@ export function SettingsPage() {
         settings.data.news_ai_provider === "none" ? "" : (settings.data.news_ai_provider ?? ""),
       );
       setModel(settings.data.news_ai_model ?? "");
+      setBaseUrl(settings.data.news_ai_base_url ?? "");
     }
   }, [settings.data]);
 
@@ -68,6 +72,7 @@ export function SettingsPage() {
     const payload: UserSettingsUpdate = {
       news_ai_provider: provider === "" ? null : provider,
       news_ai_model: model === "" ? null : model,
+      news_ai_base_url: baseUrl.trim() === "" ? null : baseUrl.trim(),
     };
     if (apiKey) payload.api_key = apiKey;
     update.mutate(payload, {
@@ -172,9 +177,11 @@ export function SettingsPage() {
               onChange={(e) => {
                 const next = e.target.value as "" | ProviderChoice;
                 setProvider(next);
-                // Switching providers clears any stale model selection so
-                // the dropdown shows the new provider's default first.
+                // Switching providers clears any stale model/base-URL
+                // selection so the form doesn't carry over values scoped
+                // to the previous provider.
                 setModel("");
+                setBaseUrl("");
               }}
             >
               {PROVIDER_OPTIONS.map((opt) => (
@@ -184,6 +191,33 @@ export function SettingsPage() {
               ))}
             </select>
           </label>
+
+          {provider === "vllm" ? (
+            <>
+              <label>
+                <span>Base URL</span>
+                <input
+                  type="text"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="http://localhost:8000/v1"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <label>
+                <span>Model</span>
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="the model name your server was started with"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+            </>
+          ) : null}
 
           {modelOptions.length > 0 ? (
             <div>
@@ -218,7 +252,13 @@ export function SettingsPage() {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={data.api_key_configured ? "Leave blank to keep current" : "sk-…"}
+              placeholder={
+                data.api_key_configured
+                  ? "Leave blank to keep current"
+                  : provider === "vllm"
+                    ? "Optional — only if your server requires auth"
+                    : "sk-…"
+              }
               autoComplete="off"
               spellCheck={false}
             />

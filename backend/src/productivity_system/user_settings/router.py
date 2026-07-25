@@ -46,9 +46,9 @@ async def update_user_settings(
       1. Apply payload to the in-memory settings row (still inside the
          request transaction — nothing has been committed yet).
       2. Resolve the prospective ``ResolvedAIConfig`` from env + new row.
-      3. If the payload touched provider or api_key AND the effective
-         provider is not ``"none"`` AND a key is in place, hit the
-         provider's models endpoint with that key.
+      3. If the payload touched provider, api_key, or base_url AND the
+         effective provider is not ``"none"`` AND a key is in place, hit
+         the provider's models endpoint with that key.
       4. On failure: raise HTTPException → ``get_session`` rolls back.
       5. On success: return the updated view; ``get_session`` commits.
 
@@ -62,7 +62,9 @@ async def update_user_settings(
     row = await upsert_settings(db, settings, current_user.id, payload=data)
     config = resolve_ai_config(settings, row)
 
-    credentials_touched = "news_ai_provider" in data or "api_key" in data
+    credentials_touched = (
+        "news_ai_provider" in data or "api_key" in data or "news_ai_base_url" in data
+    )
     if credentials_touched and config.provider != "none" and config.api_key is not None:
         result = await validate_credentials(config)
         if not result.ok:

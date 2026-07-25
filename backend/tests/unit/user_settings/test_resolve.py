@@ -113,6 +113,49 @@ def test_user_model_used_when_valid_for_provider() -> None:
     assert config.model == "claude-opus-4-7"
 
 
+def test_vllm_requires_base_url() -> None:
+    """No base URL means the provider isn't usable — falls through like a
+    missing key does for the hosted providers, rather than erroring."""
+    settings = _make_settings(news_ai_provider="claude")
+    user_row = UserSettings(user_id=uuid.uuid4(), news_ai_provider="vllm")
+    config = resolve_ai_config(settings, user_row)
+    assert config.provider == "vllm"
+    assert config.api_key is None
+    assert config.base_url is None
+
+
+def test_vllm_with_base_url_and_no_key_uses_placeholder() -> None:
+    """Most vLLM deployments don't enforce auth; the OpenAI-compatible
+    client still needs a non-empty api_key string."""
+    settings = _make_settings(news_ai_provider="claude")
+    user_row = UserSettings(
+        user_id=uuid.uuid4(),
+        news_ai_provider="vllm",
+        news_ai_base_url="http://localhost:8001/v1",
+    )
+    config = resolve_ai_config(settings, user_row)
+    assert config.provider == "vllm"
+    assert config.base_url == "http://localhost:8001/v1"
+    assert config.api_key is not None
+    assert config.api_key.get_secret_value() == "EMPTY"
+
+
+def test_vllm_uses_stored_key_when_present() -> None:
+    settings = _make_settings(news_ai_provider="claude")
+    user_row = UserSettings(
+        user_id=uuid.uuid4(),
+        news_ai_provider="vllm",
+        news_ai_base_url="http://localhost:8001/v1",
+        news_ai_model="my-model",
+        api_key_encrypted=encrypt_secret(settings, "vllm-token"),
+    )
+    config = resolve_ai_config(settings, user_row)
+    assert config.provider == "vllm"
+    assert config.api_key is not None
+    assert config.api_key.get_secret_value() == "vllm-token"
+    assert config.model == "my-model"
+
+
 def test_user_model_ignored_when_not_valid_for_resolved_provider() -> None:
     """User had a Claude model stored, then switched to OpenAI; the stale
     model is ignored and OpenAI's default is used instead."""

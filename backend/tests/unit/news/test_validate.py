@@ -74,3 +74,44 @@ async def test_openai_invalid_key_returns_error() -> None:
     assert result.ok is False
     assert result.error is not None
     assert "401" in result.error or "rejected" in result.error.lower()
+
+
+async def test_vllm_requires_base_url() -> None:
+    config = ResolvedAIConfig(
+        provider="vllm", api_key=SecretStr("EMPTY"), model="my-model", base_url=None
+    )
+    result = await validate_credentials(config)
+    assert result.ok is False
+    assert result.error is not None
+    assert "base url" in result.error.lower()
+
+
+@respx.mock
+async def test_vllm_valid_server() -> None:
+    respx.get("http://localhost:8001/v1/models").mock(
+        return_value=Response(200, json={"data": [{"id": "my-model"}]})
+    )
+    config = ResolvedAIConfig(
+        provider="vllm",
+        api_key=SecretStr("EMPTY"),
+        model="my-model",
+        base_url="http://localhost:8001/v1",
+    )
+    result = await validate_credentials(config)
+    assert result.ok is True
+
+
+@respx.mock
+async def test_vllm_unreachable_server_returns_error() -> None:
+    respx.get("http://localhost:8001/v1/models").mock(
+        return_value=Response(401, json={"error": "unauthorized"})
+    )
+    config = ResolvedAIConfig(
+        provider="vllm",
+        api_key=SecretStr("wrong-token"),
+        model="my-model",
+        base_url="http://localhost:8001/v1",
+    )
+    result = await validate_credentials(config)
+    assert result.ok is False
+    assert result.error is not None

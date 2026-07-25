@@ -12,6 +12,7 @@ from httpx import AsyncClient, Response
 
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
+VLLM_MODELS_URL = "http://vllm.internal:8000/v1/models"
 
 
 async def test_unauthenticated_returns_401(client: AsyncClient) -> None:
@@ -192,6 +193,50 @@ async def test_patch_clearing_a_key_does_not_validate(authed_client: AsyncClient
     cleared = await authed_client.patch("/api/v1/user/settings", json={"api_key": ""})
     assert cleared.status_code == 200
     assert cleared.json()["api_key_configured"] is False
+
+
+@respx.mock
+async def test_patch_with_vllm_base_url_and_model_persists(authed_client: AsyncClient) -> None:
+    respx.get(VLLM_MODELS_URL).mock(return_value=Response(200, json={"data": []}))
+    resp = await authed_client.patch(
+        "/api/v1/user/settings",
+        json={
+            "news_ai_provider": "vllm",
+            "news_ai_base_url": "http://vllm.internal:8000/v1",
+            "news_ai_model": "my-local-model",
+            "api_key": "vllm-token",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["news_ai_provider"] == "vllm"
+    assert body["news_ai_base_url"] == "http://vllm.internal:8000/v1"
+    assert body["news_ai_model"] == "my-local-model"
+    assert body["effective_provider"] == "vllm"
+    assert body["effective_model"] == "my-local-model"
+    assert body["api_key_configured"] is True
+
+
+async def test_patch_rejects_vllm_base_url_without_scheme(authed_client: AsyncClient) -> None:
+    resp = await authed_client.patch(
+        "/api/v1/user/settings",
+        json={"news_ai_provider": "vllm", "news_ai_base_url": "vllm.internal:8000/v1"},
+    )
+    assert resp.status_code == 422
+
+
+@respx.mock
+async def test_patch_with_invalid_vllm_server_returns_400(authed_client: AsyncClient) -> None:
+    respx.get(VLLM_MODELS_URL).mock(return_value=Response(401, json={"error": "unauthorized"}))
+    resp = await authed_client.patch(
+        "/api/v1/user/settings",
+        json={
+            "news_ai_provider": "vllm",
+            "news_ai_base_url": "http://vllm.internal:8000/v1",
+            "api_key": "wrong-token",
+        },
+    )
+    assert resp.status_code == 400
 
 
 async def test_patch_rejects_unknown_field(authed_client: AsyncClient) -> None:

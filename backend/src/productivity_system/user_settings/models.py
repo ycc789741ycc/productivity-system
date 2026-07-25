@@ -40,6 +40,10 @@ class UserSettings(Base):
     # Optional model override scoped to the chosen provider. NULL means
     # "use the provider's default" (see news.summarizer.models).
     news_ai_model: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Endpoint for the "vllm" provider — a self-hosted, OpenAI-compatible
+    # server has no fixed hostname the way Claude/OpenAI do, so it must be
+    # supplied per user. Unused (and ignored) for every other provider.
+    news_ai_base_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     api_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     # Override for the cross-subscription digest's system prompt. NULL
     # means "use the built-in default" (see news.digest.DEFAULT_PROMPT).

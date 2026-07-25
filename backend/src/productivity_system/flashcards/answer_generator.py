@@ -60,6 +60,8 @@ async def generate_answer(config: ResolvedAIConfig, front: str) -> str:
         return await _generate_claude(config, prompt)
     if config.provider == "openai":
         return await _generate_openai(config, prompt)
+    if config.provider == "vllm":
+        return await _generate_vllm(config, prompt)
     raise AnswerGenerationError(f"Unsupported provider: {config.provider}")
 
 
@@ -110,6 +112,36 @@ async def _generate_openai(config: ResolvedAIConfig, front: str) -> str:
         logger.warning("flashcards answer-gen (openai) failed: %s", exc)
         raise AnswerGenerationError(
             "Could not reach OpenAI. Check your API key in Settings."
+        ) from exc
+    choices = response.choices
+    if not choices:
+        raise AnswerGenerationError("AI returned no choices. Try again.")
+    text = (choices[0].message.content or "").strip()
+    if not text:
+        raise AnswerGenerationError("AI returned an empty answer. Try again.")
+    return text
+
+
+async def _generate_vllm(config: ResolvedAIConfig, front: str) -> str:
+    assert config.api_key is not None  # narrowed by caller  # noqa: S101
+    if not config.base_url:
+        raise AnswerGenerationError("No vLLM base URL is configured. Set one in Settings.")
+    model = config.model or "default"
+    client = AsyncOpenAI(api_key=config.api_key.get_secret_value(), base_url=config.base_url)
+    try:
+        response = await client.chat.completions.create(
+            model=model,
+            max_tokens=_MAX_TOKENS,
+            temperature=0.3,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "user", "content": front},
+            ],
+        )
+    except OpenAIAPIError as exc:
+        logger.warning("flashcards answer-gen (vllm) failed: %s", exc)
+        raise AnswerGenerationError(
+            "Could not reach the vLLM server. Check your base URL in Settings."
         ) from exc
     choices = response.choices
     if not choices:

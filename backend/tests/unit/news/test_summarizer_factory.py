@@ -28,3 +28,21 @@ def test_factory_returns_openai_when_configured() -> None:
     config = ResolvedAIConfig(provider="openai", api_key=SecretStr("sk-test"), model="gpt-4o-mini")
     summarizer = build_summarizer(config)
     assert summarizer.__class__.__name__ == "OpenAISummarizer"
+
+
+def test_factory_falls_back_to_null_when_vllm_base_url_missing() -> None:
+    config = ResolvedAIConfig(
+        provider="vllm", api_key=SecretStr("EMPTY"), model=None, base_url=None
+    )
+    assert isinstance(build_summarizer(config), NullSummarizer)
+
+
+def test_factory_returns_vllm_when_configured() -> None:
+    config = ResolvedAIConfig(
+        provider="vllm",
+        api_key=SecretStr("EMPTY"),
+        model="my-model",
+        base_url="http://localhost:8001/v1",
+    )
+    summarizer = build_summarizer(config)
+    assert summarizer.__class__.__name__ == "VLLMSummarizer"

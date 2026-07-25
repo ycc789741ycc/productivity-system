@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-NewsAIProvider = Literal["claude", "openai", "none"]
+NewsAIProvider = Literal["claude", "openai", "vllm", "none"]
 
 _DEFAULT_CSRF_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",

@@ -41,6 +41,10 @@ async def validate_credentials(config: ResolvedAIConfig) -> ValidationResult:
             return await _validate_claude(api_key)
         if config.provider == "openai":
             return await _validate_openai(api_key)
+        if config.provider == "vllm":
+            if not config.base_url:
+                return ValidationResult(ok=False, error="A base URL is required for vLLM.")
+            return await _validate_vllm(api_key, config.base_url)
     except Exception as exc:  # noqa: BLE001 - last-resort: surface as validation failure
         logger.warning("credential validation failed unexpectedly: %s", exc)
         return ValidationResult(ok=False, error=f"validation failed: {exc}")
@@ -69,6 +73,21 @@ async def _validate_claude(api_key: str) -> ValidationResult:
         return ValidationResult(ok=False, error=f"Anthropic API error: {exc.status_code}")
     except APIConnectionError as exc:
         return ValidationResult(ok=False, error=f"Could not reach Anthropic: {exc}")
+    return ValidationResult(ok=True, error=None)
+
+
+async def _validate_vllm(api_key: str, base_url: str) -> ValidationResult:
+    from openai import APIConnectionError, APIStatusError, AsyncOpenAI, AuthenticationError
+
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=_VALIDATION_TIMEOUT_SECONDS)
+    try:
+        await client.models.list()
+    except AuthenticationError:
+        return ValidationResult(ok=False, error="The vLLM server rejected the API key (401).")
+    except APIStatusError as exc:
+        return ValidationResult(ok=False, error=f"vLLM server error: {exc.status_code}")
+    except APIConnectionError as exc:
+        return ValidationResult(ok=False, error=f"Could not reach the vLLM server: {exc}")
     return ValidationResult(ok=True, error=None)
 
 

@@ -14,10 +14,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ProviderChoice = Literal["claude", "openai", "none"]
-EffectiveProvider = Literal["claude", "openai", "none"]
+ProviderChoice = Literal["claude", "openai", "vllm", "none"]
+EffectiveProvider = Literal["claude", "openai", "vllm", "none"]
 
 
 class UserSettingsRead(BaseModel):
@@ -38,6 +38,8 @@ class UserSettingsRead(BaseModel):
     news_ai_enabled: bool
     news_ai_provider: ProviderChoice | None
     news_ai_model: str | None
+    # Only meaningful when news_ai_provider == "vllm"; None otherwise.
+    news_ai_base_url: str | None
     effective_provider: EffectiveProvider
     effective_model: str | None
     api_key_configured: bool
@@ -58,7 +60,19 @@ class UserSettingsUpdate(BaseModel):
     news_ai_enabled: bool | None = None
     news_ai_provider: ProviderChoice | None = None
     news_ai_model: str | None = Field(default=None, max_length=64)
+    # Endpoint for the "vllm" provider. None/"" clears it back to unset.
+    news_ai_base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=512)
     # Empty string clears the override (back to default). Cap matches a
     # generous prompt size; UI should enforce something smaller.
     digest_prompt: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("news_ai_base_url")
+    @classmethod
+    def _validate_base_url(cls, value: str | None) -> str | None:
+        if not value:
+            return value
+        stripped = value.strip()
+        if not (stripped.startswith("http://") or stripped.startswith("https://")):
+            raise ValueError("base URL must start with http:// or https://")
+        return stripped

@@ -46,6 +46,8 @@ class ResolvedAIConfig:
     provider: NewsAIProvider
     api_key: SecretStr | None  # None means: fall through to NullSummarizer
     model: str | None  # None when provider is "none"; concrete model otherwise
+    # Only set (and only meaningful) when provider == "vllm".
+    base_url: str | None = None
 
 
 async def get_or_none(db: AsyncSession, user_id: uuid.UUID) -> UserSettings | None:
@@ -119,6 +121,7 @@ async def get_settings_view(
     enabled: bool = row.news_ai_enabled if row else True
     user_provider: str | None = row.news_ai_provider if row else None
     user_model: str | None = row.news_ai_model if row else None
+    user_base_url: str | None = row.news_ai_base_url if row else None
     api_plain = _decrypt_or_none(settings, row.api_key_encrypted) if row else None
 
     effective_provider: str = (
@@ -142,6 +145,7 @@ async def get_settings_view(
         news_ai_enabled=enabled,
         news_ai_provider=user_provider,  # type: ignore[arg-type]
         news_ai_model=user_model,
+        news_ai_base_url=user_base_url,
         effective_provider=effective_provider,  # type: ignore[arg-type]
         effective_model=effective_model,
         api_key_configured=bool(api_plain),
@@ -183,6 +187,12 @@ async def upsert_settings(
         # cross-provider validity is checked at resolution time so the
         # value persists across provider toggles without being clobbered.
         row.news_ai_model = model if isinstance(model, str) and model else None
+
+    if "news_ai_base_url" in payload:
+        base_url = payload["news_ai_base_url"]
+        # None or "" clears the override. Schema-level validation already
+        # enforces the http(s):// scheme and strips whitespace.
+        row.news_ai_base_url = base_url if isinstance(base_url, str) and base_url else None
 
     if "api_key" in payload:
         raw = payload["api_key"]
@@ -227,7 +237,7 @@ def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) ->
         return ResolvedAIConfig(provider="none", api_key=None, model=None)
 
     user_provider: str | None = user_settings.news_ai_provider if user_settings else None
-    if user_provider in {"claude", "openai", "none"}:
+    if user_provider in {"claude", "openai", "vllm", "none"}:
         provider: NewsAIProvider = user_provider  # type: ignore[assignment]
     else:
         provider = settings.news_ai_provider
@@ -235,16 +245,34 @@ def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) ->
     if provider == "none":
         return ResolvedAIConfig(provider="none", api_key=None, model=None)
 
+    user_model: str | None = user_settings.news_ai_model if user_settings else None
+    model: str | None = user_model
+
     user_ciphertext: bytes | None = (
         user_settings.api_key_encrypted if user_settings is not None else None
     )
     user_plain = _decrypt_or_none(settings, user_ciphertext) if user_ciphertext else None
+
+    if provider == "vllm":
+        # Self-hosted: there's no env-var fallback for the endpoint the way
+        # Claude/OpenAI have a default hostname. No base URL means the
+        # provider isn't usable yet, so fall through like a missing key
+        # does for the other providers.
+        base_url = user_settings.news_ai_base_url if user_settings else None
+        if not base_url:
+            return ResolvedAIConfig(provider="vllm", api_key=None, model=model, base_url=None)
+        # Most vLLM deployments don't enforce auth, but the OpenAI-compatible
+        # client still requires a non-empty api_key string — fall back to
+        # the placeholder vLLM's own docs recommend for unauthenticated
+        # servers rather than leaving it unset.
+        vllm_api_key = SecretStr(user_plain) if user_plain else SecretStr("EMPTY")
+        return ResolvedAIConfig(
+            provider="vllm", api_key=vllm_api_key, model=model, base_url=base_url
+        )
+
     env_key: SecretStr | None = (
         settings.anthropic_api_key if provider == "claude" else settings.openai_api_key
     )
-
-    user_model: str | None = user_settings.news_ai_model if user_settings else None
-    model: str | None = user_model
 
     api_key: SecretStr | None
     if user_plain:

@@ -27,6 +27,7 @@ const SETTINGS_NO_KEY = {
   news_ai_enabled: true,
   news_ai_provider: null,
   news_ai_model: null,
+  news_ai_base_url: null,
   effective_provider: "none",
   effective_model: null,
   api_key_configured: false,
@@ -156,6 +157,45 @@ describe("SettingsPage", () => {
     expect(
       await screen.findByText(/Using server default \(Anthropic Claude\)/i),
     ).toBeInTheDocument();
+  });
+
+  it("submits vLLM provider with base URL and free-text model", async () => {
+    const updated = {
+      ...SETTINGS_NO_KEY,
+      news_ai_provider: "vllm",
+      news_ai_base_url: "http://localhost:8000/v1",
+      news_ai_model: "my-local-model",
+      effective_provider: "vllm",
+      effective_model: "my-local-model",
+      updated_at: new Date().toISOString(),
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(SETTINGS_NO_KEY))
+      .mockResolvedValueOnce(jsonResponse(updated));
+
+    renderWithProviders(<SettingsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: /Provider/i })).toBeInTheDocument();
+    });
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Provider/i }), "vllm");
+    await userEvent.type(screen.getByLabelText(/Base URL/i), "http://localhost:8000/v1");
+    await userEvent.type(screen.getByLabelText(/^Model$/i), "my-local-model");
+    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Settings saved.");
+    });
+
+    const patchCall = fetchMock.mock.calls.find(
+      (call) => (call[1] as RequestInit | undefined)?.method === "PATCH",
+    );
+    expect(patchCall).toBeDefined();
+    const body = JSON.parse((patchCall![1] as RequestInit).body as string);
+    expect(body.news_ai_provider).toBe("vllm");
+    expect(body.news_ai_base_url).toBe("http://localhost:8000/v1");
+    expect(body.news_ai_model).toBe("my-local-model");
   });
 
   it("surfaces the server's validation error when the key is rejected", async () => {
