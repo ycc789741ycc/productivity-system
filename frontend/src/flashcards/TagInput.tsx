@@ -64,9 +64,11 @@ export function TagInput({ value, onChange, suggestions = [], disabled }: Props)
         setInputValue("");
         return;
       }
-      if (e.key === "Enter" && activeIndex >= 0) {
+      // Indexing with -1 (nothing highlighted) also yields undefined.
+      const highlighted = filtered[activeIndex];
+      if (e.key === "Enter" && highlighted !== undefined) {
         e.preventDefault();
-        addTag(filtered[activeIndex]);
+        addTag(highlighted);
         return;
       }
     }

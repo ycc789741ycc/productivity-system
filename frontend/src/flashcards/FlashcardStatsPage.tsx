@@ -267,7 +267,7 @@ export function FlashcardStatsPage() {
               <TagSummaryCard
                 key={tagStats.tag}
                 stats={tagStats}
-                color={PALETTE[i % PALETTE.length]}
+                color={PALETTE[i % PALETTE.length]!}
               />
             ))}
           </div>

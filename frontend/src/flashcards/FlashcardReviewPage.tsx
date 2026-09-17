@@ -57,7 +57,7 @@ export function FlashcardReviewPage() {
     const ids = visibleItems.map((c) => c.id);
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+      [ids[i], ids[j]] = [ids[j]!, ids[i]!];
     }
     setShuffledIds(ids);
   };
