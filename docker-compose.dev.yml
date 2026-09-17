@@ -1,0 +1,46 @@
+# Dev mode: Vite dev server and uvicorn --reload, with source bind-mounted
+# from the host so edits apply without rebuilding. React runs its
+# development build here (StrictMode double-mounts, so queries fire twice).
+services:
+  migrator:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    image: productivity-system-backend:dev
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    image: productivity-system-backend:dev
+    # Source is mounted from the host so uvicorn --reload picks up changes
+    # without a rebuild. .venv stays inside the image (not overlaid).
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+    ports:
+      - "8009:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    image: productivity-system-frontend:dev
+    # Bind-mount the source for HMR. Anonymous volume on node_modules
+    # preserves the install from the image (host platform may differ).
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "${FRONTEND_PORT:-8088}:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s

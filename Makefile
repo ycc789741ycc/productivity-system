@@ -1,5 +1,13 @@
 SHELL := /bin/bash
-COMPOSE := docker compose
+
+# Run mode: `dev` (live reload, bind-mounted source) or `prod` (built images,
+# nginx-served bundle). Pass per invocation, e.g. `make start MODE=prod`.
+MODE ?= dev
+ifeq ($(filter $(MODE),dev prod),)
+$(error MODE must be 'dev' or 'prod' (got '$(MODE)'))
+endif
+
+COMPOSE := docker compose -f docker-compose.yml -f docker-compose.$(MODE).yml
 
 .PHONY: help \
         build start stop down reset logs ps restart rebuild \
@@ -10,18 +18,23 @@ COMPOSE := docker compose
         test-frontend test-frontend-unit
 
 help: ## Show this help
+	@echo "Usage: make <target> [MODE=dev|prod]   (default MODE=dev)"
+	@echo
 	@awk 'BEGIN {FS = ":.*##"; printf "Targets:\n"} /^[a-zA-Z][a-zA-Z0-9_-]*:.*?##/ { printf "  \033[36m%-26s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 # --- Stack ---------------------------------------------------------------
+# Dev and prod share one compose project and service names, so starting one
+# mode replaces the other's app containers rather than running side by side.
 
-build: ## Build all Docker images
+build: ## Build Docker images for MODE
 	$(COMPOSE) build
 
-start: migrate ## Start backend and frontend in the background (auto-runs migrations first)
+start: migrate ## Start backend and frontend in MODE (auto-runs migrations first)
 	$(COMPOSE) up -d backend frontend
 	@echo
+	@echo "Mode:     $(MODE)"
 	@echo "Frontend: http://localhost:$${FRONTEND_PORT:-8088}"
-	@echo "Backend:  http://localhost:8000"
+	@echo "Backend:  http://localhost:8009"
 	@echo "Logs:     make logs"
 
 stop: ## Stop backend and frontend (containers preserved)
@@ -45,8 +58,9 @@ logs: ## Tail logs from all services
 ps: ## Show service status
 	$(COMPOSE) ps
 
-restart: ## Restart all services without rebuilding
-	$(COMPOSE) restart
+# stop + start (not `compose restart`) so a MODE switch recreates the
+# containers from that mode's images and pending migrations still run.
+restart: stop start ## Restart backend and frontend in MODE without rebuilding
 
 rebuild: ## Rebuild images and recreate containers (also refreshes the node_modules volume)
 	$(COMPOSE) build
@@ -61,6 +75,9 @@ migrate:
 	$(COMPOSE) run --rm migrator
 
 migration: ## Create a new empty migration: make migration name="describe change"
+	@if [ "$(MODE)" != "dev" ]; then \
+		echo "make migration requires MODE=dev (prod images have no bind-mount; the revision file would be lost)"; exit 2; \
+	fi
 	@if [ -z "$(name)" ]; then \
 		echo "Usage: make migration name=\"describe change\""; exit 2; \
 	fi

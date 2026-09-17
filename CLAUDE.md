@@ -117,12 +117,17 @@ Frontend commands run from `frontend/`.
 - Type check: `npm run type-check`
 - Production build: `npm run build`
 
-Full stack via Docker (dev mode with live reload — source is bind-mounted from this repo, uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`). Run from repo root:
+Full stack via Docker. Run from repo root. Every stack target takes `MODE=dev|prod` (default `dev`), which selects the compose overlay layered on `docker-compose.yml`:
 
-- Build images: `make build`
-- Start the stack: `make start` (auto-runs `make migrate` first, then brings up backend + frontend; URLs: `http://localhost:8088` and `:8000`)
+- `MODE=dev` (`docker-compose.dev.yml`): live reload — source is bind-mounted from this repo, uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load.
+- `MODE=prod` (`docker-compose.prod.yml`): immutable images from `backend/Dockerfile` and `frontend/Dockerfile` — uvicorn without reload, and the `vite build` bundle served by nginx (which proxies `/api` to the backend). Rebuild (`make build MODE=prod`) to pick up code changes.
+- Both modes share one compose project, so starting one mode replaces the other's app containers.
+
+- Build images: `make build` / `make build MODE=prod`
+- Start the stack: `make start` / `make start MODE=prod` (auto-runs `make migrate` first, then brings up backend + frontend; URLs: `http://localhost:8088` and `:8009`)
+- Restart (or switch mode) without rebuilding: `make restart MODE=prod`
 - Apply migrations against a running stack: `make migrate`
-- Create a new migration: `make migration name="describe change"`
+- Create a new migration: `make migration name="describe change"` (dev mode only)
 - Roll back the most recent migration: `make rollback`
 - Tail logs: `make logs`
 - Stop: `make down` (add wipe with `make reset` to drop the DB volume)
@@ -130,7 +135,7 @@ Full stack via Docker (dev mode with live reload — source is bind-mounted from
 - Override admin creds: `ADMIN_PASSWORD=$(openssl rand -hex 16) make start`
 - Override frontend host port: `FRONTEND_PORT=9000 make start`
 
-Migrations run as a one-shot `migrator` compose service (`alembic upgrade head`) before the backend starts. The backend service has `depends_on: migrator: service_completed_successfully`, so it never starts against a stale schema — whether you use `make start` or `docker compose up` directly.
+Migrations run as a one-shot `migrator` compose service (`alembic upgrade head`) before the backend starts. The backend service has `depends_on: migrator: service_completed_successfully`, so it never starts against a stale schema in either mode. Use `make start` rather than `docker compose up` directly — the base file alone has no build or image settings; compose must be given both files (`-f docker-compose.yml -f docker-compose.<mode>.yml`).
 
 Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start` first.
 

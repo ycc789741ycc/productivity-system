@@ -46,5 +46,7 @@ USER app
 
 EXPOSE 8000
 
-# Apply migrations on every start, then serve. Idempotent.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn productivity_system.main:app --host 0.0.0.0 --port 8000"]
+# Migrations are run once by the `migrator` compose service before this
+# container starts (see docker-compose.yml), so replicas never race on them.
+# Keep the CMD focused on serving.
+CMD ["uvicorn", "productivity_system.main:app", "--host", "0.0.0.0", "--port", "8000"]

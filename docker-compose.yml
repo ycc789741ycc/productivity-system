@@ -1,3 +1,11 @@
+# Base stack shared by both run modes. Mode-specific settings (which
+# Dockerfile, image tag, bind-mounts, published ports, frontend healthcheck)
+# live in the overlays and are selected by the Makefile:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml  ...
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml ...
+#
+# Prefer `make <target> MODE=dev|prod` over invoking compose directly.
 services:
   postgres:
     image: postgres:16-alpine
@@ -20,38 +28,18 @@ services:
   # waits for `service_completed_successfully` so it never starts against a
   # stale schema. `make migrate` re-runs this container ad-hoc.
   migrator:
-    image: productivity-system-backend:dev
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.dev
     restart: "no"
     env_file:
       - .env
-    volumes:
-      - ./backend/src:/app/src
-      - ./backend/alembic:/app/alembic
-      - ./backend/alembic.ini:/app/alembic.ini:ro
     command: ["alembic", "upgrade", "head"]
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.dev
-    image: productivity-system-backend:dev
     restart: unless-stopped
     depends_on:
       migrator:
         condition: service_completed_successfully
     env_file:
       - .env
-    # Source is mounted from the host so uvicorn --reload picks up changes
-    # without a rebuild. .venv stays inside the image (not overlaid).
-    volumes:
-      - ./backend/src:/app/src
-      - ./backend/alembic:/app/alembic
-      - ./backend/alembic.ini:/app/alembic.ini:ro
-    ports:
-      - "8009:8000"
     healthcheck:
       test:
         - CMD
@@ -66,26 +54,9 @@ services:
       start_period: 20s
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-    image: productivity-system-frontend:dev
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
     env_file:
       - .env
-    # Bind-mount the source for HMR. Anonymous volume on node_modules
-    # preserves the install from the image (host platform may differ).
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    ports:
-      - "${FRONTEND_PORT:-8088}:5173"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 30s

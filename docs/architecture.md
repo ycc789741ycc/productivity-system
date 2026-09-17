@@ -18,7 +18,10 @@ is organized to deliver it.
 
 The system is a three-tier web application packaged as Docker
 containers and orchestrated through `docker-compose` (see
-`docker-compose.yml`, `Makefile`).
+`docker-compose.yml`, `Makefile`). The base compose file is layered with
+`docker-compose.dev.yml` (live-reload dev servers) or
+`docker-compose.prod.yml` (built images, nginx-served frontend), selected
+by `make <target> MODE=dev|prod`.
 
 ```
    ┌────────────────┐        HTTPS / cookies         ┌──────────────────┐
