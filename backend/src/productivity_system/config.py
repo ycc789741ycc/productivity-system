@@ -5,6 +5,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 NewsAIProvider = Literal["claude", "openai", "vllm", "none"]
+LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
 _DEFAULT_CSRF_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
@@ -38,6 +39,11 @@ class Settings(BaseSettings):
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     environment: Literal["dev", "test", "prod"] = "dev"
+
+    # Console log level. Unset or blank derives from `environment`
+    # (test -> WARNING, otherwise INFO). An unrecognised value fails fast at
+    # startup rather than silently falling back to a default.
+    log_level: LogLevel | None = None
 
     # Origins permitted on the Origin / Referer header for state-mutating
     # requests. Defends against cross-site fetch CSRF beyond what
@@ -103,6 +109,20 @@ class Settings(BaseSettings):
                 seen.add(origin)
                 merged.append(origin)
         return merged
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: Any) -> Any:
+        # `case_sensitive=False` (model_config above) lowercases env var *names*,
+        # not values, so LOG_LEVEL=info would fail the Literal. Uppercase here;
+        # the Literal then rejects typos like LOG_LEVEL=verbose with a clear
+        # ValidationError instead of a silent default. Blank -> None so that
+        # `LOG_LEVEL=` left empty in .env derives from `environment`, mirroring
+        # how _parse_origins treats an empty CSRF_ALLOWED_ORIGINS.
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped.upper() if stripped else None
+        return value
 
 
 @lru_cache

@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Awaitable, Callable
 from urllib.parse import urlparse
 
@@ -6,7 +7,15 @@ from fastapi.responses import JSONResponse, Response
 
 from productivity_system.config import Settings
 
+logger = logging.getLogger(__name__)
+
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# Origin and Referer are attacker-controlled, so cap them before logging: a
+# multi-kilobyte header must not bloat the log stream. They are also rendered
+# with %r so embedded newlines and control characters are escaped rather than
+# forging extra log lines.
+_MAX_LOGGED_ORIGIN = 128
 
 CallNext = Callable[[Request], Awaitable[Response]]
 HttpMiddleware = Callable[[Request, CallNext], Awaitable[Response]]
@@ -37,6 +46,13 @@ def build_origin_csrf_middleware(settings: Settings) -> HttpMiddleware:
         origin = request.headers.get("origin")
         if origin is not None:
             if origin not in allowed:
+                # Log the path, never request.url: query strings can carry tokens.
+                logger.warning(
+                    "csrf: rejected %s %s - origin not allow-listed: %r",
+                    request.method,
+                    request.url.path,
+                    origin[:_MAX_LOGGED_ORIGIN],
+                )
                 return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
             return await call_next(request)
 
@@ -44,6 +60,14 @@ def build_origin_csrf_middleware(settings: Settings) -> HttpMiddleware:
         if referer is not None:
             ref_origin = _referer_origin(referer)
             if ref_origin is None or ref_origin not in allowed:
+                # The derived scheme://netloc only — the raw Referer carries the
+                # referring page's path and query string.
+                logger.warning(
+                    "csrf: rejected %s %s - referer origin not allow-listed: %r",
+                    request.method,
+                    request.url.path,
+                    (ref_origin or "<unparseable>")[:_MAX_LOGGED_ORIGIN],
+                )
                 return JSONResponse({"detail": "Referer not allowed"}, status_code=403)
 
         return await call_next(request)
