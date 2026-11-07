@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { getOverdueLabel } from "./overdue";
 import { useDueFlashcards, useFlashcardTags, useReviewFlashcard } from "./queries";
 import type { ReviewOutcome } from "./types";
 
@@ -17,8 +18,7 @@ export function FlashcardReviewPage() {
 
   // Cards visible under the current tag filter.
   const visibleItems = useMemo(
-    () =>
-      tagFilter === null ? allItems : allItems.filter((c) => c.tags.includes(tagFilter)),
+    () => (tagFilter === null ? allItems : allItems.filter((c) => c.tags.includes(tagFilter))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allItems, tagFilter],
   );
@@ -48,6 +48,7 @@ export function FlashcardReviewPage() {
   const currentId = shuffledIds !== null ? shuffledIds[0] : visibleItems[0]?.id;
   const current = currentId ? (visibleItems.find((c) => c.id === currentId) ?? null) : null;
   const remaining = visibleItems.length;
+  const overdueLabel = current ? getOverdueLabel(current.next_review_at, new Date()) : null;
 
   useEffect(() => {
     setRevealed(false);
@@ -90,7 +91,12 @@ export function FlashcardReviewPage() {
       <header className="page-header row" style={{ justifyContent: "space-between" }}>
         <h1>Review</h1>
         <div className="row" style={{ gap: "1rem", alignItems: "center" }}>
-          <button type="button" className="secondary" onClick={onShuffle} disabled={remaining === 0}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={onShuffle}
+            disabled={remaining === 0}
+          >
             Shuffle
           </button>
           <span className="muted" aria-live="polite">
@@ -149,6 +155,11 @@ export function FlashcardReviewPage() {
             <h2 style={{ marginTop: 0 }}>{current.front}</h2>
             <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
               Progress: {current.iteration} / {current.max_iterations}
+              {overdueLabel !== null && (
+                <span style={{ marginLeft: "0.75rem" }} title={current.next_review_at ?? undefined}>
+                  {overdueLabel}
+                </span>
+              )}
               {current.tags.length > 0 && (
                 <span style={{ marginLeft: "0.75rem" }}>
                   {current.tags.map((t) => (
