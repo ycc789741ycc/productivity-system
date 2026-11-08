@@ -1,7 +1,18 @@
 # syntax=docker/dockerfile:1.7
+#
+# One Dockerfile, one stage per use (ADR 0001). A machine's compose file picks
+# the stage with `build.target`: `local` runs `dev`, every deployed machine
+# runs `prod`.
+#
+#   deps   toolchain and lockfile, shared by both
+#   dev    every dependency, dev ones included; the source is bind-mounted at
+#          /app/src by deploy/local/ and found through PYTHONPATH, so uvicorn
+#          --reload picks up a save without a rebuild
+#   build  production dependencies and the project, baked in
+#   prod   a slim runtime with build's virtualenv, run as a non-root user
 
-# --- Builder: install dependencies into a virtualenv ---------------------
-FROM python:3.13-slim AS builder
+# --- deps --------------------------------------------------------------------
+FROM python:3.13-slim AS deps
 
 COPY --from=ghcr.io/astral-sh/uv:0.5.20 /uv /usr/local/bin/uv
 
@@ -16,6 +27,28 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
+
+# --- dev ---------------------------------------------------------------------
+FROM deps AS dev
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/src"
+
+EXPOSE 8000
+
+# Migrations run in the one-off `migrate` service before this container
+# starts (deploy/compose.app.base.yaml). Keep the CMD focused on serving.
+CMD ["uvicorn", "productivity_system.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
+
+# --- build -------------------------------------------------------------------
+FROM deps AS build
+
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
@@ -26,8 +59,8 @@ COPY alembic.ini ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
-# --- Runtime: minimal image with the prebuilt venv -----------------------
-FROM python:3.13-slim AS runtime
+# --- prod --------------------------------------------------------------------
+FROM python:3.13-slim AS prod
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -41,12 +74,11 @@ RUN apt-get update \
     && useradd  --system --uid 1000 --gid app --home /app --shell /sbin/nologin app
 
 WORKDIR /app
-COPY --from=builder --chown=app:app /app /app
+COPY --from=build --chown=app:app /app /app
 USER app
 
 EXPOSE 8000
 
-# Migrations are run once by the `migrator` compose service before this
-# container starts (see docker-compose.yml), so replicas never race on them.
-# Keep the CMD focused on serving.
+# Migrations run in the one-off `migrate` service before this container
+# starts (deploy/compose.app.base.yaml), so replicas never race on them.
 CMD ["uvicorn", "productivity_system.main:app", "--host", "0.0.0.0", "--port", "8000"]

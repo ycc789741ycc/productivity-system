@@ -1,0 +1,27 @@
+# The developer's machine's infra (ADR 0001): its own Postgres, published on
+# loopback for a database client and for running the backend on the host.
+# Names end in `-local`, so this runs beside a deployed stack on the same host.
+
+name: productivity-system-infra-local
+
+# External, as in the app's file: `make start-infra` creates the network, so
+# compose never owns it.
+networks:
+  default:
+    name: productivity_system_net_local
+    external: true
+
+services:
+  postgres:
+    extends: {file: ../compose.infra.base.yaml, service: postgres}
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    ports:
+      - "127.0.0.1:24882:5432"
+    # A named volume, so `make clean-up-infra` really does wipe it.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

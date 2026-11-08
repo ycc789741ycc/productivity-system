@@ -7,7 +7,7 @@ import { PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN } from "./ty
 function describeRegisterError(status: number, detail: string | null): string {
   if (status === 409) return "Username is already taken.";
   if (status === 403)
-    return "This origin is not allowed to register here. Add it to CSRF_ALLOWED_ORIGINS in docker-compose.yml or contact the operator.";
+    return "This origin is not allowed to register here. Add it to CSRF_ALLOWED_ORIGINS in .env or contact the operator.";
   if (status === 422) return "Username or password is invalid.";
   return detail ?? "Could not create account.";
 }

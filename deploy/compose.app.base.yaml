@@ -1,0 +1,68 @@
+# The application's services, as every machine runs them (ADR 0001). Never run
+# on its own: each machine's deploy/<machine>/compose.app.yaml picks the
+# services it runs from here with `extends`, and adds what depends on the
+# machine: the project and network names, the image stage, memory and CPU
+# ceilings, published ports and, on `local`, the source mounts.
+#
+# What lives here is what is the same everywhere: the build, the command, the
+# configuration each service reads from .env, the healthchecks and the
+# hardening. Nothing here depends on the machine, and nothing here is a secret.
+#
+# Paths are relative to this file: compose resolves an extended service's
+# paths against the file it came from.
+
+# Docker's default json-file driver keeps every line a container writes,
+# forever. Rotate it.
+x-hardened: &hardened
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  security_opt:
+    - no-new-privileges:true
+  # Images are built here by `make build-app`, never pulled by name. Without
+  # this, a missing tag sends compose to Docker Hub.
+  pull_policy: never
+
+x-backend: &backend
+  <<: *hardened
+  build:
+    context: ../backend
+  env_file: ../.env
+
+services:
+  # One-off: applies pending Alembic migrations, then exits. Behind a profile
+  # so `up` never starts it; `make migrate` runs it, and `make start-app` runs
+  # it first, so the backend never serves a stale schema.
+  migrate:
+    <<: *backend
+    profiles: ["migrate"]
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend:
+    <<: *hardened
+    build:
+      context: ../frontend
+    restart: unless-stopped
+    env_file: ../.env
+    depends_on:
+      backend:
+        condition: service_healthy

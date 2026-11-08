@@ -17,11 +17,14 @@ is organized to deliver it.
 ### 1.1 Topology
 
 The system is a three-tier web application packaged as Docker
-containers and orchestrated through `docker-compose` (see
-`docker-compose.yml`, `Makefile`). The base compose file is layered with
-`docker-compose.dev.yml` (live-reload dev servers) or
-`docker-compose.prod.yml` (built images, nginx-served frontend), selected
-by `make <target> MODE=dev|prod`.
+containers and orchestrated through `docker compose` and the `Makefile`.
+Each machine has a folder in `deploy/` (ADR 0001) whose app and infra files
+`extend` the shared `deploy/compose.app.base.yaml` and
+`deploy/compose.infra.base.yaml`; the git-ignored `.machine` names which one a
+checkout uses. `local` runs the `dev` image stage (live-reload dev servers)
+with its own Postgres; `compute-m5pro-48gb` is production, running the `prod`
+stage (built images, nginx-served frontend) against the hosted database, from
+its own checkout at a release tag (ADR 0002).
 
 ```
    ┌────────────────┐        HTTPS / cookies         ┌──────────────────┐
@@ -58,8 +61,8 @@ by `make <target> MODE=dev|prod`.
 
 | Service     | Responsibility                                                                |
 |-------------|--------------------------------------------------------------------------------|
-| `postgres`  | Primary data store. Healthcheck-gated.                                         |
-| `migrator`  | One-shot Alembic `upgrade head`. Backend waits on `service_completed_successfully`. |
+| `postgres`  | Primary data store, on `local` only (production's is hosted). Healthcheck-gated. |
+| `migrate`   | One-off Alembic `upgrade head`, run by `make start-app` before `up`.           |
 | `backend`   | FastAPI ASGI app. Hosts HTTP API plus the in-process news scheduler.           |
 | `frontend`  | Vite dev server (dev) / nginx static + reverse proxy (prod) for the React SPA. |
 
@@ -594,8 +597,8 @@ Browser ◄── 200 { ..., api_key_configured: true, api_key_last4 }
 
 Alembic owns the schema. Versions live under `backend/alembic/versions/`
 and are append-only — once shipped, a migration is never edited. The
-`migrator` compose service runs `alembic upgrade head` to completion
-before the backend starts (`depends_on.service_completed_successfully`),
+one-off `migrate` compose service runs `alembic upgrade head` to completion
+as `make start-app`'s first step, and a failed migration fails the start,
 guaranteeing the backend never starts against a stale schema.
 
 The current chain (newest last):

@@ -1,95 +1,228 @@
-SHELL := /bin/bash
+# Standard targets (design guideline, shared-context.md):
+#
+#   build-infra -> build-app -> start-infra -> [migrate] -> start-app
+#   shutdown:    stop-app -> stop-infra
+#
+# Build never starts. Start never builds. App targets never start infra.
+#
+# Machines (docs/decisions/0001). What runs here, from which image stage and
+# under which names is the machine's folder in deploy/, named by the one line
+# in .machine (git-ignored; .machine.example says `local`):
+#   local               a developer's laptop: its own Postgres, the `dev`
+#                       images, the source bind-mounted and reloading on save
+#   compute-m5pro-48gb  production on the operator's Mac: the `prod` images
+#                       against the hosted database, from a release tag
+# .env holds only what the application reads, and secrets; nothing about the
+# machine's shape. The machine decides the image too, so there is no MODE.
+# Deploying is `make release` in a development checkout, then `make roll-out`
+# in the deployed one (docs/decisions/0002).
 
-# Run mode: `dev` (live reload, bind-mounted source) or `prod` (built images,
-# nginx-served bundle). Pass per invocation, e.g. `make start MODE=prod`.
-MODE ?= dev
-ifeq ($(filter $(MODE),dev prod),)
-$(error MODE must be 'dev' or 'prod' (got '$(MODE)'))
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+ifeq ($(origin MODE),command line)
+$(error MODE is gone (docs/decisions/0001): the machine named in .machine decides. local runs the dev images, compute-m5pro-48gb the prod ones)
 endif
 
-COMPOSE := docker compose -f docker-compose.yml -f docker-compose.$(MODE).yml
+ENV_FILE := .env
 
-.PHONY: help \
-        build start stop down reset logs ps restart rebuild \
-        start-infra stop-infra \
-        migrate migration rollback \
+MACHINE            := $(strip $(shell cat .machine 2>/dev/null))
+MACHINE_DIR        := deploy/$(MACHINE)
+APP_COMPOSE_FILE   := $(MACHINE_DIR)/compose.app.yaml
+INFRA_COMPOSE_FILE := $(MACHINE_DIR)/compose.infra.yaml
+
+# The names this machine's files give the two compose projects and their
+# shared network, read from the files themselves so they are written once.
+APP_PROJECT   := $(shell sed -n 's/^name: *//p' $(APP_COMPOSE_FILE) 2>/dev/null)
+INFRA_PROJECT := $(shell sed -n 's/^name: *//p' $(INFRA_COMPOSE_FILE) 2>/dev/null)
+NETWORK       := $(shell sed -n '/^networks:/,/^[^ ]/s/^    name: *//p' $(INFRA_COMPOSE_FILE) 2>/dev/null)
+export APP_PROJECT INFRA_PROJECT
+
+COMPOSE_APP   := docker compose --env-file $(ENV_FILE) -f $(APP_COMPOSE_FILE)
+COMPOSE_INFRA := docker compose --env-file $(ENV_FILE) -f $(INFRA_COMPOSE_FILE)
+# Every profile, the one-off `migrate` included: what builds and stops use.
+ALL_PROFILES  := --profile '*'
+
+# check-env runs in this machine's backend image, which has sh and awk.
+CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),dev,prod)
+
+.PHONY: help require-env require-machine require-own-stack require-machine-images \
+        require-infra-up require-local \
+        build-infra build-app start-infra start-app stop-app stop-infra \
+        migrate migration rollback logs ps check-env clean-up-infra release roll-out \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
         test-frontend test-frontend-unit
 
-help: ## Show this help
-	@echo "Usage: make <target> [MODE=dev|prod]   (default MODE=dev)"
-	@echo
-	@awk 'BEGIN {FS = ":.*##"; printf "Targets:\n"} /^[a-zA-Z][a-zA-Z0-9_-]*:.*?##/ { printf "  \033[36m%-26s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+help:
+	@echo "This checkout's machine: $(if $(MACHINE),$(MACHINE),none: cp .machine.example .machine)"
+	@echo "Standard targets:"
+	@echo "  build-infra build-app start-infra start-app stop-app stop-infra"
+	@echo "  test-unit test-integration"
+	@echo "Supporting targets:"
+	@echo "  migrate migration name=\"...\" (local) rollback logs ps check-env"
+	@echo "  clean-up-infra (local, destructive: wipes the local database)"
+	@echo "Releasing (docs/decisions/0002):"
+	@echo "  release BUMP=patch|minor|major   in a development checkout: tags origin/master"
+	@echo "  roll-out [TAG=vX.Y.Z]            in the deployed checkout: builds and runs that release"
+	@echo "Tests: test test-backend test-frontend test-backend-unit test-backend-integration test-frontend-unit"
 
-# --- Stack ---------------------------------------------------------------
-# Dev and prod share one compose project and service names, so starting one
-# mode replaces the other's app containers rather than running side by side.
+# --- guards -----------------------------------------------------------------
 
-build: ## Build Docker images for MODE
-	$(COMPOSE) build
+require-env:
+	@test -f $(ENV_FILE) || { \
+	  echo "ERROR: $(ENV_FILE) is missing. Copy .env.example to .env and fill it in."; \
+	  exit 1; }
 
-start: migrate ## Start backend and frontend in MODE (auto-runs migrations first)
-	$(COMPOSE) up -d backend frontend
-	@echo
-	@echo "Mode:     $(MODE)"
-	@echo "Frontend: http://localhost:$${FRONTEND_PORT:-8088}"
-	@echo "Backend:  http://localhost:8009"
-	@echo "Logs:     make logs"
+# Which machine this checkout is: one line in .machine, naming a folder in
+# deploy/ that holds both compose files.
+require-machine: require-env
+	@[ -n "$(MACHINE)" ] || { \
+	  echo "ERROR: .machine is missing. A laptop: cp .machine.example .machine"; \
+	  echo "  A deployed place: echo <machine> > .machine, one of:"; \
+	  echo "  $(sort $(patsubst deploy/%/compose.app.yaml,%,$(wildcard deploy/*/compose.app.yaml)))"; \
+	  exit 1; }
+	@[ -f "$(APP_COMPOSE_FILE)" ] && [ -f "$(INFRA_COMPOSE_FILE)" ] || { \
+	  echo "ERROR: .machine says '$(MACHINE)', which has no compose.app.yaml and compose.infra.yaml in deploy/."; \
+	  echo "  Machines: $(sort $(patsubst deploy/%/compose.app.yaml,%,$(wildcard deploy/*/compose.app.yaml)))"; \
+	  exit 1; }
 
-stop: ## Stop backend and frontend (containers preserved)
-	$(COMPOSE) stop backend frontend
+# A stack belongs to the checkout that started it. Two clones on one host (the
+# deployment and a development one) use different machines and so different
+# names; this refuses to start or stop a stack another checkout started, which
+# is what a clone pointed at the wrong machine would otherwise do.
+require-own-stack: require-machine
+	@scripts/check-stack-owner.sh
 
-start-infra: ## Start only infrastructure services (postgres)
-	$(COMPOSE) up -d postgres
+# Start never builds: it fails here, with the command to run, when an image
+# this machine runs is missing.
+require-machine-images: require-machine
+	@for image in $$($(COMPOSE_APP) $(ALL_PROFILES) config --images 2>/dev/null | sort -u); do \
+	  docker image inspect $$image >/dev/null 2>&1 || { \
+	    echo "ERROR: $$image is missing. Run: make build-app"; exit 1; }; \
+	done
 
-stop-infra: ## Stop only infrastructure services (postgres)
-	$(COMPOSE) stop postgres
+# App targets never start infra; they fail here, with the command to run, when
+# this machine's network or any of its infra services is not up.
+require-infra-up: require-machine
+	@docker network inspect $(NETWORK) >/dev/null 2>&1 || { \
+	  echo "ERROR: $(NETWORK) does not exist: this machine's infra is not up. Run: make start-infra"; exit 1; }
+	@for service in $$($(COMPOSE_INFRA) config --services); do \
+	  [ -n "$$($(COMPOSE_INFRA) ps -q --status running $$service)" ] || { \
+	    echo "ERROR: $$service is not running. Run: make start-infra"; exit 1; }; \
+	done
 
-down: ## Stop and remove containers and the network
-	$(COMPOSE) down
+require-local: require-machine
+	@[ "$(MACHINE)" = local ] || { \
+	  echo "ERROR: this target is for a development checkout (.machine says local), not $(MACHINE)."; exit 1; }
 
-reset: ## Tear everything down AND wipe the database volume
-	$(COMPOSE) down -v
+# --- build ------------------------------------------------------------------
 
-logs: ## Tail logs from all services
-	$(COMPOSE) logs -f
+# This machine's infra images only; a machine with no infra pulls nothing.
+build-infra: require-machine
+	$(COMPOSE_INFRA) pull
 
-ps: ## Show service status
-	$(COMPOSE) ps
+# The images this machine runs: local builds the `dev` stage, every other
+# machine `prod`.
+build-app: require-machine
+	$(COMPOSE_APP) $(ALL_PROFILES) build
 
-# stop + start (not `compose restart`) so a MODE switch recreates the
-# containers from that mode's images and pending migrations still run.
-restart: stop start ## Restart backend and frontend in MODE without rebuilding
+# --- start / stop -----------------------------------------------------------
 
-rebuild: ## Rebuild images and recreate containers (also refreshes the node_modules volume)
-	$(COMPOSE) build
-	$(COMPOSE) up -d --force-recreate --renew-anon-volumes
-
-# --- Database migrations -------------------------------------------------
-# `make start` depends on `migrate`, so a `docker compose up` always sees an
-# up-to-date schema. Use `make migrate` on its own to apply a freshly added
-# revision to a running stack without restarting the backend.
-
-migrate:
-	$(COMPOSE) run --rm migrator
-
-migration: ## Create a new empty migration: make migration name="describe change"
-	@if [ "$(MODE)" != "dev" ]; then \
-		echo "make migration requires MODE=dev (prod images have no bind-mount; the revision file would be lost)"; exit 2; \
+# The network is created here even where no infra service joins it (the
+# compute machine uses a hosted database), because the app's file expects it.
+start-infra: require-own-stack
+	@docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null
+	@if [ -n "$$($(COMPOSE_INFRA) config --services)" ]; then \
+	  echo "$(COMPOSE_INFRA) up -d --wait"; $(COMPOSE_INFRA) up -d --wait; \
+	else \
+	  echo "$(MACHINE) runs no infra service; network $(NETWORK) is ready."; \
 	fi
+
+# Pending migrations run to completion BEFORE any container serves traffic,
+# and a failed migration fails the start. --wait returns once every service
+# is healthy, and fails if one is not.
+start-app: require-own-stack require-machine-images migrate
+	$(COMPOSE_APP) up -d --no-build --wait --wait-timeout 180
+	@echo "$(MACHINE), running here:"
+	@$(COMPOSE_APP) ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+
+stop-app: require-own-stack
+	$(COMPOSE_APP) $(ALL_PROFILES) down --remove-orphans
+
+# Preserves data on purpose. `make clean-up-infra` discards it, on local only.
+stop-infra: require-own-stack
+	@if [ -n "$$($(COMPOSE_INFRA) config --services)" ]; then \
+	  echo "$(COMPOSE_INFRA) stop"; $(COMPOSE_INFRA) stop; \
+	else \
+	  echo "$(MACHINE) runs no infra service."; \
+	fi
+
+logs: require-machine
+	$(COMPOSE_APP) $(ALL_PROFILES) logs --tail 100 -f
+
+ps: require-machine
+	@$(COMPOSE_INFRA) ps
+	@$(COMPOSE_APP) ps
+
+# Destructive: removes local's Postgres and its volume. Never a dependency of
+# any other target, and refused anywhere but local, where the data is
+# throwaway.
+clean-up-infra: require-local require-own-stack
+	$(COMPOSE_INFRA) down -v
+
+# --- migrations -------------------------------------------------------------
+
+# A one-off container from this machine's own image. On local it sees the
+# mounted source, so a migration written a moment ago applies without a rebuild.
+migrate: require-own-stack require-machine-images require-infra-up
+	$(COMPOSE_APP) run --rm migrate
+
+# Writes a revision file into the mounted source, so local only.
+migration: require-local require-machine-images
 	@if [ -z "$(name)" ]; then \
 		echo "Usage: make migration name=\"describe change\""; exit 2; \
 	fi
-	$(COMPOSE) run --rm migrator alembic revision -m "$(name)"
+	$(COMPOSE_APP) run --rm migrate alembic revision -m "$(name)"
 
-rollback: ## Roll back the most recent migration
-	$(COMPOSE) run --rm migrator alembic downgrade -1
+# Rolls the database back one revision. On a deployed machine this changes the
+# production database.
+rollback: require-own-stack require-machine-images require-infra-up
+	$(COMPOSE_APP) run --rm migrate alembic downgrade -1
+
+# --- configuration ----------------------------------------------------------
+
+# Compares .env with .env.example. Fails on a name .env lacks or a required
+# value left blank (.env.example's `# may-be-blank:` line names the optional
+# ones), and lists values that differ from .env.example's and names it does
+# not declare. Prints no secret: only values .env.example sets, and it leaves
+# every secret blank.
+check-env: require-machine
+	@docker image inspect $(CHECK_ENV_IMAGE) >/dev/null 2>&1 || { \
+	  echo "ERROR: $(CHECK_ENV_IMAGE) is missing. Run: make build-app"; exit 1; }
+	@for f in .env.example $(ENV_FILE); do echo "### FILE $$f"; cat "$$f"; echo; done \
+	  | docker run --rm -i --network none --entrypoint sh $(CHECK_ENV_IMAGE) -c "$$(cat scripts/check-env.sh)" \
+	      check-env .env.example $(ENV_FILE)
+
+# --- releasing (docs/decisions/0002) ----------------------------------------
+# Both run on the host: `release` pushes a tag with your own git credentials,
+# and `roll-out` checks out and restarts the stack that would contain it.
+
+# In a development checkout: tags origin/master with the next version and
+# pushes the tag. Asks first; YES=1 does not.
+release:
+	@BUMP="$(BUMP)" YES="$(YES)" scripts/tag-release.sh
+
+# In the deployed checkout: builds and runs the newest release on master, or
+# TAG=vX.Y.Z (how a rollback is done). Does nothing if it already runs it.
+roll-out: require-machine
+	@scripts/roll-out.sh "$(TAG)"
 
 # --- Tests ---------------------------------------------------------------
-# Tests run on the host using uv (backend) and npm (frontend). Backend
-# integration tests use testcontainers, which spins up its own ephemeral
-# Postgres in Docker — no need to `make start` first.
+# Tests run on the host using uv (backend) and npm (frontend), an accepted
+# deviation from the guideline (docs/decisions/0001). Backend integration tests
+# use testcontainers, which spins up its own ephemeral Postgres in Docker, so
+# nothing needs to be started first.
 
 test: test-unit test-integration ## Run every test (unit + integration)
 

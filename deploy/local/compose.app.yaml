@@ -1,0 +1,65 @@
+# The developer's machine (ADR 0001): every app service from the `dev` stage,
+# with this checkout's source bind-mounted so a save reloads what uses it.
+# Local is always dev; the deployed machines run `prod`. Every source
+# bind-mount in the repo lives in this file and nowhere else.
+#
+# Names end in `-local`, so this stack runs beside a deployed one on the same
+# host (the compute machine) without either replacing the other. Ports are
+# loopback only, from this repo's block (24880-24882).
+
+name: productivity-system-app-local
+
+networks:
+  default:
+    name: productivity_system_net_local
+    external: true
+
+services:
+  # Mounted, so a migration written a moment ago applies without a rebuild,
+  # and `make migration` writes its revision file back into the checkout.
+  migrate:
+    extends: {file: ../compose.app.base.yaml, service: migrate}
+    build: {target: dev}
+    image: productivity-system-backend:dev
+    mem_limit: 512m
+    memswap_limit: 512m
+    volumes:
+      - ../../backend/src:/app/src
+      - ../../backend/alembic:/app/alembic
+      - ../../backend/alembic.ini:/app/alembic.ini:ro
+
+  backend:
+    extends: {file: ../compose.app.base.yaml, service: backend}
+    build: {target: dev}
+    image: productivity-system-backend:dev
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2.0
+    # .venv stays inside the image; only the source is overlaid.
+    volumes:
+      - ../../backend/src:/app/src:ro
+      - ../../backend/alembic:/app/alembic:ro
+      - ../../backend/alembic.ini:/app/alembic.ini:ro
+    ports:
+      - "127.0.0.1:24881:8000"
+
+  # The Vite dev server with hot module replacement. The anonymous volume on
+  # node_modules keeps the image's install (the host's platform may differ).
+  frontend:
+    extends: {file: ../compose.app.base.yaml, service: frontend}
+    build: {target: dev}
+    image: productivity-system-frontend:dev
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.0
+    volumes:
+      - ../../frontend:/app
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:24880:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
