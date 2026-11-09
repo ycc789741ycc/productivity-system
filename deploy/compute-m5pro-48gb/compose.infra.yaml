@@ -1,0 +1,12 @@
+# The compute machine's infra (ADR 0001): none. Production's database is
+# hosted (DATABASE_URL in .env), so this machine runs no infra service.
+# `make start-infra` still creates the network the app's file joins.
+
+name: productivity-system-infra
+
+networks:
+  default:
+    name: productivity_system_net
+    external: true
+
+services: {}

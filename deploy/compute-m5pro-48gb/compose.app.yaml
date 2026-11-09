@@ -1,0 +1,52 @@
+# The compute machine: the operator's Mac, Apple M5 Pro, 48 GB (ADR 0001). This
+# is production: every app service from the `prod` stage, nothing mounted,
+# against the hosted database DATABASE_URL names. Built here by `make roll-out`
+# from a release tag (ADR 0002).
+#
+# Published on every interface, on 8009 and 8088, so the LAN reaches it at the
+# address it always has (an accepted deviation from the port block, ADR 0001).
+# A development clone on this same Mac uses `local`, whose names end in
+# `-local`, so the two never replace each other.
+
+name: productivity-system-app
+
+networks:
+  default:
+    name: productivity_system_net
+    external: true
+
+services:
+  migrate:
+    extends: {file: ../compose.app.base.yaml, service: migrate}
+    build: {target: prod}
+    image: productivity-system-backend:prod
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  backend:
+    extends: {file: ../compose.app.base.yaml, service: backend}
+    build: {target: prod}
+    image: productivity-system-backend:prod
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2.0
+    ports:
+      - "8009:8000"
+
+  # The `vite build` bundle served by nginx, which reverse-proxies /api to
+  # the backend (frontend/nginx.conf).
+  frontend:
+    extends: {file: ../compose.app.base.yaml, service: frontend}
+    build: {target: prod}
+    image: productivity-system-frontend:prod
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+    ports:
+      - "8088:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s

@@ -97,7 +97,7 @@ Multi-user accounts, sharing, assignees/reporters, roles & permissions, sprints,
 All backend commands run from `backend/`.
 
 - Install dependencies: `uv sync`
-- Start local Postgres: `docker compose up -d postgres` (from repo root)
+- Start local Postgres: `make start-infra` (from repo root; published on `127.0.0.1:24882`)
 - Apply migrations: `uv run alembic upgrade head`
 - Create a new migration: `uv run alembic revision -m "describe change"` (append `--autogenerate` to diff models)
 - Run locally: `uv run uvicorn productivity_system.main:app --reload`
@@ -117,27 +117,28 @@ Frontend commands run from `frontend/`.
 - Type check: `npm run type-check`
 - Production build: `npm run build`
 
-Full stack via Docker. Run from repo root. Every stack target takes `MODE=dev|prod` (default `dev`), which selects the compose overlay layered on `docker-compose.yml`:
+Full stack via Docker. Run from repo root. Which stack a checkout runs is its **machine**: one line in the git-ignored `.machine` naming a folder in `deploy/` (ADR 0001, `docs/decisions/`). There is no `MODE`; passing it fails.
 
-- `MODE=dev` (`docker-compose.dev.yml`): live reload — source is bind-mounted from this repo, uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load.
-- `MODE=prod` (`docker-compose.prod.yml`): immutable images from `backend/Dockerfile` and `frontend/Dockerfile` — uvicorn without reload, and the `vite build` bundle served by nginx (which proxies `/api` to the backend). Rebuild (`make build MODE=prod`) to pick up code changes.
-- Both modes share one compose project, so starting one mode replaces the other's app containers.
+- `local` (`cp .machine.example .machine`): a development checkout. Its own Postgres in a named volume, the `dev` stage of `backend/Dockerfile` and `frontend/Dockerfile`, source bind-mounted: uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load. URLs: `http://localhost:24880` (frontend), `:24881` (backend), `:24882` (Postgres), loopback only.
+- `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`../productivity-system-compute`), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), against the hosted database in that clone's `.env`. URLs: `http://<mac>:8088` and `:8009`.
+- Compose files: `deploy/compose.app.base.yaml` / `deploy/compose.infra.base.yaml` hold what every machine shares; `deploy/<machine>/compose.{app,infra}.yaml` `extend` them with names, image stage, ports, ceilings and mounts. `.env` holds only what the app reads, plus secrets; ports and sizes live in the machine's files.
+- The two machines use different compose project names (`-local` suffix on local), so they run side by side, and every target refuses a stack another checkout started.
 
-- Build images: `make build` / `make build MODE=prod`
-- Start the stack: `make start` / `make start MODE=prod` (auto-runs `make migrate` first, then brings up backend + frontend; URLs: `http://localhost:8088` and `:8009`)
-- Restart (or switch mode) without rebuilding: `make restart MODE=prod`
+- Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
 - Apply migrations against a running stack: `make migrate`
-- Create a new migration: `make migration name="describe change"` (dev mode only)
-- Roll back the most recent migration: `make rollback`
-- Tail logs: `make logs`
-- Stop: `make down` (add wipe with `make reset` to drop the DB volume)
+- Create a new migration: `make migration name="describe change"` (local only)
+- Roll back the most recent migration: `make rollback` (on production this changes the hosted database)
+- Tail logs: `make logs`; status: `make ps`
+- Check `.env` against `.env.example`: `make check-env`
+- Wipe local's database: `make clean-up-infra` (destructive; refused on any machine but local)
 - All targets: `make help`
-- Override admin creds: `ADMIN_PASSWORD=$(openssl rand -hex 16) make start`
-- Override frontend host port: `FRONTEND_PORT=9000 make start`
 
-Migrations run as a one-shot `migrator` compose service (`alembic upgrade head`) before the backend starts. The backend service has `depends_on: migrator: service_completed_successfully`, so it never starts against a stale schema in either mode. Use `make start` rather than `docker compose up` directly — the base file alone has no build or image settings; compose must be given both files (`-f docker-compose.yml -f docker-compose.<mode>.yml`).
+Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
 
-Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start` first.
+- In a development checkout: `make release BUMP=patch|minor|major` tags `origin/master` and pushes the tag.
+- In production's checkout: `make roll-out` checks out the newest release, builds the prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
+
+Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start-infra` first.
 
 - Run everything: `make test`
 - Run unit tier (fast, no Docker): `make test-unit`

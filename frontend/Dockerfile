@@ -1,21 +1,41 @@
 # syntax=docker/dockerfile:1.7
+#
+# One Dockerfile, one stage per use (ADR 0001). A machine's compose file picks
+# the stage with `build.target`: `local` runs `dev`, every deployed machine
+# runs `prod`.
+#
+#   deps   node_modules from the lockfile, shared by both
+#   dev    the Vite dev server; the source is bind-mounted at /app by
+#          deploy/local/, and an anonymous volume keeps the image's node_modules
+#   build  the `vite build` bundle
+#   prod   nginx serving the bundle and reverse-proxying /api (nginx.conf)
 
-# --- Builder: install deps and produce static assets --------------------
-FROM node:22-alpine AS builder
+# --- deps --------------------------------------------------------------------
+FROM node:22-alpine AS deps
 
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
 RUN npm ci
 
+# --- dev ---------------------------------------------------------------------
+FROM deps AS dev
+
+EXPOSE 5173
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+# --- build -------------------------------------------------------------------
+FROM deps AS build
+
 COPY . .
 RUN npm run build
 
-# --- Runtime: nginx serving the SPA + reverse-proxying the API ----------
-FROM nginx:1.27-alpine AS runtime
+# --- prod --------------------------------------------------------------------
+FROM nginx:1.27-alpine AS prod
 
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 
