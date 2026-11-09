@@ -1,4 +1,6 @@
 export type ProviderChoice = "claude" | "openai" | "vllm" | "none";
+// Providers whose current models the backend can list from their API.
+export type CatalogProvider = "claude" | "openai";
 
 export interface UserSettings {
   news_ai_enabled: boolean;
@@ -11,6 +13,8 @@ export interface UserSettings {
   api_key_configured: boolean;
   api_key_last4: string | null;
   available_models: Partial<Record<Exclude<ProviderChoice, "none">, string[]>>;
+  // Model each provider uses when news_ai_model is unset.
+  default_models: Partial<Record<CatalogProvider, string>>;
   digest_prompt: string | null;
   updated_at: string | null;
 }
@@ -22,4 +26,21 @@ export interface UserSettingsUpdate {
   news_ai_base_url?: string | null;
   api_key?: string;
   digest_prompt?: string;
+}
+
+export interface ProviderModelsRequest {
+  provider: CatalogProvider;
+  // A key typed into the form but not saved yet; used once, never stored.
+  api_key?: string;
+  is_refresh?: boolean;
+}
+
+export interface ProviderModels {
+  provider: CatalogProvider;
+  // Never empty; newest/recommended first.
+  models: string[];
+  default_model: string;
+  source: "live" | "cache" | "fallback";
+  // Set when a live lookup was attempted and failed.
+  error: string | null;
 }

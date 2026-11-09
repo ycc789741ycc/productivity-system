@@ -10,6 +10,8 @@ from __future__ import annotations
 import respx
 from httpx import AsyncClient, Response
 
+from productivity_system.news.summarizer.models import DEFAULT_MODEL_BY_PROVIDER
+
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
 VLLM_MODELS_URL = "http://vllm.internal:8000/v1/models"
@@ -34,8 +36,9 @@ async def test_get_returns_defaults_for_user_with_no_row(authed_client: AsyncCli
     # Available models registry is exposed so the UI dropdown stays in sync.
     assert "claude" in body["available_models"]
     assert "openai" in body["available_models"]
-    assert "claude-haiku-4-5" in body["available_models"]["claude"]
-    assert "gpt-4o-mini" in body["available_models"]["openai"]
+    assert DEFAULT_MODEL_BY_PROVIDER["claude"] in body["available_models"]["claude"]
+    assert DEFAULT_MODEL_BY_PROVIDER["openai"] in body["available_models"]["openai"]
+    assert body["default_models"] == DEFAULT_MODEL_BY_PROVIDER
 
 
 @respx.mock
@@ -80,7 +83,7 @@ async def test_stale_model_falls_back_when_provider_changes(
     # Stored value is preserved …
     assert body["news_ai_model"] == "claude-opus-4-7"
     # … but resolution falls through to the OpenAI default.
-    assert body["effective_model"] == "gpt-4o-mini"
+    assert body["effective_model"] == DEFAULT_MODEL_BY_PROVIDER["openai"]
 
 
 @respx.mock

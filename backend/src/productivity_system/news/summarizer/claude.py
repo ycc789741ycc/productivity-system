@@ -1,6 +1,6 @@
 """Anthropic Claude-backed Summarizer.
 
-Uses claude-haiku-4-5 for low-latency, low-cost summarization. The system
+Defaults to the registry's Claude model (low-latency, low-cost). The system
 prompt is marked for prompt caching so repeated calls inside the 5-minute
 TTL window only pay for the small per-article delta.
 """
@@ -16,7 +16,7 @@ from productivity_system.news.summarizer._prompt import (
     build_user_prompt,
     parse_bullets,
 )
-from productivity_system.news.summarizer.models import default_model_for
+from productivity_system.news.summarizer.models import DEFAULT_MODEL_BY_PROVIDER
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class ClaudeSummarizer:
         client: AsyncAnthropic | None = None,
     ) -> None:
         self._client = client or AsyncAnthropic(api_key=api_key)
-        self._model = model or default_model_for("claude") or "claude-haiku-4-5"
+        self._model = model or DEFAULT_MODEL_BY_PROVIDER["claude"]
 
     async def summarize(self, *, title: str, text: str) -> list[str]:
         if not text.strip():
