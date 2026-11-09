@@ -1,9 +1,10 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from productivity_system.api_tokens import ApiTokenScope, require_scope
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.config import Settings, get_settings
@@ -14,7 +15,10 @@ from productivity_system.flashcards.answer_generator import (
 )
 from productivity_system.flashcards.lifecycle import InvalidReviewError
 from productivity_system.flashcards.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
     FlashcardArchiveUpdate,
+    FlashcardBatchCreate,
+    FlashcardBatchResponse,
     FlashcardCreate,
     FlashcardDueResponse,
     FlashcardListResponse,
@@ -29,7 +33,11 @@ from productivity_system.flashcards.schemas import (
 from productivity_system.flashcards.service import (
     ArchiveFilter,
     CursorDecodeError,
+    IdempotencyKeyReusedError,
+    ImportInProgressError,
+    NewFlashcard,
     create_flashcard,
+    create_flashcard_batch,
     delete_flashcard,
     get_flashcard,
     list_due_flashcards,
@@ -47,6 +55,11 @@ router = APIRouter(prefix="/flashcards", tags=["flashcards"])
 DbDep = Annotated[AsyncSession, Depends(get_session)]
 UserDep = Annotated[User, Depends(get_current_user)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+# The two routes a personal API token may call (ADR 0003). Every other route
+# here takes UserDep, which accepts the session cookie only.
+CardCreatorDep = Annotated[User, Depends(require_scope(ApiTokenScope.FLASHCARDS_CREATE))]
+TagReaderDep = Annotated[User, Depends(require_scope(ApiTokenScope.FLASHCARDS_TAGS_READ))]
+IdempotencyKeyDep = Annotated[str, Header(alias="Idempotency-Key", pattern=IDEMPOTENCY_KEY_PATTERN)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=FlashcardRead)
@@ -62,6 +75,48 @@ async def create_flashcard_endpoint(
         tags=payload.tags,
     )
     return FlashcardRead.model_validate(card)
+
+
+@router.post(
+    "/batch",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FlashcardBatchResponse,
+    responses={200: {"description": "A retry: the cards an earlier request created"}},
+)
+async def create_flashcard_batch_endpoint(
+    payload: FlashcardBatchCreate,
+    response: Response,
+    db: DbDep,
+    current_user: CardCreatorDep,
+    idempotency_key: IdempotencyKeyDep,
+) -> FlashcardBatchResponse:
+    """Create up to 50 cards in one transaction: all of them, or none.
+
+    An invalid card fails the whole request with 422, its index in the
+    error's ``loc``. Sending the same Idempotency-Key and body again returns
+    the first result with 200 and creates nothing.
+    """
+    cards = [
+        NewFlashcard(
+            front=card.front,
+            back=card.back,
+            max_iterations=card.max_iterations,
+            tags=tuple(card.tags),
+        )
+        for card in payload.cards
+    ]
+    try:
+        result = await create_flashcard_batch(
+            db, current_user.id, idempotency_key=idempotency_key, cards=cards
+        )
+    except (IdempotencyKeyReusedError, ImportInProgressError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if result.is_replay:
+        response.status_code = status.HTTP_200_OK
+    return FlashcardBatchResponse(
+        items=[FlashcardRead.model_validate(c) for c in result.items],
+        is_replay=result.is_replay,
+    )
 
 
 @router.get("", response_model=FlashcardListResponse)
@@ -121,7 +176,7 @@ async def get_stats_endpoint(
 
 
 @router.get("/tags", response_model=FlashcardTagsResponse)
-async def list_tags_endpoint(db: DbDep, current_user: UserDep) -> FlashcardTagsResponse:
+async def list_tags_endpoint(db: DbDep, current_user: TagReaderDep) -> FlashcardTagsResponse:
     return FlashcardTagsResponse(tags=await list_tags(db, current_user.id))
 
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { ApiTokensSection } from "./ApiTokensSection";
 import { useProviderModels, useUpdateUserSettings, useUserSettings } from "./queries";
 import type { CatalogProvider, ProviderChoice, ProviderModels, UserSettingsUpdate } from "./types";
 
@@ -378,6 +379,8 @@ export function SettingsPage() {
           shown back as the last four characters for confirmation.
         </p>
       </div>
+
+      <ApiTokensSection />
     </div>
   );
 }

@@ -44,3 +44,25 @@ export interface ProviderModels {
   // Set when a live lookup was attempted and failed.
   error: string | null;
 }
+
+export type ApiTokenScope = "flashcards:create" | "flashcards:tags:read";
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  // The first characters of the secret, enough to tell tokens apart.
+  token_prefix: string;
+  scopes: ApiTokenScope[];
+  created_at: string;
+  last_used_at: string | null;
+}
+
+// Returned once, by the create call; the secret is never shown again.
+export interface CreatedApiToken extends ApiToken {
+  token: string;
+}
+
+export interface ApiTokenCreate {
+  name: string;
+  scopes: ApiTokenScope[];
+}

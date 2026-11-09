@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
@@ -96,4 +97,35 @@ class FlashcardReview(Base):
         ),
         Index("ix_flashcard_reviews_owner_day", "owner_id", "reviewed_at"),
         Index("ix_flashcard_reviews_flashcard", "flashcard_id"),
+    )
+
+
+class FlashcardImport(Base):
+    """One batch import, remembered by its idempotency key.
+
+    A retried request with the same key returns the cards this import
+    created instead of creating them again. ``request_hash`` tells a retry
+    apart from a different request that reused the key.
+    """
+
+    __tablename__ = "flashcard_imports"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Not foreign keys: a card deleted later simply drops out of a replay.
+    flashcard_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), nullable=False, server_default="{}"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_flashcard_imports_owner_key"),
     )

@@ -144,7 +144,14 @@ Tests via Make (run from repo root). Tests run on the host; integration tests us
 - Run unit tier (fast, no Docker): `make test-unit`
 - Run integration tier (requires Docker): `make test-integration`
 - Per-side: `make test-backend`, `make test-frontend`
-- Granular: `make test-backend-unit`, `make test-backend-integration`, `make test-frontend-unit`
+- Granular: `make test-backend-unit`, `make test-backend-integration`, `make test-frontend-unit`, `make test-mcp-unit`, `make test-mcp-integration`
+
+ChatGPT flashcard export (ADRs 0003, 0004; setup in `docs/chatgpt-flashcard-export.md`):
+
+- `mcp-server/` is its own uv package (MCP SDK 2.x). Commands run from `mcp-server/` the same way as the backend's (`uv run pytest tests/unit`, `uv run ruff check`, `uv run mypy src tests`). It reaches the backend only over HTTP with a scoped personal API token, never the database.
+- `tunnel-client/` builds OpenAI's pinned `tunnel-client` release into an image; upgrade steps are at the top of its Dockerfile.
+- Both run on production. On `local` they sit behind the `chatgpt` compose profile: `COMPOSE_PROFILES=chatgpt make start-app`.
+- A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
 
 ## Development workflow
 

@@ -50,3 +50,20 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # ChatGPT flashcard export (docs/decisions/0004). No ports: reachable only
+  # through tunnel-client's outbound connection.
+  mcp-server:
+    extends: {file: ../compose.app.base.yaml, service: mcp-server}
+    build: {target: prod}
+    image: productivity-system-mcp-server:prod
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+
+  tunnel-client:
+    extends: {file: ../compose.app.base.yaml, service: tunnel-client}
+    image: productivity-system-tunnel-client:v0.0.20
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5

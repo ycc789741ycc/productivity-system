@@ -65,6 +65,12 @@ its own checkout at a release tag (ADR 0002).
 | `migrate`   | One-off Alembic `upgrade head`, run by `make start-app` before `up`.           |
 | `backend`   | FastAPI ASGI app. Hosts HTTP API plus the in-process news scheduler.           |
 | `frontend`  | Vite dev server (dev) / nginx static + reverse proxy (prod) for the React SPA. |
+| `mcp-server` | MCP server for ChatGPT's flashcard export: two tools, calls the backend's API with a scoped token (ADR 0004). |
+| `tunnel-client` | OpenAI's Secure MCP Tunnel client: polls OpenAI outbound and forwards ChatGPT's MCP requests to `mcp-server`. |
+
+`mcp-server` and `tunnel-client` publish no ports and run on production; on
+`local` they are opt-in (`COMPOSE_PROFILES=chatgpt`). Setup and threat model:
+`docs/chatgpt-flashcard-export.md`.
 
 The backend is intentionally a single instance: the news scheduler
 (`AsyncIOScheduler`) runs in-process and is not safe to replicate
@@ -360,6 +366,23 @@ scheduler context too.
   conveniently provisioned regular account.
 - **Open registration** lives in `users_router.py` so it is mounted on
   `/users` while session management is on `/sessions`.
+- **`resolve_session`** is cookie-only, and so is every route built on
+  `get_current_user`. A route accepts a personal API token only by depending
+  on `api_tokens.require_scope(<scope>)` instead (ADR 0003).
+
+### 3.3a `api_tokens`
+
+- **Personal API tokens** for programs acting as a user: name, scopes,
+  `pst_`-prefixed secret shown once, SHA-256 hash stored. Managed at
+  `/api-tokens` with a session cookie only.
+- **`require_scope(scope)`** accepts `Authorization: Bearer` with that scope
+  (401 unknown/revoked, 403 missing scope) or a session cookie. Used by
+  `POST /flashcards/batch` (`flashcards:create`) and `GET /flashcards/tags`
+  (`flashcards:tags:read`), and nothing else.
+- **`POST /flashcards/batch`** (in `flashcards`) creates up to 50 cards in one
+  transaction, keyed by an `Idempotency-Key` header recorded in
+  `flashcard_imports`: a repeat with the same body replays (200), a different
+  body is 409.
 
 ### 3.4 `tickets`
 
@@ -621,6 +644,11 @@ The current chain (newest last):
   HttpOnly/Secure/SameSite=Lax cookies (Secure off in dev only).
 - **Authorization**: every row scoped by `owner_id`/`user_id`; no admin
   role, no shared workspace.
+- **API tokens**: deny by default. Only routes that name a scope accept a
+  bearer token; it cannot manage tokens or reach any other route (ADR 0003).
+- **ChatGPT access**: no public endpoint. ChatGPT's requests arrive through
+  OpenAI's Secure MCP Tunnel to `mcp-server`, which holds only a
+  flashcard-scoped token (ADR 0004).
 - **CSRF**: SameSite cookies + Origin/Referer allow-list middleware on
   mutating verbs.
 - **At-rest secrets**: per-user API keys encrypted with Fernet. Master

@@ -2,12 +2,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiError } from "../api/client";
-import { getProviderModels, getUserSettings, updateUserSettings } from "./api";
-import type { CatalogProvider, ProviderModels, UserSettings, UserSettingsUpdate } from "./types";
+import {
+  createApiToken,
+  deleteApiToken,
+  getApiTokens,
+  getProviderModels,
+  getUserSettings,
+  updateUserSettings,
+} from "./api";
+import type {
+  ApiToken,
+  ApiTokenCreate,
+  CatalogProvider,
+  CreatedApiToken,
+  ProviderModels,
+  UserSettings,
+  UserSettingsUpdate,
+} from "./types";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 const SETTINGS_KEY = ["user-settings"] as const;
 const PROVIDER_MODELS_KEY = ["provider-models"] as const;
+const API_TOKENS_KEY = ["api-tokens"] as const;
 
 // Wait for the user to stop typing a key before asking the provider.
 export const API_KEY_DEBOUNCE_MS = 500;
@@ -81,4 +97,27 @@ export function useProviderModels(
   });
 
   return { query, refresh };
+}
+
+export function useApiTokens(): UseQueryResult<ApiToken[], ApiError> {
+  return useQuery<ApiToken[], ApiError>({
+    queryKey: API_TOKENS_KEY,
+    queryFn: ({ signal }) => getApiTokens(signal),
+  });
+}
+
+export function useCreateApiToken() {
+  const qc = useQueryClient();
+  return useMutation<CreatedApiToken, ApiError, ApiTokenCreate>({
+    mutationFn: createApiToken,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: API_TOKENS_KEY }),
+  });
+}
+
+export function useDeleteApiToken() {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: deleteApiToken,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: API_TOKENS_KEY }),
+  });
 }

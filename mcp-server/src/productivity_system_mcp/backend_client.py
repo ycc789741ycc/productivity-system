@@ -1,0 +1,118 @@
+"""The only way this server reaches productivity-system: its HTTP API, with a
+scoped personal API token. No database access, no backend imports."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from productivity_system_mcp.config import Settings
+
+
+class BackendError(Exception):
+    """Base for every failure talking to the backend."""
+
+
+class BackendUnavailableError(BackendError):
+    """The backend could not be reached, timed out, or failed (5xx)."""
+
+
+class BackendAuthError(BackendError):
+    """The API token was refused (401) or lacks a scope (403)."""
+
+
+class BackendRejectedError(BackendError):
+    """The backend refused the request as invalid (4xx other than auth)."""
+
+    def __init__(self, status_code: int, detail: Any) -> None:
+        super().__init__(f"backend returned {status_code}")
+        self.status_code = status_code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class CreatedCard:
+    id: str
+    front: str
+    tags: list[str]
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    cards: list[CreatedCard]
+    is_replay: bool
+
+
+class BackendClient:
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self._base_url = str(settings.mcp_backend_url).rstrip("/")
+        self._token = settings.mcp_backend_api_token
+        self._timeout = settings.mcp_backend_timeout_seconds
+        # Tests pass a transport; production uses httpx's default.
+        self._transport = transport
+
+    async def create_flashcards(
+        self, cards: list[dict[str, Any]], *, idempotency_key: str, request_id: str
+    ) -> BatchResult:
+        body = await self._request(
+            "POST",
+            "/api/v1/flashcards/batch",
+            request_id=request_id,
+            json={"cards": cards},
+            headers={"Idempotency-Key": idempotency_key},
+        )
+        return BatchResult(
+            cards=[
+                CreatedCard(id=str(item["id"]), front=str(item["front"]), tags=list(item["tags"]))
+                for item in body["items"]
+            ],
+            is_replay=bool(body["is_replay"]),
+        )
+
+    async def get_tags(self, *, request_id: str) -> list[str]:
+        body = await self._request("GET", "/api/v1/flashcards/tags", request_id=request_id)
+        return [str(tag) for tag in body["tags"]]
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        request_id: str,
+        json: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        all_headers = {
+            "Authorization": f"Bearer {self._token.get_secret_value()}",
+            "Accept": "application/json",
+            "X-Request-Id": request_id,
+            **(headers or {}),
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url, timeout=self._timeout, transport=self._transport
+            ) as client:
+                response = await client.request(method, path, json=json, headers=all_headers)
+        except httpx.TimeoutException as exc:
+            raise BackendUnavailableError("timed out waiting for productivity-system") from exc
+        except httpx.HTTPError as exc:
+            raise BackendUnavailableError("could not reach productivity-system") from exc
+
+        if response.status_code >= 500:
+            raise BackendUnavailableError(f"productivity-system failed ({response.status_code})")
+        if response.status_code in (401, 403):
+            raise BackendAuthError(
+                f"productivity-system refused the token ({response.status_code})"
+            )
+        if response.status_code >= 400:
+            raise BackendRejectedError(response.status_code, _get_detail(response))
+        return response.json()
+
+
+def _get_detail(response: httpx.Response) -> Any:
+    try:
+        return response.json().get("detail")
+    except ValueError:
+        return None

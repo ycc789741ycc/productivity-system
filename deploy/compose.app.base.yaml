@@ -66,3 +66,59 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  # --- ChatGPT flashcard export (docs/decisions/0004) ------------------------
+  # Neither service publishes a port on any machine: ChatGPT reaches the MCP
+  # server only through tunnel-client's outbound connection to OpenAI.
+  # Each gets only the variables it reads, never the whole .env, so neither
+  # holds DATABASE_URL, SETTINGS_ENCRYPTION_KEY or the admin password.
+
+  # Exposes create_flashcards and list_flashcard_tags, and reaches the
+  # backend only over its HTTP API with a scoped personal API token.
+  mcp-server:
+    <<: *hardened
+    build:
+      context: ../mcp-server
+    restart: unless-stopped
+    environment:
+      MCP_BACKEND_URL: ${MCP_BACKEND_URL:-}
+      MCP_BACKEND_API_TOKEN: ${MCP_BACKEND_API_TOKEN:-}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # OpenAI's tunnel-client: polls OpenAI over outbound HTTPS for ChatGPT's
+  # MCP requests and forwards them to mcp-server. Healthy once it is
+  # connected to the control plane, so a wrong tunnel id or key fails the
+  # start instead of failing quietly at ChatGPT's first call.
+  tunnel-client:
+    <<: *hardened
+    build:
+      context: ../tunnel-client
+    restart: unless-stopped
+    environment:
+      CONTROL_PLANE_TUNNEL_ID: ${CONTROL_PLANE_TUNNEL_ID:-}
+      CONTROL_PLANE_API_KEY: ${CONTROL_PLANE_API_KEY:-}
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-}
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "tunnel-client", "health", "--port", "8080"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

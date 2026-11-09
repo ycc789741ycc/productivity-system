@@ -72,6 +72,8 @@ function mockApi({ settings, patch, models = fallbackModels }: ApiMocks) {
     if (url === SETTINGS_URL && method === "PATCH") {
       return jsonResponse(patch?.body ?? settings, patch?.status ?? 200);
     }
+    // The API tokens section on the same page; covered by its own tests.
+    if (url === "/api/v1/api-tokens" && method === "GET") return jsonResponse({ items: [] });
     if (url === MODELS_URL && method === "POST") {
       return jsonResponse(models(JSON.parse(init?.body as string) as ProviderModelsRequest));
     }

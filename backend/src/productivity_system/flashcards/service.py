@@ -10,12 +10,15 @@ loads, applies the pure result, and persists.
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.flashcards.lifecycle import (
@@ -24,7 +27,7 @@ from productivity_system.flashcards.lifecycle import (
     apply_review,
     initial_next_review_at,
 )
-from productivity_system.flashcards.models import Flashcard, FlashcardReview
+from productivity_system.flashcards.models import Flashcard, FlashcardImport, FlashcardReview
 
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50
@@ -34,6 +37,14 @@ ArchiveFilter = Literal["active", "archived", "all"]
 
 class CursorDecodeError(ValueError):
     pass
+
+
+class IdempotencyKeyReusedError(Exception):
+    """The key was already used for a batch with different contents."""
+
+
+class ImportInProgressError(Exception):
+    """Another request with the same key is creating this batch right now."""
 
 
 def encode_cursor(created_at: datetime, card_id: uuid.UUID) -> str:
@@ -83,6 +94,103 @@ async def create_flashcard(
     await db.flush()
     await db.refresh(card)
     return card
+
+
+@dataclass(frozen=True)
+class NewFlashcard:
+    front: str
+    back: str
+    max_iterations: int | None = None
+    tags: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class FlashcardBatchResult:
+    items: list[Flashcard]
+    is_replay: bool
+
+
+def get_batch_hash(cards: list[NewFlashcard]) -> str:
+    canonical = json.dumps([asdict(card) for card in cards], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+async def create_flashcard_batch(
+    db: AsyncSession,
+    owner_id: uuid.UUID,
+    *,
+    idempotency_key: str,
+    cards: list[NewFlashcard],
+) -> FlashcardBatchResult:
+    """Create every card, or none: the request's transaction holds them all.
+
+    The first request with a key records the import before creating cards,
+    so a concurrent duplicate waits on the unique index and then fails with
+    ``ImportInProgressError``; its retry, after this commits, is a replay.
+    """
+    request_hash = get_batch_hash(cards)
+
+    existing = await _get_import(db, owner_id, idempotency_key)
+    if existing is not None:
+        return await _get_replay(db, owner_id, existing, request_hash)
+
+    record = FlashcardImport(
+        owner_id=owner_id,
+        idempotency_key=idempotency_key,
+        request_hash=request_hash,
+        flashcard_ids=[],
+    )
+    try:
+        async with db.begin_nested():
+            db.add(record)
+            await db.flush()
+    except IntegrityError as exc:
+        raise ImportInProgressError(
+            "A request with this Idempotency-Key is already being processed; retry shortly"
+        ) from exc
+
+    created = [
+        await create_flashcard(
+            db,
+            owner_id,
+            front=card.front,
+            back=card.back,
+            max_iterations=card.max_iterations,
+            tags=list(card.tags),
+        )
+        for card in cards
+    ]
+    record.flashcard_ids = [card.id for card in created]
+    await db.flush()
+    return FlashcardBatchResult(items=created, is_replay=False)
+
+
+async def _get_import(
+    db: AsyncSession, owner_id: uuid.UUID, idempotency_key: str
+) -> FlashcardImport | None:
+    stmt = select(FlashcardImport).where(
+        FlashcardImport.owner_id == owner_id,
+        FlashcardImport.idempotency_key == idempotency_key,
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def _get_replay(
+    db: AsyncSession, owner_id: uuid.UUID, record: FlashcardImport, request_hash: str
+) -> FlashcardBatchResult:
+    if record.request_hash != request_hash:
+        raise IdempotencyKeyReusedError(
+            "This Idempotency-Key was already used for a different batch; use a new key"
+        )
+    if not record.flashcard_ids:
+        return FlashcardBatchResult(items=[], is_replay=True)
+    stmt = select(Flashcard).where(
+        Flashcard.owner_id == owner_id, Flashcard.id.in_(record.flashcard_ids)
+    )
+    by_id = {card.id: card for card in (await db.execute(stmt)).scalars().all()}
+    # In the original order; cards deleted since are left out.
+    items = [by_id[card_id] for card_id in record.flashcard_ids if card_id in by_id]
+    return FlashcardBatchResult(items=items, is_replay=True)
 
 
 async def get_flashcard(

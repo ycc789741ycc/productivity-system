@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
+from productivity_system.api_tokens import router as api_tokens_router
 from productivity_system.auth import sessions_router, users_router
 from productivity_system.auth.service import bootstrap_admin
 from productivity_system.config import Settings, get_settings
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     v1.include_router(news_router)
     v1.include_router(user_settings_router)
     v1.include_router(flashcards_router)
+    v1.include_router(api_tokens_router)
 
     app.include_router(v1)
     app.include_router(health_router)

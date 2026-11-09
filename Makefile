@@ -52,7 +52,8 @@ CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),d
         migrate migration rollback logs ps check-env clean-up-infra release roll-out \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
-        test-frontend test-frontend-unit
+        test-frontend test-frontend-unit \
+        test-mcp test-mcp-unit test-mcp-integration
 
 help:
 	@echo "This checkout's machine: $(if $(MACHINE),$(MACHINE),none: cp .machine.example .machine)"
@@ -65,7 +66,8 @@ help:
 	@echo "Releasing (docs/decisions/0002):"
 	@echo "  release BUMP=patch|minor|major   in a development checkout: tags origin/master"
 	@echo "  roll-out [TAG=vX.Y.Z]            in the deployed checkout: builds and runs that release"
-	@echo "Tests: test test-backend test-frontend test-backend-unit test-backend-integration test-frontend-unit"
+	@echo "Tests: test test-backend test-frontend test-mcp test-backend-unit test-backend-integration"
+	@echo "       test-frontend-unit test-mcp-unit test-mcp-integration"
 
 # --- guards -----------------------------------------------------------------
 
@@ -226,9 +228,9 @@ roll-out: require-machine
 
 test: test-unit test-integration ## Run every test (unit + integration)
 
-test-unit: test-backend-unit test-frontend-unit ## Run unit tests (fast, no Docker)
+test-unit: test-backend-unit test-frontend-unit test-mcp-unit ## Run unit tests (fast, no Docker)
 
-test-integration: test-backend-integration ## Run integration tests (requires Docker)
+test-integration: test-backend-integration test-mcp-integration ## Run integration tests (requires Docker)
 
 test-backend: test-backend-unit test-backend-integration ## All backend tests
 
@@ -242,3 +244,12 @@ test-backend-integration: ## Backend integration tests (testcontainers Postgres)
 
 test-frontend-unit: ## Frontend unit tests
 	cd frontend && npm run test:unit
+
+test-mcp: test-mcp-unit test-mcp-integration ## All MCP server tests
+
+test-mcp-unit: ## MCP server unit tests (in-process, backend mocked)
+	cd mcp-server && uv run pytest tests/unit
+
+# Real HTTP on loopback: the MCP app under uvicorn against a stand-in backend.
+test-mcp-integration: ## MCP server integration tests
+	cd mcp-server && uv run pytest tests/integration
