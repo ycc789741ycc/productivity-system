@@ -10,8 +10,14 @@ from productivity_system.auth.models import User
 from productivity_system.config import Settings, get_settings
 from productivity_system.db import get_session
 from productivity_system.news.summarizer.validate import validate_credentials
-from productivity_system.user_settings.schemas import UserSettingsRead, UserSettingsUpdate
+from productivity_system.user_settings.schemas import (
+    ProviderModelsRead,
+    ProviderModelsRequest,
+    UserSettingsRead,
+    UserSettingsUpdate,
+)
 from productivity_system.user_settings.service import (
+    get_provider_models_view,
     get_settings_view,
     resolve_ai_config,
     upsert_settings,
@@ -74,3 +80,27 @@ async def update_user_settings(
             )
 
     return await get_settings_view(db, settings, current_user.id)
+
+
+@router.post("/models", response_model=ProviderModelsRead)
+async def list_provider_models(
+    payload: ProviderModelsRequest,
+    db: DbDep,
+    current_user: UserDep,
+    settings: SettingsDep,
+) -> ProviderModelsRead:
+    """List a provider's current models for the settings dropdown.
+
+    A POST so a typed-but-unsaved ``api_key`` travels in the body, never
+    in a URL or access log. Always returns a non-empty list; a failed
+    live lookup comes back as ``error`` alongside the cached or built-in
+    list rather than as an error status.
+    """
+    return await get_provider_models_view(
+        db,
+        settings,
+        current_user.id,
+        provider=payload.provider,
+        unsaved_api_key=payload.api_key.strip() if payload.api_key else None,
+        is_refresh=payload.is_refresh,
+    )

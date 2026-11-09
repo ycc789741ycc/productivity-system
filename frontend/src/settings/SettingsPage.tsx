@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { useUpdateUserSettings, useUserSettings } from "./queries";
-import type { ProviderChoice, UserSettingsUpdate } from "./types";
+import { useProviderModels, useUpdateUserSettings, useUserSettings } from "./queries";
+import type { CatalogProvider, ProviderChoice, ProviderModels, UserSettingsUpdate } from "./types";
 
 const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string }[] = [
   { value: "", label: "Use server default" },
@@ -17,6 +17,23 @@ const PROVIDER_LABEL: Record<ProviderChoice, string> = {
   none: "Disabled",
 };
 
+function toCatalogProvider(provider: "" | ProviderChoice): CatalogProvider | null {
+  return provider === "claude" || provider === "openai" ? provider : null;
+}
+
+function describeModelList(models: ProviderModels | undefined): string | null {
+  if (!models) return null;
+  if (models.error) {
+    const shown = models.source === "cache" ? "the last list loaded" : "the built-in list";
+    const reason = models.error.replace(/\.$/, "");
+    return `Couldn't load the current model list: ${reason}. Showing ${shown}.`;
+  }
+  if (models.source === "fallback") {
+    return "Showing the built-in list. Enter an API key to load the provider's current models.";
+  }
+  return null;
+}
+
 function describeKeyState(configured: boolean, last4: string | null): string {
   if (!configured) return "Not configured";
   return last4 ? `Configured · ends in …${last4}` : "Configured";
@@ -31,6 +48,17 @@ export function SettingsPage() {
   const [baseUrl, setBaseUrl] = useState<string>("");
   const [apiKey, setApiKey] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  // A saved model the provider no longer lists; shown once it's reset.
+  const [droppedModel, setDroppedModel] = useState<string | null>(null);
+
+  const catalogProvider = toCatalogProvider(provider);
+  const providerModels = useProviderModels(catalogProvider, apiKey);
+  // Only a list the provider actually returned can rule a model out; the
+  // built-in fallback may lag behind what the key can use.
+  const listedModels =
+    providerModels.query.data && providerModels.query.data.source !== "fallback"
+      ? providerModels.query.data.models
+      : null;
 
   useEffect(() => {
     if (settings.data) {
@@ -41,6 +69,13 @@ export function SettingsPage() {
       setBaseUrl(settings.data.news_ai_base_url ?? "");
     }
   }, [settings.data]);
+
+  useEffect(() => {
+    if (listedModels && model && !listedModels.includes(model)) {
+      setDroppedModel(model);
+      setModel("");
+    }
+  }, [listedModels, model]);
 
   if (settings.isPending) {
     return <div className="loading">Loading settings…</div>;
@@ -60,9 +95,22 @@ export function SettingsPage() {
       ? `Using server default (${PROVIDER_LABEL[data.effective_provider]})`
       : PROVIDER_LABEL[data.news_ai_provider];
   // Models for the *currently-selected* provider in the form (which may
-  // differ from the persisted provider while the user is editing).
+  // differ from the persisted provider while the user is editing): the
+  // live list once loaded, the settings payload's list until then.
   const modelOptions: string[] =
-    provider === "claude" || provider === "openai" ? (data.available_models?.[provider] ?? []) : [];
+    catalogProvider === null
+      ? []
+      : (providerModels.query.data?.models ?? data.available_models?.[catalogProvider] ?? []);
+  const defaultModel: string | undefined =
+    catalogProvider === null
+      ? undefined
+      : (providerModels.query.data?.default_model ??
+        data.default_models?.[catalogProvider] ??
+        modelOptions[0]);
+  const modelListNote: string | null = providerModels.query.error
+    ? `Couldn't load the current model list: ${providerModels.query.error.detail ?? providerModels.query.error.message}`
+    : describeModelList(providerModels.query.data);
+  const isLoadingModels = providerModels.query.isFetching || providerModels.refresh.isPending;
   const modelDisplay: string =
     data.effective_model ?? (data.effective_provider === "none" ? "—" : "default");
 
@@ -182,6 +230,7 @@ export function SettingsPage() {
                 // to the previous provider.
                 setModel("");
                 setBaseUrl("");
+                setDroppedModel(null);
               }}
             >
               {PROVIDER_OPTIONS.map((opt) => (
@@ -223,8 +272,14 @@ export function SettingsPage() {
             <div>
               <label>
                 <span>Model</span>
-                <select value={model} onChange={(e) => setModel(e.target.value)}>
-                  <option value="">Use provider default ({modelOptions[0]})</option>
+                <select
+                  value={model}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    setDroppedModel(null);
+                  }}
+                >
+                  <option value="">Use provider default ({defaultModel})</option>
                   {modelOptions.map((m) => (
                     <option key={m} value={m}>
                       {m}
@@ -232,7 +287,31 @@ export function SettingsPage() {
                   ))}
                 </select>
               </label>
+              {droppedModel ? (
+                <p className="muted" role="note">
+                  {droppedModel} isn't in this provider's current list, so the selection was reset
+                  to the provider default.
+                </p>
+              ) : null}
+              {isLoadingModels ? (
+                <p className="muted" aria-live="polite">
+                  Loading models…
+                </p>
+              ) : modelListNote ? (
+                <p className="muted" aria-live="polite">
+                  {modelListNote}
+                </p>
+              ) : null}
               <div className="row" style={{ marginTop: "0.5rem" }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => providerModels.refresh.mutate()}
+                  disabled={isLoadingModels}
+                  title="Ask the provider for its current models now."
+                >
+                  Refresh list
+                </button>
                 <button
                   type="button"
                   className="secondary"

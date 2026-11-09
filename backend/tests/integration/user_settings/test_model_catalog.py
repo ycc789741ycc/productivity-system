@@ -17,6 +17,8 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from productivity_system.news.summarizer.models import CLAUDE_MODELS, OPENAI_MODELS
+
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
 
@@ -28,8 +30,8 @@ async def test_get_with_no_key_falls_back_to_registry(authed_client: AsyncClient
     # No respx routes registered: any HTTP attempt would 404 and surface
     # as a test failure. This proves we don't probe without a key.
     body = (await authed_client.get("/api/v1/user/settings")).json()
-    assert "claude-haiku-4-5" in body["available_models"]["claude"]
-    assert "gpt-4o-mini" in body["available_models"]["openai"]
+    assert body["available_models"]["claude"] == list(CLAUDE_MODELS)
+    assert body["available_models"]["openai"] == list(OPENAI_MODELS)
 
 
 @respx.mock
@@ -63,7 +65,7 @@ async def test_live_models_replace_registry_for_keyed_provider(
     ]
     # The non-keyed provider still renders from the registry so the user
     # can switch over without first entering an OpenAI key.
-    assert "gpt-4o-mini" in body["available_models"]["openai"]
+    assert body["available_models"]["openai"] == list(OPENAI_MODELS)
 
 
 @respx.mock
@@ -204,4 +206,4 @@ async def test_falls_back_to_registry_when_live_fetch_fails(
 
     body = (await authed_client.get("/api/v1/user/settings")).json()
     # Hardcoded registry fallback — never empty for a supported provider.
-    assert "claude-haiku-4-5" in body["available_models"]["claude"]
+    assert body["available_models"]["claude"] == list(CLAUDE_MODELS)

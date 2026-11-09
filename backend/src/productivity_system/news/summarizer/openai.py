@@ -1,4 +1,4 @@
-"""OpenAI-backed Summarizer using gpt-4o-mini for low-latency summaries."""
+"""OpenAI-backed Summarizer; defaults to the registry's OpenAI model."""
 
 from __future__ import annotations
 
@@ -11,7 +11,10 @@ from productivity_system.news.summarizer._prompt import (
     build_user_prompt,
     parse_bullets,
 )
-from productivity_system.news.summarizer.models import default_model_for
+from productivity_system.news.summarizer.models import (
+    DEFAULT_MODEL_BY_PROVIDER,
+    get_openai_chat_params,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,18 +30,17 @@ class OpenAISummarizer:
         client: AsyncOpenAI | None = None,
     ) -> None:
         self._client = client or AsyncOpenAI(api_key=api_key)
-        self._model = model or default_model_for("openai") or "gpt-4o-mini"
+        self._model = model or DEFAULT_MODEL_BY_PROVIDER["openai"]
 
     async def summarize(self, *, title: str, text: str) -> list[str]:
         if not text.strip():
             return []
         try:
-            # ``max_completion_tokens`` is the current OpenAI parameter;
-            # newer models reject the legacy ``max_tokens`` outright.
             response = await self._client.chat.completions.create(
                 model=self._model,
-                max_completion_tokens=_MAX_TOKENS,
-                temperature=0.2,
+                **get_openai_chat_params(
+                    self._model, max_output_tokens=_MAX_TOKENS, temperature=0.2
+                ),
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": build_user_prompt(title, text)},

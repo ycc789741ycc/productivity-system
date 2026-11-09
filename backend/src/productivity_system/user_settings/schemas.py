@@ -18,6 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ProviderChoice = Literal["claude", "openai", "vllm", "none"]
 EffectiveProvider = Literal["claude", "openai", "vllm", "none"]
+# Providers with a ``/models`` catalog the dropdown can list.
+CatalogProvider = Literal["claude", "openai"]
 
 
 class UserSettingsRead(BaseModel):
@@ -30,7 +32,8 @@ class UserSettingsRead(BaseModel):
     pipeline will use given the resolved provider; ``None`` when
     ``effective_provider`` is ``"none"``. ``available_models`` lists the
     selectable models per provider so the UI dropdown stays in sync with
-    the backend's registry.
+    the backend's registry; ``default_models`` names the model each
+    provider uses when ``news_ai_model`` is unset.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -45,6 +48,7 @@ class UserSettingsRead(BaseModel):
     api_key_configured: bool
     api_key_last4: str | None
     available_models: dict[str, list[str]]
+    default_models: dict[str, str]
     # User-tuned digest prompt; ``None`` when the user hasn't overridden
     # the built-in default. The News digest page can fetch the actual
     # default text via /api/v1/news/digest/default-prompt.
@@ -76,3 +80,35 @@ class UserSettingsUpdate(BaseModel):
         if not (stripped.startswith("http://") or stripped.startswith("https://")):
             raise ValueError("base URL must start with http:// or https://")
         return stripped
+
+
+class ProviderModelsRequest(BaseModel):
+    """Ask for ``provider``'s model list, optionally with an unsaved key.
+
+    ``api_key`` is the key typed into the form but not saved yet; it is
+    used for one live lookup and never stored. Without it the saved key
+    for that provider (or the server's env key) is used, through the
+    cache. ``is_refresh`` bypasses a fresh cache entry.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: CatalogProvider
+    api_key: str | None = Field(default=None, max_length=512)
+    is_refresh: bool = False
+
+
+class ProviderModelsRead(BaseModel):
+    """A provider's model list for the settings dropdown.
+
+    ``models`` is never empty. ``source`` says whether it came from the
+    provider just now (``live``), from the cache (``cache``) or from the
+    built-in registry (``fallback``). ``error`` is set when a live lookup
+    was attempted and failed — the list is then the cache or registry.
+    """
+
+    provider: CatalogProvider
+    models: list[str]
+    default_model: str
+    source: Literal["live", "cache", "fallback"]
+    error: str | None

@@ -26,15 +26,29 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.config import NewsAIProvider, Settings
-from productivity_system.news.summarizer.catalog import get_models_by_provider
-from productivity_system.news.summarizer.models import MODELS_BY_PROVIDER
+from productivity_system.news.summarizer.catalog import (
+    ModelCatalog,
+    get_fallback_models,
+    get_models_by_provider,
+    get_models_for_user,
+    get_models_with_unsaved_key,
+)
+from productivity_system.news.summarizer.models import (
+    DEFAULT_MODEL_BY_PROVIDER,
+    MODELS_BY_PROVIDER,
+    get_effective_model,
+)
 from productivity_system.user_settings.crypto import (
     CryptoError,
     decrypt_secret,
     encrypt_secret,
 )
 from productivity_system.user_settings.models import ModelCatalogCache, UserSettings
-from productivity_system.user_settings.schemas import UserSettingsRead
+from productivity_system.user_settings.schemas import (
+    CatalogProvider,
+    ProviderModelsRead,
+    UserSettingsRead,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +98,7 @@ def _last4(value: str | None) -> str | None:
 
 
 def _fallback_available_models() -> dict[str, list[str]]:
-    return {provider: list(models) for provider, models in MODELS_BY_PROVIDER.items()}
+    return {provider: get_fallback_models(provider) for provider in MODELS_BY_PROVIDER}
 
 
 async def _resolve_available_models(
@@ -127,7 +141,7 @@ async def get_settings_view(
     effective_provider: str = (
         "none" if not enabled else (user_provider or settings.news_ai_provider)
     )
-    effective_model: str | None = user_model
+    effective_model = get_effective_model(effective_provider, user_model)
 
     # The user's stored key only authenticates against the provider they
     # picked — pass it to the catalog only for that provider so we don't
@@ -151,8 +165,69 @@ async def get_settings_view(
         api_key_configured=bool(api_plain),
         api_key_last4=_last4(api_plain),
         available_models=available_models,
+        default_models=dict(DEFAULT_MODEL_BY_PROVIDER),
         digest_prompt=row.digest_prompt if row else None,
         updated_at=row.updated_at if row else None,
+    )
+
+
+def _get_env_api_key(settings: Settings, provider: str) -> str | None:
+    env_key: SecretStr | None = (
+        settings.anthropic_api_key if provider == "claude" else settings.openai_api_key
+    )
+    return env_key.get_secret_value() if env_key is not None else None
+
+
+async def get_provider_models_view(
+    db: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    *,
+    provider: CatalogProvider,
+    unsaved_api_key: str | None,
+    is_refresh: bool,
+) -> ProviderModelsRead:
+    """Return ``provider``'s model list for the settings dropdown.
+
+    With ``unsaved_api_key`` (typed but not saved), look it up live and
+    leave the cache alone. Otherwise use the key the summarizer would use
+    for that provider — the user's saved key if it belongs to it, else
+    the server's env key — through the per-user cache.
+    """
+    catalog: ModelCatalog
+    try:
+        if unsaved_api_key:
+            catalog = await get_models_with_unsaved_key(provider, unsaved_api_key)
+        else:
+            row = await get_or_none(db, user_id)
+            saved_provider = (row.news_ai_provider if row else None) or settings.news_ai_provider
+            saved_key = _decrypt_or_none(settings, row.api_key_encrypted) if row else None
+            api_key = (
+                saved_key
+                if saved_key and saved_provider == provider
+                else _get_env_api_key(settings, provider)
+            )
+            catalog = await get_models_for_user(
+                db,
+                user_id=user_id,
+                provider=provider,
+                api_key=api_key,
+                is_refresh=is_refresh,
+            )
+    except Exception as exc:  # noqa: BLE001 - keep the dropdown populated; reason is returned
+        logger.warning("provider model lookup failed; serving registry: %s", exc)
+        catalog = ModelCatalog(
+            models=get_fallback_models(provider),
+            source="fallback",
+            error="Could not load the model list.",
+        )
+
+    return ProviderModelsRead(
+        provider=provider,
+        models=catalog.models,
+        default_model=DEFAULT_MODEL_BY_PROVIDER[provider],
+        source=catalog.source,
+        error=catalog.error,
     )
 
 
@@ -246,7 +321,7 @@ def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) ->
         return ResolvedAIConfig(provider="none", api_key=None, model=None)
 
     user_model: str | None = user_settings.news_ai_model if user_settings else None
-    model: str | None = user_model
+    model = get_effective_model(provider, user_model)
 
     user_ciphertext: bytes | None = (
         user_settings.api_key_encrypted if user_settings is not None else None

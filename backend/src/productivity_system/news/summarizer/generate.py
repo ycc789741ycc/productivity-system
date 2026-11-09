@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import logging
 
+from productivity_system.news.summarizer.models import (
+    DEFAULT_MODEL_BY_PROVIDER,
+    get_openai_chat_params,
+)
 from productivity_system.user_settings.service import ResolvedAIConfig
 
 logger = logging.getLogger(__name__)
@@ -49,7 +53,7 @@ async def _claude(api_key: str, model: str | None, system: str, user: str) -> st
     client = AsyncAnthropic(api_key=api_key, timeout=_TIMEOUT_SECONDS)
     try:
         message = await client.messages.create(
-            model=model or "claude-haiku-4-5",
+            model=model or DEFAULT_MODEL_BY_PROVIDER["claude"],
             max_tokens=_MAX_TOKENS,
             system=system,
             messages=[{"role": "user", "content": user}],
@@ -67,11 +71,13 @@ async def _openai(api_key: str, model: str | None, system: str, user: str) -> st
     from openai import APIError, AsyncOpenAI
 
     client = AsyncOpenAI(api_key=api_key, timeout=_TIMEOUT_SECONDS)
+    resolved_model = model or DEFAULT_MODEL_BY_PROVIDER["openai"]
     try:
         response = await client.chat.completions.create(
-            model=model or "gpt-4o-mini",
-            max_tokens=_MAX_TOKENS,
-            temperature=0.3,
+            model=resolved_model,
+            **get_openai_chat_params(
+                resolved_model, max_output_tokens=_MAX_TOKENS, temperature=0.3
+            ),
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},

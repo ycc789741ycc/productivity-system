@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
 from productivity_system.config import Settings
+from productivity_system.news.summarizer.models import DEFAULT_MODEL_BY_PROVIDER
 from productivity_system.user_settings.crypto import encrypt_secret
 from productivity_system.user_settings.models import UserSettings
 from productivity_system.user_settings.service import resolve_ai_config
@@ -99,7 +100,7 @@ def test_provider_default_model_when_user_model_missing() -> None:
     settings = _make_settings(news_ai_provider="claude", anthropic_api_key=SecretStr("env-key"))
     user_row = UserSettings(user_id=uuid.uuid4(), news_ai_provider="claude")
     config = resolve_ai_config(settings, user_row)
-    assert config.model == "claude-haiku-4-5"
+    assert config.model == DEFAULT_MODEL_BY_PROVIDER["claude"]
 
 
 def test_user_model_used_when_valid_for_provider() -> None:
@@ -167,4 +168,4 @@ def test_user_model_ignored_when_not_valid_for_resolved_provider() -> None:
     )
     config = resolve_ai_config(settings, user_row)
     assert config.provider == "openai"
-    assert config.model == "gpt-4o-mini"
+    assert config.model == DEFAULT_MODEL_BY_PROVIDER["openai"]

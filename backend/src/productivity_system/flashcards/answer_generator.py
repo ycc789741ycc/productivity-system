@@ -21,7 +21,10 @@ from anthropic import AsyncAnthropic
 from openai import APIError as OpenAIAPIError
 from openai import AsyncOpenAI
 
-from productivity_system.news.summarizer.models import default_model_for
+from productivity_system.news.summarizer.models import (
+    DEFAULT_MODEL_BY_PROVIDER,
+    get_openai_chat_params,
+)
 from productivity_system.user_settings.service import ResolvedAIConfig
 
 logger = logging.getLogger(__name__)
@@ -67,7 +70,7 @@ async def generate_answer(config: ResolvedAIConfig, front: str) -> str:
 
 async def _generate_claude(config: ResolvedAIConfig, front: str) -> str:
     assert config.api_key is not None  # narrowed by caller  # noqa: S101
-    model = config.model or default_model_for("claude") or "claude-haiku-4-5"
+    model = config.model or DEFAULT_MODEL_BY_PROVIDER["claude"]
     client = AsyncAnthropic(api_key=config.api_key.get_secret_value())
     try:
         message = await client.messages.create(
@@ -93,16 +96,12 @@ async def _generate_claude(config: ResolvedAIConfig, front: str) -> str:
 
 async def _generate_openai(config: ResolvedAIConfig, front: str) -> str:
     assert config.api_key is not None  # narrowed by caller  # noqa: S101
-    model = config.model or default_model_for("openai") or "gpt-4o-mini"
+    model = config.model or DEFAULT_MODEL_BY_PROVIDER["openai"]
     client = AsyncOpenAI(api_key=config.api_key.get_secret_value())
     try:
-        # ``max_completion_tokens`` is the current OpenAI parameter; newer
-        # models reject the legacy ``max_tokens`` outright. The current
-        # SDK forwards this to all models that accept it.
         response = await client.chat.completions.create(
             model=model,
-            max_completion_tokens=_MAX_TOKENS,
-            temperature=0.3,
+            **get_openai_chat_params(model, max_output_tokens=_MAX_TOKENS, temperature=0.3),
             messages=[
                 {"role": "system", "content": _SYSTEM_PROMPT},
                 {"role": "user", "content": front},
