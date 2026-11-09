@@ -63,3 +63,27 @@ services:
       timeout: 3s
       retries: 5
       start_period: 30s
+
+  # ChatGPT flashcard export (docs/decisions/0004). Opt-in here, behind the
+  # `chatgpt` profile: a development checkout needs its own OpenAI tunnel to
+  # run these, so `make start-app` leaves them off unless asked:
+  #   COMPOSE_PROFILES=chatgpt make start-app
+  # No ports, as on every machine.
+  mcp-server:
+    extends: {file: ../compose.app.base.yaml, service: mcp-server}
+    profiles: ["chatgpt"]
+    build: {target: dev}
+    image: productivity-system-mcp-server:dev
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    volumes:
+      - ../../mcp-server/src:/app/src:ro
+
+  tunnel-client:
+    extends: {file: ../compose.app.base.yaml, service: tunnel-client}
+    profiles: ["chatgpt"]
+    image: productivity-system-tunnel-client:v0.0.20
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5

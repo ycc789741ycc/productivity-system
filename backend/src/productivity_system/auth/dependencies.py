@@ -30,11 +30,17 @@ def _unauthorized() -> HTTPException:
     )
 
 
-async def _resolve_session(
+async def resolve_session(
     request: Request,
     db: DbDep,
     settings: SettingsDep,
 ) -> tuple[Session, User]:
+    """Authenticate the request by its session cookie, and extend the session.
+
+    Cookie only, on purpose: every route that depends on it rejects an API
+    token. A route that should accept a token opts in through
+    ``api_tokens.require_scope``.
+    """
     session_id = _parse_session_id(request.cookies.get(settings.session_cookie_name))
     if session_id is None:
         raise _unauthorized()
@@ -53,18 +59,18 @@ async def _resolve_session(
 
 
 async def get_current_session(
-    pair: Annotated[tuple[Session, User], Depends(_resolve_session)],
+    pair: Annotated[tuple[Session, User], Depends(resolve_session)],
 ) -> Session:
     return pair[0]
 
 
 async def get_current_user(
-    pair: Annotated[tuple[Session, User], Depends(_resolve_session)],
+    pair: Annotated[tuple[Session, User], Depends(resolve_session)],
 ) -> User:
     return pair[1]
 
 
 async def get_current_session_and_user(
-    pair: Annotated[tuple[Session, User], Depends(_resolve_session)],
+    pair: Annotated[tuple[Session, User], Depends(resolve_session)],
 ) -> tuple[Session, User]:
     return pair

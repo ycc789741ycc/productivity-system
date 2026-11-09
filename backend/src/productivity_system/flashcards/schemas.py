@@ -14,6 +14,12 @@ from productivity_system.flashcards.lifecycle import (
 
 MAX_TAGS = 20
 MAX_TAG_LENGTH = 50
+# Cards one batch import may carry. Bounds the request (each back is up to
+# 10,000 characters) and the work done in one transaction.
+MAX_BATCH_CARDS = 50
+# Sent in the Idempotency-Key header: long enough to be unique per import,
+# and limited to characters that are safe to store and compare.
+IDEMPOTENCY_KEY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
 
 
 def _normalize_tags(tags: list[str]) -> list[str]:
@@ -43,6 +49,13 @@ class FlashcardCreate(BaseModel):
     @classmethod
     def _validate_tags(cls, v: list[str]) -> list[str]:
         return _normalize_tags(v)
+
+
+class FlashcardBatchCreate(BaseModel):
+    """Several cards, created together or not at all."""
+
+    model_config = ConfigDict(extra="forbid")
+    cards: list[FlashcardCreate] = Field(min_length=1, max_length=MAX_BATCH_CARDS)
 
 
 class FlashcardUpdate(BaseModel):
@@ -100,6 +113,13 @@ class FlashcardRead(BaseModel):
 class FlashcardListResponse(BaseModel):
     items: list[FlashcardRead]
     next_cursor: str | None
+
+
+class FlashcardBatchResponse(BaseModel):
+    items: list[FlashcardRead]
+    # True when this answers a retry: the cards were created by an earlier
+    # request with the same Idempotency-Key, and nothing new was created.
+    is_replay: bool
 
 
 class FlashcardDueResponse(BaseModel):

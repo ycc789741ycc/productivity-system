@@ -8,3 +8,5 @@ new record that supersedes the old one.
 |---|---|---|
 | [0001](0001-keep-each-machines-shape-in-its-own-deploy-folder.md) | Each machine's shape lives in its own folder in deploy/, named by .machine | Accepted |
 | [0002](0002-release-a-version-tag-built-on-the-machine.md) | A release is a version tag on master, built and rolled out on the machine that runs it | Accepted |
+| [0003](0003-allow-scoped-personal-api-tokens.md) | Programs authenticate with scoped personal API tokens that each route opts into | Accepted |
+| [0004](0004-reach-chatgpt-through-openai-secure-mcp-tunnel.md) | ChatGPT reaches a flashcard-only MCP server through OpenAI's Secure MCP Tunnel | Accepted |
