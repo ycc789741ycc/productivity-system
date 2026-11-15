@@ -49,6 +49,7 @@ CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),d
 .PHONY: help require-env require-machine require-own-stack require-machine-images \
         require-infra-up require-local \
         build-infra build-app start-infra start-app stop-app stop-infra \
+        require-backend-up require-chatgpt-env start-mcp stop-mcp restart-mcp \
         migrate migration rollback logs ps check-env clean-up-infra release roll-out \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
@@ -63,6 +64,8 @@ help:
 	@echo "Supporting targets:"
 	@echo "  migrate migration name=\"...\" (local) rollback logs ps check-env"
 	@echo "  clean-up-infra (local, destructive: wipes the local database)"
+	@echo "ChatGPT export, beside a running start-app (docs/chatgpt-flashcard-export.md):"
+	@echo "  start-mcp stop-mcp restart-mcp   mcp-server + tunnel-client only"
 	@echo "Releasing (docs/decisions/0002):"
 	@echo "  release BUMP=patch|minor|major   in a development checkout: tags origin/master"
 	@echo "  roll-out [TAG=vX.Y.Z]            in the deployed checkout: builds and runs that release"
@@ -159,6 +162,43 @@ stop-infra: require-own-stack
 	else \
 	  echo "$(MACHINE) runs no infra service."; \
 	fi
+
+# --- ChatGPT export: mcp-server + tunnel-client on their own ---------------
+# Start, stop or restart only the two ChatGPT services (docs/decisions/0004),
+# leaving backend and frontend running. They join the app project, so the same
+# network, and reach the backend by its service name; --no-deps keeps compose
+# from touching it, so the backend must already be up (make start-app).
+# `chatgpt` is local's profile for them; other machines have none, so naming
+# it there changes nothing. restart-mcp recreates the containers, which is how
+# a changed tunnel id, key or token in .env takes effect.
+
+MCP_SERVICES := mcp-server tunnel-client
+COMPOSE_MCP  := $(COMPOSE_APP) --profile chatgpt
+
+require-backend-up: require-machine
+	@id="$$($(COMPOSE_APP) ps -q --status running backend)"; \
+	  [ -n "$$id" ] && [ "$$(docker inspect -f '{{.State.Health.Status}}' $$id)" = healthy ] || { \
+	    echo "ERROR: backend is not running and healthy on $(MACHINE). Run: make start-app"; exit 1; }
+
+# Fails fast on a blank secret instead of waiting out tunnel-client's
+# healthcheck. Prints names only, never values.
+require-chatgpt-env: require-env
+	@missing=; for v in MCP_BACKEND_API_TOKEN CONTROL_PLANE_TUNNEL_ID CONTROL_PLANE_API_KEY; do \
+	  grep -Eq "^$$v=.+" $(ENV_FILE) || missing="$$missing $$v"; done; \
+	  [ -z "$$missing" ] || { \
+	    echo "ERROR: blank in $(ENV_FILE):$$missing. See docs/chatgpt-flashcard-export.md"; exit 1; }
+
+start-mcp: require-own-stack require-machine-images require-chatgpt-env require-backend-up
+	$(COMPOSE_MCP) up -d --no-build --no-deps --wait --wait-timeout 120 $(MCP_SERVICES)
+	@$(COMPOSE_MCP) ps --format 'table {{.Service}}\t{{.Status}}' $(MCP_SERVICES)
+
+restart-mcp: require-own-stack require-machine-images require-chatgpt-env require-backend-up
+	$(COMPOSE_MCP) up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 $(MCP_SERVICES)
+	@$(COMPOSE_MCP) ps --format 'table {{.Service}}\t{{.Status}}' $(MCP_SERVICES)
+
+stop-mcp: require-own-stack
+	$(COMPOSE_MCP) stop $(MCP_SERVICES)
+	$(COMPOSE_MCP) rm -f $(MCP_SERVICES)
 
 logs: require-machine
 	$(COMPOSE_APP) $(ALL_PROFILES) logs --tail 100 -f

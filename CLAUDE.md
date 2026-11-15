@@ -151,6 +151,7 @@ ChatGPT flashcard export (ADRs 0003, 0004; setup in `docs/chatgpt-flashcard-expo
 - `mcp-server/` is its own uv package (MCP SDK 2.x). Commands run from `mcp-server/` the same way as the backend's (`uv run pytest tests/unit`, `uv run ruff check`, `uv run mypy src tests`). It reaches the backend only over HTTP with a scoped personal API token, never the database.
 - `tunnel-client/` builds OpenAI's pinned `tunnel-client` release into an image; upgrade steps are at the top of its Dockerfile.
 - Both run on production. On `local` they sit behind the `chatgpt` compose profile: `COMPOSE_PROFILES=chatgpt make start-app`.
+- `make start-mcp` / `stop-mcp` / `restart-mcp` act on just `mcp-server` + `tunnel-client`, on the app's network, beside a backend that `start-app` already started (they never start it). `restart-mcp` recreates them, so it picks up changed tunnel/token values in `.env`.
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
 
 ## Development workflow
