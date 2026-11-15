@@ -76,6 +76,29 @@ make build-app
 COMPOSE_PROFILES=chatgpt make start-app
 ```
 
+Or, with `make start-app` already running, add just these two to it:
+
+```sh
+make start-mcp
+```
+
+## Starting, stopping and restarting just these two
+
+`make start-mcp`, `make stop-mcp` and `make restart-mcp` act on `mcp-server`
+and `tunnel-client` only, on any machine, and leave the backend and frontend
+running. The two join the app's compose project and network, so they reach
+the backend as `backend:8000` as usual. The backend must already be up
+(`make start-app`); these targets never start it, and fail with that hint if
+it isn't. They also fail at once if any of the three secrets in `.env` is
+blank.
+
+- `start-mcp` waits until `tunnel-client` is connected to OpenAI.
+- `restart-mcp` recreates both containers, so it picks up a changed
+  `MCP_BACKEND_API_TOKEN`, `CONTROL_PLANE_TUNNEL_ID` or
+  `CONTROL_PLANE_API_KEY` from `.env`.
+- `stop-mcp` stops and removes both; ChatGPT then sees the tunnel as
+  unreachable until you start them again.
+
 Add a separate ChatGPT connector for the local tunnel, so a development stack
 never answers your real one.
 
@@ -110,10 +133,10 @@ never answers your real one.
   lines; one per tool call, with `trace_id`, which the backend also receives
   as `X-Request-Id`.
 - **Rotate the API token:** create a new one in Settings, put it in `.env`,
-  `make stop-app && make start-app`, then revoke the old one. Its "Last used"
+  `make restart-mcp`, then revoke the old one. Its "Last used"
   shows whether anything still uses it.
 - **Rotate the runtime key:** create a new key on the Platform, update
-  `CONTROL_PLANE_API_KEY`, restart the app, revoke the old key.
+  `CONTROL_PLANE_API_KEY`, `make restart-mcp`, revoke the old key.
 - **Turn it off:** revoke the API token (immediate), or unlink the tunnel from
   the workspace. To stop the services, blank the three secrets and remove the
   two services from the machine's `deploy/<machine>/compose.app.yaml`.
