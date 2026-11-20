@@ -32,7 +32,7 @@ COPY . .
 RUN npm run build
 
 # --- prod --------------------------------------------------------------------
-FROM nginx:1.27-alpine AS prod
+FROM nginx:1.30.7-alpine AS prod
 
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
