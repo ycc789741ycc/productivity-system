@@ -10,6 +10,8 @@ import httpx
 
 from productivity_system_mcp.config import Settings
 
+TICKETS_PATH = "/api/v1/tickets"
+
 
 class BackendError(Exception):
     """Base for every failure talking to the backend."""
@@ -75,6 +77,56 @@ class BackendClient:
         body = await self._request("GET", "/api/v1/flashcards/tags", request_id=request_id)
         return [str(tag) for tag in body["tags"]]
 
+    # Tickets (ADR 0007). Bodies come back as the backend's JSON; the tool
+    # layer validates the parts it passes on.
+
+    async def list_tickets(self, params: dict[str, Any], *, request_id: str) -> Any:
+        return await self._request("GET", TICKETS_PATH, request_id=request_id, params=params)
+
+    async def get_ticket(self, ticket_id: str, *, request_id: str) -> Any:
+        return await self._request("GET", f"{TICKETS_PATH}/{ticket_id}", request_id=request_id)
+
+    async def list_ticket_events(self, ticket_id: str, *, request_id: str) -> Any:
+        return await self._request(
+            "GET", f"{TICKETS_PATH}/{ticket_id}/events", request_id=request_id
+        )
+
+    async def get_ticket_stats(self, start: str, end: str, *, request_id: str) -> Any:
+        return await self._request(
+            "GET",
+            f"{TICKETS_PATH}/stats",
+            request_id=request_id,
+            params={"start": start, "end": end},
+        )
+
+    async def create_ticket(self, fields: dict[str, Any], *, request_id: str) -> Any:
+        return await self._request("POST", TICKETS_PATH, request_id=request_id, json=fields)
+
+    async def update_ticket(
+        self, ticket_id: str, changes: dict[str, Any], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "PATCH", f"{TICKETS_PATH}/{ticket_id}", request_id=request_id, json=changes
+        )
+
+    async def update_ticket_status(self, ticket_id: str, status: str, *, request_id: str) -> Any:
+        return await self._request(
+            "PUT",
+            f"{TICKETS_PATH}/{ticket_id}/status",
+            request_id=request_id,
+            json={"status": status},
+        )
+
+    async def update_ticket_archived(
+        self, ticket_id: str, is_archived: bool, *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "PUT",
+            f"{TICKETS_PATH}/{ticket_id}/archive",
+            request_id=request_id,
+            json={"archived": is_archived},
+        )
+
     async def _request(
         self,
         method: str,
@@ -82,6 +134,7 @@ class BackendClient:
         *,
         request_id: str,
         json: Any = None,
+        params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> Any:
         all_headers = {
@@ -94,7 +147,9 @@ class BackendClient:
             async with httpx.AsyncClient(
                 base_url=self._base_url, timeout=self._timeout, transport=self._transport
             ) as client:
-                response = await client.request(method, path, json=json, headers=all_headers)
+                response = await client.request(
+                    method, path, json=json, params=params, headers=all_headers
+                )
         except httpx.TimeoutException as exc:
             raise BackendUnavailableError("timed out waiting for productivity-system") from exc
         except httpx.HTTPError as exc:

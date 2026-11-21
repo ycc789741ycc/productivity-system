@@ -4,15 +4,17 @@ import { Icon } from "../Icon";
 import { useApiTokens, useCreateApiToken, useDeleteApiToken } from "./queries";
 import type { ApiToken, ApiTokenScope, CreatedApiToken } from "./types";
 
-const SCOPE_OPTIONS: { value: ApiTokenScope; label: string }[] = [
-  { value: "flashcards:create", label: "Create flashcards" },
-  { value: "flashcards:tags:read", label: "Read flashcard tags" },
-];
-
 const SCOPE_LABEL: Record<ApiTokenScope, string> = {
   "flashcards:create": "Create flashcards",
   "flashcards:tags:read": "Read flashcard tags",
+  "tickets:read": "Read tickets",
+  // Never delete: deleting a ticket needs a signed-in browser (ADR 0007).
+  "tickets:write": "Create and edit tickets",
 };
+
+const SCOPE_OPTIONS: { value: ApiTokenScope; label: string }[] = (
+  Object.keys(SCOPE_LABEL) as ApiTokenScope[]
+).map((value) => ({ value, label: SCOPE_LABEL[value] }));
 
 function formatDate(value: string | null): string {
   return value
@@ -165,8 +167,8 @@ export function ApiTokensSection() {
         <div className="settings-section-title">
           <h2 id="api-tokens-heading">API tokens</h2>
           <p>
-            Let another app, like the ChatGPT flashcard export, act for you. A token can only do
-            what its scopes allow.
+            Let another app, like the ChatGPT connector, act for you. A token can only do what its
+            scopes allow.
           </p>
         </div>
         <button
@@ -190,7 +192,7 @@ export function ApiTokensSection() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={100}
-              placeholder="ChatGPT flashcard export"
+              placeholder="ChatGPT"
               autoComplete="off"
             />
           </label>

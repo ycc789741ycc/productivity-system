@@ -46,7 +46,11 @@ export interface ProviderModels {
   error: string | null;
 }
 
-export type ApiTokenScope = "flashcards:create" | "flashcards:tags:read";
+export type ApiTokenScope =
+  | "flashcards:create"
+  | "flashcards:tags:read"
+  | "tickets:read"
+  | "tickets:write";
 
 export interface ApiToken {
   id: string;

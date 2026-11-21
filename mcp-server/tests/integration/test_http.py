@@ -40,8 +40,26 @@ async def _serve(app: Any, port: int) -> tuple[uvicorn.Server, asyncio.Task[None
     return server, task
 
 
+def _ticket(title: str) -> dict[str, Any]:
+    return {
+        "id": "3f2b8f0e-5d0c-4a52-9a8e-2c4f1b7a9d10",
+        "title": title,
+        "description": None,
+        "status": "Open",
+        "priority": "Medium",
+        "parent_id": None,
+        "start_at": "2026-11-20T09:00:00Z",
+        "due_at": None,
+        "estimate_minutes": None,
+        "resolved_at": None,
+        "archived_at": None,
+        "created_at": "2026-11-20T09:00:00Z",
+        "updated_at": "2026-11-20T09:00:00Z",
+    }
+
+
 class StandInBackend:
-    """Answers the two backend routes the MCP server calls, and records them."""
+    """Answers the backend routes the MCP server calls, and records them."""
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
@@ -49,6 +67,7 @@ class StandInBackend:
             routes=[
                 Route("/api/v1/flashcards/batch", self.batch, methods=["POST"]),
                 Route("/api/v1/flashcards/tags", self.tags, methods=["GET"]),
+                Route("/api/v1/tickets", self.tickets, methods=["GET", "POST"]),
             ]
         )
 
@@ -64,6 +83,20 @@ class StandInBackend:
             for i, c in enumerate(body["cards"])
         ]
         return JSONResponse({"items": items, "is_replay": False}, status_code=201)
+
+    async def tickets(self, request: Request) -> JSONResponse:
+        body = await request.json() if request.method == "POST" else None
+        self.calls.append(
+            {
+                "path": request.url.path,
+                "method": request.method,
+                "params": dict(request.query_params),
+                "body": body,
+            }
+        )
+        if body is not None:
+            return JSONResponse(_ticket(body["title"]), status_code=201)
+        return JSONResponse({"items": [_ticket("Existing")], "next_cursor": None, "total": 1})
 
     async def tags(self, request: Request) -> JSONResponse:
         self.calls.append({"path": request.url.path, "headers": dict(request.headers)})
@@ -99,7 +132,17 @@ async def test_tools_over_streamable_http(stack: tuple[str, StandInBackend]) -> 
             "create_flashcards", {"cards": [{"front": "Capital of France?", "back": "Paris"}]}
         )
 
-    assert names == {"create_flashcards", "list_flashcard_tags"}
+    assert names == {
+        "create_flashcards",
+        "list_flashcard_tags",
+        "list_tickets",
+        "get_ticket",
+        "get_ticket_stats",
+        "create_ticket",
+        "update_ticket",
+        "change_ticket_status",
+        "set_ticket_archived",
+    }
     assert tags.structured_content == {"tags": ["geography"], "is_truncated": False}
     assert created.is_error is False
     assert created.structured_content["created_count"] == 1
@@ -110,6 +153,23 @@ async def test_tools_over_streamable_http(stack: tuple[str, StandInBackend]) -> 
     assert batch_call["body"] == {
         "cards": [{"front": "Capital of France?", "back": "Paris", "tags": []}]
     }
+
+
+async def test_ticket_tools_over_streamable_http(stack: tuple[str, StandInBackend]) -> None:
+    base, backend = stack
+    async with Client(f"{base}/mcp") as client:
+        listed = await client.call_tool("list_tickets", {"query": "Existing"})
+        created = await client.call_tool("create_ticket", {"ticket": {"title": "New one"}})
+
+    assert listed.is_error is False
+    assert [t["title"] for t in listed.structured_content["tickets"]] == ["Existing"]
+    assert created.is_error is False
+    assert created.structured_content["title"] == "New one"
+
+    list_call, create_call = backend.calls
+    assert list_call["params"] == {"q": "Existing", "archived": "active", "limit": "25"}
+    assert create_call["method"] == "POST"
+    assert create_call["body"] == {"title": "New one", "priority": "Medium"}
 
 
 async def test_health(stack: tuple[str, StandInBackend]) -> None:

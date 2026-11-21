@@ -64,7 +64,7 @@ help:
 	@echo "Supporting targets:"
 	@echo "  migrate migration name=\"...\" (local) rollback logs ps check-env"
 	@echo "  clean-up-infra (local, destructive: wipes the local database)"
-	@echo "ChatGPT export, beside a running start-app (docs/chatgpt-flashcard-export.md):"
+	@echo "ChatGPT connector, beside a running start-app (docs/chatgpt-connector.md):"
 	@echo "  start-mcp stop-mcp restart-mcp   mcp-server + tunnel-client only"
 	@echo "Releasing (docs/decisions/0002):"
 	@echo "  release BUMP=patch|minor|major   in a development checkout: tags origin/master"
@@ -186,7 +186,7 @@ require-chatgpt-env: require-env
 	@missing=; for v in MCP_BACKEND_API_TOKEN CONTROL_PLANE_TUNNEL_ID CONTROL_PLANE_API_KEY; do \
 	  grep -Eq "^$$v=.+" $(ENV_FILE) || missing="$$missing $$v"; done; \
 	  [ -z "$$missing" ] || { \
-	    echo "ERROR: blank in $(ENV_FILE):$$missing. See docs/chatgpt-flashcard-export.md"; exit 1; }
+	    echo "ERROR: blank in $(ENV_FILE):$$missing. See docs/chatgpt-connector.md"; exit 1; }
 
 start-mcp: require-own-stack require-machine-images require-chatgpt-env require-backend-up
 	$(COMPOSE_MCP) up -d --no-build --no-deps --wait --wait-timeout 120 $(MCP_SERVICES)

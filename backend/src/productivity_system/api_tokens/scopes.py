@@ -12,3 +12,8 @@ from enum import StrEnum
 class ApiTokenScope(StrEnum):
     FLASHCARDS_CREATE = "flashcards:create"
     FLASHCARDS_TAGS_READ = "flashcards:tags:read"
+    # Read a user's tickets, their history and progress stats (ADR 0007).
+    TICKETS_READ = "tickets:read"
+    # Create, edit, change the status of and archive tickets. Never delete:
+    # DELETE /tickets/{id} stays cookie-only (ADR 0007).
+    TICKETS_WRITE = "tickets:write"

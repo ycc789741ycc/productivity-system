@@ -1,8 +1,8 @@
 """Structured logging, and one audit line per tool call.
 
 The audit line records what happened, never what was in it: tool, outcome,
-latency, request id and card count. Card text, tags and the token never
-reach the log.
+latency, request id and item count. Card text, ticket titles and
+descriptions, tags and the token never reach the log.
 """
 
 from __future__ import annotations
@@ -56,7 +56,8 @@ def update_logging(level: str) -> None:
 class ToolCallAudit:
     tool: str
     trace_id: str
-    card_count: int | None = None
+    # How many cards or tickets the call sent or returned; never their content.
+    item_count: int | None = None
     outcome: str = "ok"
     error_kind: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
@@ -81,7 +82,7 @@ def execute_audited_call(tool: str, trace_id: str) -> Iterator[ToolCallAudit]:
                 "trace_id": audit.trace_id,
                 "outcome": audit.outcome,
                 "error_kind": audit.error_kind,
-                "card_count": audit.card_count,
+                "item_count": audit.item_count,
                 "latency_ms": round((time.perf_counter() - started) * 1000, 1),
                 **audit.extra,
             },

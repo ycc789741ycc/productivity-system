@@ -67,7 +67,7 @@ services:
       backend:
         condition: service_healthy
 
-  # --- ChatGPT flashcard export (docs/decisions/0004) ------------------------
+  # --- ChatGPT connector (docs/decisions/0004, 0007) ----------------------
   # Neither service publishes a port on any machine: ChatGPT reaches the MCP
   # server only through tunnel-client's outbound connection to OpenAI.
   # Each gets only the variables it reads, never the whole .env, so neither

@@ -64,7 +64,7 @@ services:
       retries: 5
       start_period: 30s
 
-  # ChatGPT flashcard export (docs/decisions/0004). Opt-in here, behind the
+  # ChatGPT connector (docs/decisions/0004, 0007). Opt-in here, behind the
   # `chatgpt` profile: a development checkout needs its own OpenAI tunnel to
   # run these, so `make start-app` leaves them off unless asked:
   #   COMPOSE_PROFILES=chatgpt make start-app

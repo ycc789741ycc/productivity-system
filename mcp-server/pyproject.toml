@@ -1,7 +1,7 @@
 [project]
 name = "productivity-system-mcp"
-version = "0.1.0"
-description = "MCP server that lets ChatGPT export flashcards into productivity-system"
+version = "0.2.0"
+description = "MCP server that lets ChatGPT work with productivity-system tickets and flashcards"
 requires-python = ">=3.12"
 dependencies = [
   "mcp>=2.3,<3",

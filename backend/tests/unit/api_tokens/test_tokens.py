@@ -42,7 +42,7 @@ class TestApiTokenCreate:
 
     def test_rejects_unknown_scope(self) -> None:
         with pytest.raises(ValidationError):
-            ApiTokenCreate.model_validate({"name": "x", "scopes": ["tickets:read"]})
+            ApiTokenCreate.model_validate({"name": "x", "scopes": ["tickets:delete"]})
 
     def test_rejects_no_scopes(self) -> None:
         with pytest.raises(ValidationError):
@@ -51,3 +51,14 @@ class TestApiTokenCreate:
     def test_rejects_blank_name(self) -> None:
         with pytest.raises(ValidationError, match="blank"):
             ApiTokenCreate.model_validate({"name": "   ", "scopes": ["flashcards:create"]})
+
+
+class TestTicketScopes:
+    def test_ticket_scopes_are_accepted(self) -> None:
+        payload = ApiTokenCreate.model_validate(
+            {"name": "ChatGPT", "scopes": ["tickets:read", "tickets:write"]}
+        )
+        assert payload.scopes == [ApiTokenScope.TICKETS_READ, ApiTokenScope.TICKETS_WRITE]
+
+    def test_there_is_no_delete_scope(self) -> None:
+        assert not any("delete" in scope.value for scope in ApiTokenScope)
