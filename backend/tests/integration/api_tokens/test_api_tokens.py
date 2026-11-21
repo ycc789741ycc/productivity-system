@@ -77,11 +77,12 @@ async def test_token_reaches_only_its_two_routes(authed_client: AsyncClient) -> 
         await bot.post(f"{API}/flashcards", json={"front": "q", "back": "a"}, headers=headers),
         await bot.patch(f"{API}/flashcards/{card_id}", json={"back": "b"}, headers=headers),
         await bot.delete(f"{API}/flashcards/{card_id}", headers=headers),
-        await bot.get(f"{API}/tickets", headers=headers),
         await bot.get(f"{API}/user/settings", headers=headers),
         await bot.get(f"{API}/sessions/current", headers=headers),
     ]
     assert [r.status_code for r in refused] == [401] * len(refused)
+    # Ticket routes do accept tokens, but only ones holding a ticket scope.
+    assert (await bot.get(f"{API}/tickets", headers=headers)).status_code == 403
     # The card is untouched.
     still_there = await authed_client.get(f"{API}/flashcards/{card_id}")
     assert still_there.json()["back"] == "a"

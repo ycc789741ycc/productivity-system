@@ -60,12 +60,12 @@ its own checkout at a release tag (ADR 0002).
 | `migrate`   | One-off Alembic `upgrade head`, run by `make start-app` before `up`.           |
 | `backend`   | FastAPI ASGI app serving the HTTP API.                                         |
 | `frontend`  | Vite dev server (dev) / nginx static + reverse proxy (prod) for the React SPA. |
-| `mcp-server` | MCP server for ChatGPT's flashcard export: two tools, calls the backend's API with a scoped token (ADR 0004). |
+| `mcp-server` | MCP server for ChatGPT: ticket and flashcard tools, calls the backend's API with a scoped token (ADRs 0004, 0007). |
 | `tunnel-client` | OpenAI's Secure MCP Tunnel client: polls OpenAI outbound and forwards ChatGPT's MCP requests to `mcp-server`. |
 
 `mcp-server` and `tunnel-client` publish no ports and run on production; on
 `local` they are opt-in (`COMPOSE_PROFILES=chatgpt`). Setup and threat model:
-`docs/chatgpt-flashcard-export.md`.
+`docs/chatgpt-connector.md`.
 
 ### 1.3 Lifespan & startup
 

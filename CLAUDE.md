@@ -148,13 +148,14 @@ Tests via Make (run from repo root). Tests run on the host; integration tests us
 - Per-side: `make test-backend`, `make test-frontend`
 - Granular: `make test-backend-unit`, `make test-backend-integration`, `make test-frontend-unit`, `make test-mcp-unit`, `make test-mcp-integration`
 
-ChatGPT flashcard export (ADRs 0003, 0004; setup in `docs/chatgpt-flashcard-export.md`):
+ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in `docs/chatgpt-connector.md`):
 
 - `mcp-server/` is its own uv package (MCP SDK 2.x). Commands run from `mcp-server/` the same way as the backend's (`uv run pytest tests/unit`, `uv run ruff check`, `uv run mypy src tests`). It reaches the backend only over HTTP with a scoped personal API token, never the database.
 - `tunnel-client/` builds OpenAI's pinned `tunnel-client` release into an image; upgrade steps are at the top of its Dockerfile.
 - Both run on production. On `local` they sit behind the `chatgpt` compose profile: `COMPOSE_PROFILES=chatgpt make start-app`.
 - `make start-mcp` / `stop-mcp` / `restart-mcp` act on just `mcp-server` + `tunnel-client`, on the app's network, beside a backend that `start-app` already started (they never start it). `restart-mcp` recreates them, so it picks up changed tunnel/token values in `.env`.
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
+- Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007).
 
 ## Development workflow
 

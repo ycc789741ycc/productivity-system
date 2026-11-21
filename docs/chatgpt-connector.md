@@ -1,32 +1,45 @@
-# ChatGPT flashcard export
+# ChatGPT connector
 
-ChatGPT can save flashcards it writes in a conversation straight into your
-productivity-system account. Why it is built this way: ADR 0003 (API tokens)
-and ADR 0004 (the tunnel).
+ChatGPT can work with your productivity-system account from a conversation:
+look up and review your tickets, create and edit them, and save flashcards it
+writes. Why it is built this way: ADR 0003 (API tokens), ADR 0004 (the
+tunnel) and ADR 0007 (tickets).
 
 ```text
 ChatGPT ──► OpenAI ◄══ outbound HTTPS only ══ tunnel-client ─┐
                                                               │ compose network
                                   mcp-server ◄────────────────┘
-                                      │ Bearer token: flashcards:create, flashcards:tags:read
+                                      │ Bearer token: tickets:read, tickets:write,
+                                      │               flashcards:create, flashcards:tags:read
                                       ▼
                                    backend ──► Postgres
 ```
 
-Nothing here publishes a port or a public URL. ChatGPT sees two tools:
+Nothing here publishes a port or a public URL. ChatGPT sees nine tools:
 
 | Tool | What it does | Confirmation |
 |---|---|---|
+| `list_tickets` | Your tickets, filtered by status, priority, archive state or title text; descriptions cut to 300 characters | No (read-only) |
+| `get_ticket` | One ticket in full, with its last 50 history events | No (read-only) |
+| `get_ticket_stats` | Progress over a period of up to 93 days, as on the Progress page | No (read-only) |
+| `create_ticket` | A new ticket in Open, optionally nested, scheduled and estimated | Yes, ChatGPT asks first |
+| `update_ticket` | Changes the given fields only; `null` clears description, parent, due date or estimate | Yes, ChatGPT asks first |
+| `change_ticket_status` | Moves a ticket along Open → Doing → Done/Failed, or reopens it | Yes, ChatGPT asks first |
+| `set_ticket_archived` | Archives or unarchives a ticket | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
+
+ChatGPT cannot delete a ticket: there is no tool for it, and the backend
+refuses a token on its delete route. Archive instead, or delete in the web
+app.
 
 ## Before you start
 
 - **Your ChatGPT plan must allow custom MCP connectors with write tools.**
   OpenAI documents write tools in developer mode as rolling out to Business,
   Enterprise and Edu plans. Check Settings → Apps → Advanced → Developer mode
-  in ChatGPT. If only read-only tools are allowed, `create_flashcards` will not
-  run.
+  in ChatGPT. If only read-only tools are allowed, the read tools work but
+  the ticket writes and `create_flashcards` will not run.
 - **You need an OpenAI Platform organization** whose tunnels can be linked to
   your ChatGPT workspace, with the Tunnels **Read + Manage** permission to
   create one and **Read + Use** for the runtime key.
@@ -37,8 +50,10 @@ Each machine gets its own tunnel and token. Below is production
 (`compute-m5pro-48gb`); for `local`, see the end.
 
 1. **Create an API token.** In productivity-system, open Settings → API tokens.
-   Name it (for example "ChatGPT export"), keep both scopes ticked, and create
-   it. Copy the token; it is shown once.
+   Name it (for example "ChatGPT"), keep all four scopes ticked, and create
+   it. Copy the token; it is shown once. Untick the ticket scopes for a
+   flashcard-only connector, or "Create and edit tickets" for a read-only one;
+   the tools a token lacks the scope for fail with a message saying so.
 2. **Create the tunnel.** At
    <https://platform.openai.com/settings/organization/tunnels>, create a
    tunnel and link it to your ChatGPT workspace. Note its id (`tunnel_…`).
@@ -61,9 +76,20 @@ Each machine gets its own tunnel and token. Below is production
 6. **Add the connector in ChatGPT** while the stack is running: Settings →
    Apps (or Connectors) → add a custom MCP server, choose **Tunnel** as the
    connection, pick your tunnel, and choose no authentication.
-7. **Try it.** Ask ChatGPT for a few flashcards on a topic and to export them.
-   It should list your tags, show you the cards, ask to confirm, then report
-   how many were created. They appear on the Flashcards page.
+7. **Try it.** Ask ChatGPT "what tickets am I working on?"; it should call
+   `list_tickets` without asking. Then ask it to create a ticket: it should
+   show what it will create and ask to confirm. For flashcards, ask for a few
+   on a topic and to export them; it lists your tags, shows the cards, asks,
+   then reports how many were created.
+
+### Upgrading from the flashcard-only connector
+
+A token made before tickets were added holds only the two flashcard scopes,
+so every ticket tool answers that the token was refused. Create a new token
+with all four scopes, put it in `MCP_BACKEND_API_TOKEN`, run
+`make restart-mcp`, then revoke the old token. In ChatGPT, refresh the
+connector (or remove and add it again) so it picks up the new tools and the
+server's new name, `productivity-system`.
 
 ## Running it on `local`
 
@@ -120,11 +146,13 @@ never answers your real one.
 | Threat | What stops it |
 |---|---|
 | Someone on the internet calls the MCP server | It has no public address. Only OpenAI delivers requests, only for workspaces linked to the tunnel. |
-| A compromised MCP server or leaked `MCP_BACKEND_API_TOKEN` | The token can create flashcards and read tag names for one user, nothing else: every other route rejects tokens (ADR 0003). Revoke it in Settings. |
+| A compromised MCP server or leaked `MCP_BACKEND_API_TOKEN` | The token can read, create, edit, re-status and archive one user's tickets, create flashcards and read tag names, nothing else: it cannot delete tickets, and every other route rejects tokens (ADRs 0003, 0007). Revoke it in Settings; ticket history shows what changed. |
 | A leaked `CONTROL_PLANE_API_KEY` | It can attach a client to the tunnel, not call the backend. Revoke it on the Platform and issue a new one. |
-| ChatGPT writing cards you didn't want | `create_flashcards` is a write tool, so ChatGPT asks before calling it. Cards can be deleted afterwards. |
+| ChatGPT writing cards or changing tickets you didn't want | Every write is a write tool, so ChatGPT asks before calling it. Ticket history records each change; cards can be deleted afterwards. |
+| ChatGPT deleting tickets | Impossible: no tool, and the delete route accepts only a signed-in browser. |
 | Duplicate cards from retries | Content-derived idempotency key; the backend replays instead of re-creating. |
-| Card contents in logs | The audit line records tool, outcome, latency, trace id and count only. |
+| Duplicate tickets from retries | Not prevented, since same-titled tickets are legitimate. When a create fails as unreachable, ChatGPT is told to search for the title before retrying. |
+| Card or ticket contents in logs | The audit line records tool, outcome, latency, trace id, count and, for edits, which field names changed; never a title, description or card text. |
 | Another member of a linked ChatGPT workspace | Can call the tools as you. Link the tunnel only to a workspace you alone use. |
 
 ## Operations

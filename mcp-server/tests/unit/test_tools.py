@@ -49,13 +49,12 @@ CARDS = [
 ]
 
 
-async def test_lists_exactly_two_tools_with_honest_hints() -> None:
+async def test_flashcard_tools_have_honest_hints() -> None:
     server = create_server(
         build_settings(), transport=httpx.MockTransport(lambda r: httpx.Response(500))
     )
     async with Client(server) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
-    assert set(tools) == {"create_flashcards", "list_flashcard_tags"}
     create, tags = tools["create_flashcards"], tools["list_flashcard_tags"]
     assert create.annotations is not None and create.annotations.read_only_hint is False
     assert create.annotations.destructive_hint is False
@@ -180,7 +179,7 @@ async def test_audit_logs_counts_never_contents(caplog: pytest.LogCaptureFixture
     await _call(lambda r: httpx.Response(503), "create_flashcards", {"cards": CARDS})
 
     records = [r for r in caplog.records if r.name == AUDIT_LOGGER]
-    assert [(r.tool, r.outcome, r.card_count) for r in records] == [  # type: ignore[attr-defined]
+    assert [(r.tool, r.outcome, r.item_count) for r in records] == [  # type: ignore[attr-defined]
         ("create_flashcards", "ok", 1),
         ("create_flashcards", "error", 2),
     ]

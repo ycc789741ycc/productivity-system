@@ -51,7 +51,7 @@ services:
       retries: 5
       start_period: 10s
 
-  # ChatGPT flashcard export (docs/decisions/0004). No ports: reachable only
+  # ChatGPT connector (docs/decisions/0004, 0007). No ports: reachable only
   # through tunnel-client's outbound connection.
   mcp-server:
     extends: {file: ../compose.app.base.yaml, service: mcp-server}

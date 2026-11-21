@@ -1,4 +1,5 @@
-"""The two tools ChatGPT sees, and nothing else.
+"""The server ChatGPT sees: two flashcard tools here, and the ticket tools
+in ``ticket_tools`` (ADR 0007). Nothing else.
 
 - ``create_flashcards``: a write. ChatGPT asks the user to confirm before
   calling it, because it is not marked read-only.
@@ -31,22 +32,26 @@ from productivity_system_mcp.backend_client import (
     BackendUnavailableError,
 )
 from productivity_system_mcp.config import Settings
+from productivity_system_mcp.ticket_tools import TICKET_INSTRUCTIONS, create_ticket_tools
 
 MAX_CARDS_PER_CALL = 50
 MAX_TAGS_RETURNED = 500
 MAX_ERRORS_REPORTED = 10
 IDEMPOTENCY_KEY_MARKER = "chatgpt-"
 
-INSTRUCTIONS = """\
-Exports flashcards into the user's productivity-system account.
-
-Before calling create_flashcards, show the user every card you intend to \
+FLASHCARD_INSTRUCTIONS = """\
+Flashcards: before calling create_flashcards, show the user every card you intend to \
 export (front, back, tags) and get their go-ahead. Call list_flashcard_tags \
 first and reuse an existing tag when one fits, instead of inventing a near \
 duplicate. Keep each front a short question or prompt and put the answer on \
 the back. Exporting the exact same cards again is safe: it creates nothing \
 new and reports the cards from the first export.
 """
+
+INSTRUCTIONS = (
+    "Works with the user's productivity-system account: their tickets and "
+    "their flashcards.\n\n" + TICKET_INSTRUCTIONS + "\n" + FLASHCARD_INSTRUCTIONS
+)
 
 
 class CardInput(BaseModel):
@@ -139,10 +144,10 @@ def create_server(
 ) -> MCPServer:
     backend = BackendClient(settings, transport=transport)
     server = MCPServer(
-        name="productivity-system-flashcards",
-        title="productivity-system flashcards",
+        name="productivity-system",
+        title="productivity-system",
         instructions=INSTRUCTIONS,
-        version="0.1.0",
+        version="0.2.0",
     )
 
     @server.tool(
@@ -165,7 +170,7 @@ def create_server(
         """
         payload = [card.model_dump(exclude_none=True) for card in cards]
         with execute_audited_call("create_flashcards", str(uuid.uuid4())) as audit:
-            audit.card_count = len(payload)
+            audit.item_count = len(payload)
             try:
                 result = await backend.create_flashcards(
                     payload,
@@ -203,6 +208,8 @@ def create_server(
                 raise _get_tool_error(exc) from exc
             audit.extra["tag_count"] = len(tags)
         return TagList(tags=tags[:MAX_TAGS_RETURNED], is_truncated=len(tags) > MAX_TAGS_RETURNED)
+
+    create_ticket_tools(server, backend)
 
     # The SDK leaves custom_route unannotated.
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)  # type: ignore[untyped-decorator]

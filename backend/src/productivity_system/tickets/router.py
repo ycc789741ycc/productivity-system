@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from productivity_system.api_tokens import ApiTokenScope, require_scope
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.db import get_session
@@ -46,11 +47,15 @@ router = APIRouter(prefix="/tickets", tags=["tickets"])
 
 DbDep = Annotated[AsyncSession, Depends(get_session)]
 UserDep = Annotated[User, Depends(get_current_user)]
+# Routes a personal API token may call (ADRs 0003, 0007). Delete takes
+# UserDep, so only a signed-in browser can delete a ticket.
+TicketReaderDep = Annotated[User, Depends(require_scope(ApiTokenScope.TICKETS_READ))]
+TicketWriterDep = Annotated[User, Depends(require_scope(ApiTokenScope.TICKETS_WRITE))]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=TicketRead)
 async def create_ticket_endpoint(
-    payload: TicketCreate, db: DbDep, current_user: UserDep
+    payload: TicketCreate, db: DbDep, current_user: TicketWriterDep
 ) -> TicketRead:
     try:
         ticket = await create_ticket(
@@ -74,7 +79,7 @@ async def create_ticket_endpoint(
 @router.get("", response_model=TicketListResponse)
 async def list_tickets_endpoint(
     db: DbDep,
-    current_user: UserDep,
+    current_user: TicketReaderDep,
     status_filter: Annotated[TicketStatus | None, Query(alias="status")] = None,
     priority: Annotated[TicketPriority | None, Query()] = None,
     cursor: Annotated[str | None, Query()] = None,
@@ -107,7 +112,7 @@ async def list_tickets_endpoint(
 @router.get("/stats", response_model=TicketStatsResponse)
 async def get_ticket_stats_endpoint(
     db: DbDep,
-    current_user: UserDep,
+    current_user: TicketReaderDep,
     start: Annotated[datetime, Query()],
     end: Annotated[datetime, Query()],
 ) -> TicketStatsResponse:
@@ -132,7 +137,9 @@ async def get_ticket_stats_endpoint(
 
 
 @router.get("/{ticket_id}", response_model=TicketRead)
-async def get_ticket_endpoint(ticket_id: uuid.UUID, db: DbDep, current_user: UserDep) -> TicketRead:
+async def get_ticket_endpoint(
+    ticket_id: uuid.UUID, db: DbDep, current_user: TicketReaderDep
+) -> TicketRead:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
@@ -141,7 +148,7 @@ async def get_ticket_endpoint(ticket_id: uuid.UUID, db: DbDep, current_user: Use
 
 @router.get("/{ticket_id}/events", response_model=TicketEventListResponse)
 async def list_ticket_events_endpoint(
-    ticket_id: uuid.UUID, db: DbDep, current_user: UserDep
+    ticket_id: uuid.UUID, db: DbDep, current_user: TicketReaderDep
 ) -> TicketEventListResponse:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:
@@ -155,7 +162,7 @@ async def update_ticket_endpoint(
     ticket_id: uuid.UUID,
     payload: TicketUpdate,
     db: DbDep,
-    current_user: UserDep,
+    current_user: TicketWriterDep,
 ) -> TicketRead:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:
@@ -203,7 +210,7 @@ async def archive_ticket_endpoint(
     ticket_id: uuid.UUID,
     payload: TicketArchiveUpdate,
     db: DbDep,
-    current_user: UserDep,
+    current_user: TicketWriterDep,
 ) -> TicketRead:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:
@@ -217,7 +224,7 @@ async def transition_status(
     ticket_id: uuid.UUID,
     payload: TicketStatusUpdate,
     db: DbDep,
-    current_user: UserDep,
+    current_user: TicketWriterDep,
 ) -> TicketRead:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:

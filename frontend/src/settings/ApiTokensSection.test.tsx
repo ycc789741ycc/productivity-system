@@ -92,6 +92,8 @@ describe("ApiTokensSection", () => {
     await user.click(screen.getByRole("button", { name: "New token" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "  ChatGPT  ");
     await user.click(screen.getByRole("checkbox", { name: /Read flashcard tags/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Read tickets/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Create and edit tickets/ }));
     await user.click(screen.getByRole("button", { name: "Create token" }));
 
     const notice = await screen.findByRole("status", { name: "New API token" });
@@ -104,6 +106,20 @@ describe("ApiTokensSection", () => {
 
     await user.click(within(notice).getByRole("button", { name: "Done" }));
     expect(screen.queryByDisplayValue("pst_secret")).not.toBeInTheDocument();
+  });
+
+  it("offers the ticket scopes and labels them on a token", async () => {
+    const user = userEvent.setup();
+    mockApi({ tokens: [{ ...EXISTING, scopes: ["tickets:read", "tickets:write"] }] });
+    renderWithProviders(<ApiTokensSection />);
+    const row = await screen.findByRole("row", { name: "API token ChatGPT" });
+    expect(within(row).getByText("Read tickets")).toBeInTheDocument();
+    expect(within(row).getByText("Create and edit tickets")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New token" }));
+    expect(screen.getByRole("checkbox", { name: /Read tickets/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Create and edit tickets/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /delete/i })).not.toBeInTheDocument();
   });
 
   it("cannot submit without a name or without any scope", async () => {
