@@ -2,17 +2,20 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useFlashcardStats } from "./queries";
+import { getGotItRate, getTagDisplayName, getTagHighlights } from "./statsSummary";
 import type { TagStats } from "./types";
 
+// Topic series colors, chosen to stay distinguishable by lightness as well
+// as hue against the white chart surface.
 const PALETTE = [
-  "#3b82f6", // blue
-  "#10b981", // green
-  "#f59e0b", // amber
-  "#ef4444", // red
-  "#8b5cf6", // violet
-  "#ec4899", // pink
-  "#06b6d4", // cyan
-  "#f97316", // orange
+  "#3448c5", // indigo (accent)
+  "#e8833a", // orange
+  "#0f8b8d", // teal
+  "#b5487a", // plum
+  "#b7861f", // ochre
+  "#5f6573", // slate
+  "#2f6feb", // blue
+  "#1e7f4f", // green
 ];
 
 function buildDateRange(windowDays: number): string[] {
@@ -82,13 +85,7 @@ function ReviewLineChart({ tags, windowDays }: LineChartProps) {
                 stroke="var(--border)"
                 strokeWidth={1}
               />
-              <text
-                x={PAD.left - 6}
-                y={y + 4}
-                textAnchor="end"
-                fontSize={10}
-                fill="var(--muted, #6b7280)"
-              >
+              <text x={PAD.left - 6} y={y + 4} textAnchor="end" fontSize={10} fill="var(--muted)">
                 {tick}
               </text>
             </g>
@@ -105,7 +102,7 @@ function ReviewLineChart({ tags, windowDays }: LineChartProps) {
               y={H - PAD.bottom + 16}
               textAnchor="middle"
               fontSize={10}
-              fill="var(--muted, #6b7280)"
+              fill="var(--muted)"
             >
               {shortDate(d)}
             </text>
@@ -153,13 +150,9 @@ function ReviewLineChart({ tags, windowDays }: LineChartProps) {
       </svg>
 
       {/* Legend */}
-      <div className="row" style={{ flexWrap: "wrap", gap: "0.75rem", marginTop: "0.5rem" }}>
+      <div className="legend" style={{ marginTop: "0.5rem" }}>
         {series.map((s, si) => (
-          <span
-            key={s.tag}
-            className="muted"
-            style={{ fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "0.3rem" }}
-          >
+          <span key={s.tag} className="legend-item">
             <span
               style={{
                 display: "inline-block",
@@ -169,7 +162,7 @@ function ReviewLineChart({ tags, windowDays }: LineChartProps) {
                 background: PALETTE[si % PALETTE.length],
               }}
             />
-            {s.tag === "__untagged__" ? "Untagged" : s.tag}
+            {getTagDisplayName(s.tag)}
           </span>
         ))}
       </div>
@@ -177,36 +170,37 @@ function ReviewLineChart({ tags, windowDays }: LineChartProps) {
   );
 }
 
-function TagSummaryCard({ stats, color }: { stats: TagStats; color: string }) {
-  const forgotCount = stats.total_reviews - stats.got_it_count;
-  const gotItPct =
-    stats.total_reviews > 0 ? Math.round((stats.got_it_count / stats.total_reviews) * 100) : 0;
-  const displayName = stats.tag === "__untagged__" ? "Untagged" : stats.tag;
-
+function TagRow({ stats, color }: { stats: TagStats; color: string }) {
+  const rate = getGotItRate(stats);
+  const forgot = stats.total_reviews - stats.got_it_count;
   return (
-    <div className="card" style={{ borderTop: `3px solid ${color}` }}>
-      <header className="row" style={{ justifyContent: "space-between" }}>
-        <h3 style={{ margin: 0 }}>{displayName}</h3>
-        <div className="row">
-          {stats.streak > 0 && (
-            <span className="badge badge-open" title="Consecutive days with reviews">
-              🔥 {stats.streak}d streak
-            </span>
-          )}
-          <span className="badge badge-done">{gotItPct}% got it</span>
+    <div className="tag-row">
+      <span className="tag-row-name">
+        <span
+          aria-hidden="true"
+          style={{
+            display: "inline-block",
+            width: 10,
+            height: 10,
+            borderRadius: 2,
+            background: color,
+            marginRight: 8,
+          }}
+        />
+        {getTagDisplayName(stats.tag)}
+      </span>
+      <div className="tag-row-rate">
+        <div className="progress" aria-hidden="true">
+          <div className="progress-fill" style={{ width: `${rate}%` }} />
         </div>
-      </header>
-      <div className="row" style={{ marginTop: "0.5rem", gap: "1.5rem" }}>
-        <span className="muted" style={{ fontSize: "0.85rem" }}>
-          <strong>{stats.total_reviews}</strong> reviews
-        </span>
-        <span className="muted" style={{ fontSize: "0.85rem" }}>
-          <strong style={{ color: "var(--accent)" }}>{stats.got_it_count}</strong> got it
-        </span>
-        <span className="muted" style={{ fontSize: "0.85rem" }}>
-          <strong style={{ color: "var(--danger)" }}>{forgotCount}</strong> forgot
-        </span>
+        <span>{rate}% got it</span>
       </div>
+      <span title={`${stats.got_it_count} got it · ${forgot} forgot`}>
+        {stats.total_reviews} reviews
+      </span>
+      <span title="Consecutive days with reviews">
+        {stats.streak > 0 ? `${stats.streak}-day streak` : "No streak"}
+      </span>
     </div>
   );
 }
@@ -214,31 +208,22 @@ function TagSummaryCard({ stats, color }: { stats: TagStats; color: string }) {
 export function FlashcardStatsPage() {
   const [windowDays, setWindowDays] = useState<7 | 30>(7);
   const stats = useFlashcardStats(windowDays);
+  const windowLabel = windowDays === 7 ? "7 days" : "30 days";
 
   return (
     <div className="page">
-      <header className="page-header row" style={{ justifyContent: "space-between" }}>
-        <h1>Review Stats</h1>
-        <div className="row">
-          <button
-            type="button"
-            className={windowDays === 7 ? "" : "secondary"}
-            onClick={() => setWindowDays(7)}
-          >
-            Week
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Stats</h1>
+          <span className="page-subtitle">Last {windowLabel}</span>
+        </div>
+        <div className="segmented" role="group" aria-label="Window">
+          <button type="button" aria-pressed={windowDays === 7} onClick={() => setWindowDays(7)}>
+            7 days
           </button>
-          <button
-            type="button"
-            className={windowDays === 30 ? "" : "secondary"}
-            onClick={() => setWindowDays(30)}
-          >
-            Month
+          <button type="button" aria-pressed={windowDays === 30} onClick={() => setWindowDays(30)}>
+            30 days
           </button>
-          <Link to="/flashcards" className="button-link">
-            <button type="button" className="secondary">
-              Back
-            </button>
-          </Link>
         </div>
       </header>
 
@@ -249,30 +234,68 @@ export function FlashcardStatsPage() {
           {stats.error.detail ?? "Could not load stats."}
         </p>
       ) : stats.data.tags.length === 0 ? (
-        <div className="card">
-          <p className="muted">
-            No reviews recorded in the last {windowDays === 7 ? "7 days" : "30 days"}.
+        <div className="card empty-state">
+          <h2>No reviews yet</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Nothing was reviewed in the last {windowLabel}. Finish a review session to see your
+            progress here.
           </p>
-          <p className="muted" style={{ fontSize: "0.85rem" }}>
-            Complete a review session to see your statistics here.
-          </p>
+          <Link to="/flashcards/review" className="button">
+            Start review
+          </Link>
         </div>
       ) : (
-        <>
-          <div className="card">
-            <ReviewLineChart tags={stats.data.tags} windowDays={windowDays} />
-          </div>
-          <div className="flashcard-list" style={{ marginTop: "1rem" }}>
-            {stats.data.tags.map((tagStats, i) => (
-              <TagSummaryCard
-                key={tagStats.tag}
-                stats={tagStats}
-                color={PALETTE[i % PALETTE.length]!}
-              />
-            ))}
-          </div>
-        </>
+        <StatsBody tags={stats.data.tags} windowDays={windowDays} />
       )}
     </div>
+  );
+}
+
+function StatsBody({ tags, windowDays }: { tags: TagStats[]; windowDays: number }) {
+  const h = getTagHighlights(tags);
+  const kpis = [
+    { label: "Topics reviewed", value: String(h.topicCount), sub: "tags with at least one review" },
+    {
+      label: "Longest streak",
+      value: h.longestStreak ? `${h.longestStreak.streak} days` : "—",
+      sub: h.longestStreak ? h.longestStreak.tag : "no streak running",
+    },
+    {
+      label: "Most reviewed",
+      value: h.busiest ? String(h.busiest.reviews) : "—",
+      sub: h.busiest ? h.busiest.tag : "",
+    },
+    {
+      label: "Needs attention",
+      value: h.weakest ? `${h.weakest.rate}%` : "—",
+      sub: h.weakest ? `got-it rate · ${h.weakest.tag}` : "",
+    },
+  ];
+  return (
+    <>
+      <dl className="kpi-grid">
+        {kpis.map((k) => (
+          <div className="kpi" key={k.label}>
+            <dt>{k.label}</dt>
+            <dd>
+              <span className="kpi-value">{k.value}</span>
+              <span className="kpi-sub">{k.sub}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <section className="card" aria-labelledby="per-day-heading">
+        <div className="chart-card-head">
+          <h2 id="per-day-heading">Reviews per day</h2>
+        </div>
+        <ReviewLineChart tags={tags} windowDays={windowDays} />
+      </section>
+      <section className="card tag-rows" aria-labelledby="by-tag-heading">
+        <h2 id="by-tag-heading">By tag</h2>
+        {tags.map((t, i) => (
+          <TagRow key={t.tag} stats={t} color={PALETTE[i % PALETTE.length]!} />
+        ))}
+      </section>
+    </>
   );
 }

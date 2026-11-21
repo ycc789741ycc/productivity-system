@@ -1,17 +1,29 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { Icon } from "../Icon";
+import { formatShortDate } from "./dateUtils";
 import { GanttView } from "./GanttView";
 import { KanbanBoard } from "./KanbanBoard";
+import { PriorityBadge } from "./PriorityBadge";
 import { StatusBadge } from "./StatusBadge";
 import { TicketCreateForm } from "./TicketCreateForm";
 import { useTicketList } from "./queries";
 import { TICKET_PRIORITIES, type TicketListFilters, type TicketPriority } from "./types";
 
-type ViewMode = "board" | "gantt" | "archive";
+export type TicketView = "board" | "timeline" | "archive";
 
-function ArchiveView({ filters }: { filters: TicketListFilters }) {
-  const list = useTicketList({ ...filters, archived: "archived", limit: 100 });
+const VIEW_COPY: Record<TicketView, { title: string; subtitle: string }> = {
+  board: { title: "Board", subtitle: "Drag a card to change its status." },
+  timeline: { title: "Timeline", subtitle: "Subtasks sit under their parent." },
+  archive: {
+    title: "Archive",
+    subtitle: "Tickets move here once they've been Done for a week.",
+  },
+};
+
+function ArchiveView() {
+  const list = useTicketList({ archived: "archived", limit: 100 });
   if (list.isPending) return <p className="loading">Loading archive…</p>;
   if (list.error) {
     return (
@@ -23,8 +35,8 @@ function ArchiveView({ filters }: { filters: TicketListFilters }) {
   const items = list.data.items;
   if (items.length === 0) {
     return (
-      <div className="card muted">
-        Nothing archived yet. Tickets move here automatically once they've been Done for a week.
+      <div className="card empty-state">
+        <p className="muted">Nothing archived yet.</p>
       </div>
     );
   }
@@ -33,15 +45,12 @@ function ArchiveView({ filters }: { filters: TicketListFilters }) {
       {items.map((t) => (
         <li className="ticket-card" key={t.id}>
           <Link to={`/tickets/${t.id}`} className="ticket-card-link">
-            <div className="ticket-card-header">
-              <h3>{t.title}</h3>
-              <div className="ticket-card-badges">
-                <StatusBadge status={t.status} />
-              </div>
+            <h3 className="ticket-card-title">{t.title}</h3>
+            <div className="ticket-card-meta">
+              <StatusBadge status={t.status} />
+              <PriorityBadge priority={t.priority} />
+              <span>Resolved {t.resolved_at ? formatShortDate(t.resolved_at) : "—"}</span>
             </div>
-            <p className="ticket-card-meta muted">
-              Resolved: {t.resolved_at ? new Date(t.resolved_at).toLocaleDateString() : "—"}
-            </p>
           </Link>
         </li>
       ))}
@@ -49,81 +58,72 @@ function ArchiveView({ filters }: { filters: TicketListFilters }) {
   );
 }
 
-export function TicketListPage() {
-  const [view, setView] = useState<ViewMode>("board");
+function PriorityFilter({
+  value,
+  onChange,
+}: {
+  value: TicketPriority | "";
+  onChange: (value: TicketPriority | "") => void;
+}) {
+  const options: (TicketPriority | "")[] = ["", ...TICKET_PRIORITIES];
+  return (
+    <div className="pill-group" role="group" aria-label="Filter by priority">
+      <span className="pill-group-label">Priority</span>
+      {options.map((p) => (
+        <button
+          key={p || "all"}
+          type="button"
+          className="pill"
+          aria-pressed={value === p}
+          onClick={() => onChange(p)}
+        >
+          {p || "All"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TicketListPage({ view }: { view: TicketView }) {
   const [priority, setPriority] = useState<TicketPriority | "">("");
   const [showForm, setShowForm] = useState(false);
 
   const filters: TicketListFilters = priority ? { priority } : {};
+  const copy = VIEW_COPY[view];
+  const canCreate = view !== "archive";
 
   return (
-    <div className="page tickets-board">
+    <div className="page">
       <header className="page-header">
-        <h1>Tickets</h1>
-        <div className="page-header-actions">
-          <div className="view-tabs" role="tablist" aria-label="View mode">
+        <div className="page-title">
+          <h1>{copy.title}</h1>
+          <span className="page-subtitle">{copy.subtitle}</span>
+        </div>
+        {canCreate ? (
+          <div className="page-header-actions">
             <button
               type="button"
-              role="tab"
-              aria-selected={view === "board"}
-              className={view === "board" ? "tab-active" : "secondary"}
-              onClick={() => setView("board")}
+              className={showForm ? "secondary" : ""}
+              onClick={() => setShowForm((v) => !v)}
+              aria-expanded={showForm}
             >
-              Board
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "gantt"}
-              className={view === "gantt" ? "tab-active" : "secondary"}
-              onClick={() => setView("gantt")}
-            >
-              Gantt
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "archive"}
-              className={view === "archive" ? "tab-active" : "secondary"}
-              onClick={() => setView("archive")}
-            >
-              Archive
-            </button>
-          </div>
-          {view !== "archive" ? (
-            <label className="inline-filter">
-              <span>Priority</span>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TicketPriority | "")}
-              >
-                <option value="">All</option>
-                {TICKET_PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {view !== "archive" ? (
-            <button type="button" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? null : <Icon name="plus" />}
               {showForm ? "Close" : "New ticket"}
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </header>
 
-      {showForm && view !== "archive" ? (
-        <TicketCreateForm onCreated={() => setShowForm(false)} />
-      ) : null}
+      {showForm && canCreate ? <TicketCreateForm onCreated={() => setShowForm(false)} /> : null}
+
+      {canCreate ? <PriorityFilter value={priority} onChange={setPriority} /> : null}
 
       {view === "board" ? (
         <KanbanBoard query={filters} />
-      ) : view === "gantt" ? (
+      ) : view === "timeline" ? (
         <GanttView filters={filters} />
       ) : (
-        <ArchiveView filters={filters} />
+        <ArchiveView />
       )}
     </div>
   );

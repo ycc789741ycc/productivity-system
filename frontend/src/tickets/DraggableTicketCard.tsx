@@ -1,14 +1,16 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { CSSProperties } from "react";
 
-import { TicketCard } from "./TicketCard";
+import { TicketCard, type SubtaskProgress } from "./TicketCard";
 import type { Ticket } from "./types";
 
 interface Props {
   ticket: Ticket;
+  parentTitle?: string | null;
+  subtasks?: SubtaskProgress | null;
 }
 
-export function DraggableTicketCard({ ticket }: Props) {
+export function DraggableTicketCard({ ticket, parentTitle, subtasks }: Props) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: ticket.id,
     data: { ticket },
@@ -30,7 +32,7 @@ export function DraggableTicketCard({ ticket }: Props) {
       className="draggable-card"
       aria-roledescription="draggable ticket"
     >
-      <TicketCard ticket={ticket} />
+      <TicketCard ticket={ticket} parentTitle={parentTitle} subtasks={subtasks} />
     </div>
   );
 }

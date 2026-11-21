@@ -16,7 +16,10 @@ export const routes: RouteObject[] = [
       {
         element: <ProtectedRoute />,
         children: [
-          { path: "tickets", element: <TicketListPage /> },
+          // Static segments outrank `:id`, so these never shadow a ticket id.
+          { path: "tickets", element: <TicketListPage view="board" /> },
+          { path: "tickets/timeline", element: <TicketListPage view="timeline" /> },
+          { path: "tickets/archive", element: <TicketListPage view="archive" /> },
           { path: "tickets/:id", element: <TicketDetailPage /> },
           { path: "flashcards", element: <FlashcardListPage /> },
           { path: "flashcards/review", element: <FlashcardReviewPage /> },

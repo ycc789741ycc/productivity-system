@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { Icon } from "../Icon";
 import { FlashcardCreateForm } from "./FlashcardCreateForm";
 import { FlashcardListItem } from "./FlashcardListItem";
 import { useDueFlashcards, useFlashcardList } from "./queries";
@@ -18,25 +19,31 @@ export function FlashcardListPage() {
 
   const list = useFlashcardList({ archived: filter, limit: 100 });
   const due = useDueFlashcards();
+  const dueTotal = due.data?.total ?? 0;
+  const now = new Date();
 
   return (
     <div className="page">
-      <header className="page-header row" style={{ justifyContent: "space-between" }}>
-        <h1>Flashcards</h1>
-        <div className="row">
-          <Link to="/flashcards/review" className="button-link">
-            <button type="button">
-              Review{due.data && due.data.total > 0 ? ` (${due.data.total})` : ""}
-            </button>
-          </Link>
-          <Link to="/flashcards/stats" className="button-link">
-            <button type="button" className="secondary">
-              Stats
-            </button>
-          </Link>
-          <button type="button" onClick={() => setShowCreate((s) => !s)}>
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Library</h1>
+          <span className="page-subtitle">
+            {dueTotal > 0 ? `${dueTotal} due now` : "Nothing due right now"}
+          </span>
+        </div>
+        <div className="page-header-actions">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setShowCreate((s) => !s)}
+            aria-expanded={showCreate}
+          >
+            {showCreate ? null : <Icon name="plus" />}
             {showCreate ? "Close" : "New flashcard"}
           </button>
+          <Link to="/flashcards/review" className="button">
+            Start review{dueTotal > 0 ? ` · ${dueTotal}` : ""}
+          </Link>
         </div>
       </header>
 
@@ -47,19 +54,20 @@ export function FlashcardListPage() {
         />
       ) : null}
 
-      <div className="row" role="tablist" aria-label="Filter">
-        {FILTER_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            role="tab"
-            aria-selected={filter === opt.value}
-            className={filter === opt.value ? "" : "secondary"}
-            onClick={() => setFilter(opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
+      <div className="toolbar">
+        <div className="segmented" role="tablist" aria-label="Filter">
+          {FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={filter === opt.value}
+              onClick={() => setFilter(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {list.isPending ? (
@@ -69,14 +77,23 @@ export function FlashcardListPage() {
           {list.error.detail ?? "Could not load flashcards."}
         </p>
       ) : list.data.items.length === 0 ? (
-        <p className="muted">
-          No {filter === "active" ? "active" : filter === "archived" ? "archived" : ""} flashcards
-          yet.
-        </p>
+        <div className="card empty-state">
+          <p className="muted" style={{ margin: 0 }}>
+            No {filter === "active" ? "active" : filter === "archived" ? "archived" : ""} flashcards
+            yet.
+          </p>
+        </div>
       ) : (
-        <div className="flashcard-list">
+        <div className="library-list">
+          <div className="library-head" aria-hidden="true">
+            <span>Card</span>
+            <span>Tags</span>
+            <span>Progress</span>
+            <span>Next review</span>
+            <span />
+          </div>
           {list.data.items.map((card) => (
-            <FlashcardListItem key={card.id} card={card} />
+            <FlashcardListItem key={card.id} card={card} now={now} />
           ))}
         </div>
       )}

@@ -1,6 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 
 import { DraggableTicketCard } from "./DraggableTicketCard";
+import type { SubtaskProgress } from "./TicketCard";
 import type { Ticket, TicketStatus } from "./types";
 
 interface Props {
@@ -10,9 +11,15 @@ interface Props {
    * `false`, the column dims to indicate the lifecycle disallows that move.
    * `null` means no active drag. */
   dropAllowed: boolean | null;
+  parentTitles: ReadonlyMap<string, string>;
+  subtasks: ReadonlyMap<string, SubtaskProgress>;
 }
 
-export function KanbanColumn({ status, tickets, dropAllowed }: Props) {
+const HINTS: Partial<Record<TicketStatus, string>> = {
+  Done: "Done tickets move to Archive after a week.",
+};
+
+export function KanbanColumn({ status, tickets, dropAllowed, parentTitles, subtasks }: Props) {
   const { isOver, setNodeRef } = useDroppable({
     id: status,
     data: { status },
@@ -28,10 +35,12 @@ export function KanbanColumn({ status, tickets, dropAllowed }: Props) {
   ]
     .filter(Boolean)
     .join(" ");
+  const hint = HINTS[status];
 
   return (
     <section className={className} aria-label={`${status} (${tickets.length})`}>
       <header className="kanban-column-header">
+        <span className={`status-dot status-dot-${status.toLowerCase()}`} aria-hidden="true" />
         <h2>{status}</h2>
         <span className="kanban-column-count">{tickets.length}</span>
       </header>
@@ -39,9 +48,17 @@ export function KanbanColumn({ status, tickets, dropAllowed }: Props) {
         {tickets.length === 0 ? (
           <li className="kanban-empty muted">No tickets</li>
         ) : (
-          tickets.map((t) => <DraggableTicketCard key={t.id} ticket={t} />)
+          tickets.map((t) => (
+            <DraggableTicketCard
+              key={t.id}
+              ticket={t}
+              parentTitle={t.parent_id ? parentTitles.get(t.parent_id) : null}
+              subtasks={subtasks.get(t.id)}
+            />
+          ))
         )}
       </ul>
+      {hint && tickets.length > 0 ? <p className="kanban-column-hint">{hint}</p> : null}
     </section>
   );
 }

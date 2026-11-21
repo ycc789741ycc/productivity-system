@@ -9,6 +9,7 @@ import {
 import { useMemo, useState } from "react";
 
 import { ApiError } from "../api/client";
+import { summarizeHierarchy } from "./hierarchy";
 import { KanbanColumn } from "./KanbanColumn";
 import type { ListQuery } from "./queries";
 import { useBoardTransitionTicket, useTicketList } from "./queries";
@@ -81,6 +82,8 @@ export function KanbanBoard({ query }: Props) {
     return buckets;
   }, [tickets.data]);
 
+  const hierarchy = useMemo(() => summarizeHierarchy(tickets.data?.items ?? []), [tickets.data]);
+
   const allowedSet = useMemo(
     () => (active ? new Set(allowedTransitions(active.status)) : null),
     [active],
@@ -146,23 +149,27 @@ export function KanbanBoard({ query }: Props) {
         onDragEnd={onDragEnd}
         onDragCancel={onDragCancel}
       >
-        <div className="kanban-board" role="grid" aria-label="Tickets by status">
-          {TICKET_STATUSES.map((status) => {
-            const dropAllowed: boolean | null =
-              active === null
-                ? null
-                : status === active.status
-                  ? false
-                  : (allowedSet?.has(status) ?? false);
-            return (
-              <KanbanColumn
-                key={status}
-                status={status}
-                tickets={grouped[status]}
-                dropAllowed={dropAllowed}
-              />
-            );
-          })}
+        <div className="kanban-scroll">
+          <div className="kanban-board" role="grid" aria-label="Tickets by status">
+            {TICKET_STATUSES.map((status) => {
+              const dropAllowed: boolean | null =
+                active === null
+                  ? null
+                  : status === active.status
+                    ? false
+                    : (allowedSet?.has(status) ?? false);
+              return (
+                <KanbanColumn
+                  key={status}
+                  status={status}
+                  tickets={grouped[status]}
+                  dropAllowed={dropAllowed}
+                  parentTitles={hierarchy.parentTitles}
+                  subtasks={hierarchy.subtasks}
+                />
+              );
+            })}
+          </div>
         </div>
       </DndContext>
       {tickets.data?.next_cursor ? (

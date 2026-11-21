@@ -7,9 +7,17 @@ const CLASS: Record<TicketStatus, string> = {
   Failed: "badge badge-failed",
 };
 
-export function StatusBadge({ status }: { status: TicketStatus }) {
+interface Props {
+  status: TicketStatus;
+  /** `pill` is the larger, rounded variant used as a page-level status. */
+  variant?: "badge" | "pill";
+}
+
+export function StatusBadge({ status, variant = "badge" }: Props) {
+  const className = variant === "pill" ? `${CLASS[status]} status-pill` : CLASS[status];
   return (
-    <span className={CLASS[status]} aria-label={`status ${status}`}>
+    <span className={className} aria-label={`status ${status}`}>
+      <span className={`status-dot status-dot-${status.toLowerCase()}`} aria-hidden="true" />
       {status}
     </span>
   );

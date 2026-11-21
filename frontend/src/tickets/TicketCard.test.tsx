@@ -5,6 +5,8 @@ import { TicketCard } from "./TicketCard";
 import type { Ticket } from "./types";
 import { renderWithProviders } from "../test/utils";
 
+const NOW = new Date("2026-05-10T12:00:00Z");
+
 const ticket: Ticket = {
   id: "00000000-0000-0000-0000-000000000001",
   title: "Investigate flaky CI",
@@ -21,17 +23,55 @@ const ticket: Ticket = {
 };
 
 describe("TicketCard", () => {
-  it("links to the ticket detail page and renders title + badges", () => {
-    renderWithProviders(<TicketCard ticket={ticket} />);
+  it("links to the ticket detail page and renders title, description and priority", () => {
+    renderWithProviders(<TicketCard ticket={ticket} now={NOW} />);
     const link = screen.getByRole("link");
     expect(link).toHaveAttribute("href", `/tickets/${ticket.id}`);
-    expect(screen.getByText(ticket.title)).toBeInTheDocument();
-    expect(screen.getByLabelText("status Doing")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: ticket.title })).toBeInTheDocument();
+    expect(screen.getByText(ticket.description!)).toBeInTheDocument();
     expect(screen.getByLabelText("priority High")).toBeInTheDocument();
   });
 
-  it("falls back to a placeholder when description is null", () => {
-    renderWithProviders(<TicketCard ticket={{ ...ticket, description: null }} />);
-    expect(screen.getByText(/No description/i)).toBeInTheDocument();
+  it("omits the description block when there is none", () => {
+    const { container } = renderWithProviders(
+      <TicketCard ticket={{ ...ticket, description: null }} now={NOW} />,
+    );
+    expect(container.querySelector(".ticket-card-desc")).toBeNull();
+  });
+
+  it("marks an unresolved ticket past its due date as overdue", () => {
+    renderWithProviders(
+      <TicketCard ticket={{ ...ticket, due_at: "2026-05-08T00:00:00Z" }} now={NOW} />,
+    );
+    expect(screen.getByText(/Overdue/)).toBeInTheDocument();
+  });
+
+  it("does not call a resolved ticket overdue", () => {
+    renderWithProviders(
+      <TicketCard
+        ticket={{
+          ...ticket,
+          status: "Done",
+          due_at: "2026-05-08T00:00:00Z",
+          resolved_at: "2026-05-09T00:00:00Z",
+        }}
+        now={NOW}
+      />,
+    );
+    expect(screen.queryByText(/Overdue/)).toBeNull();
+    expect(screen.getByText(/Due/)).toBeInTheDocument();
+  });
+
+  it("shows the parent title and subtask progress when given", () => {
+    renderWithProviders(
+      <TicketCard
+        ticket={ticket}
+        parentTitle="Flashcard v2"
+        subtasks={{ done: 2, total: 5 }}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText(/Flashcard v2/)).toBeInTheDocument();
+    expect(screen.getByText("2 / 5 subtasks")).toBeInTheDocument();
   });
 });
