@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useUserSettings } from "../settings";
 import { useCreateFlashcard, useGenerateFlashcardAnswer } from "./queries";
 import { FLASHCARD_DEFAULT_ITERATIONS } from "./types";
 
@@ -12,6 +13,8 @@ export function FlashcardQuickAdd() {
   const generate = useGenerateFlashcardAnswer();
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
+  // Draft only appears when AI drafting is switched on in Settings.
+  const canDraft = useUserSettings().data?.news_ai_enabled === true;
 
   const canSubmit = Boolean(front.trim() && back.trim()) && !create.isPending;
 
@@ -51,25 +54,27 @@ export function FlashcardQuickAdd() {
         <span>Back</span>
         <input
           type="text"
-          placeholder="Answer — or let AI draft it"
+          placeholder={canDraft ? "Answer — or let AI draft it" : "Answer"}
           value={back}
           onChange={(e) => setBack(e.target.value)}
           maxLength={10000}
         />
       </label>
-      <button
-        type="button"
-        className="secondary"
-        onClick={onDraft}
-        disabled={!front.trim() || generate.isPending}
-        title={
-          front.trim()
-            ? "Draft the back with the AI provider configured in Settings"
-            : "Type the front first"
-        }
-      >
-        {generate.isPending ? "Drafting…" : "Draft"}
-      </button>
+      {canDraft ? (
+        <button
+          type="button"
+          className="secondary"
+          onClick={onDraft}
+          disabled={!front.trim() || generate.isPending}
+          title={
+            front.trim()
+              ? "Draft the back with the AI provider configured in Settings"
+              : "Type the front first"
+          }
+        >
+          {generate.isPending ? "Drafting…" : "Draft"}
+        </button>
+      ) : null}
       <button type="submit" className="dark" disabled={!canSubmit}>
         {create.isPending ? "Adding…" : "Add card"}
       </button>

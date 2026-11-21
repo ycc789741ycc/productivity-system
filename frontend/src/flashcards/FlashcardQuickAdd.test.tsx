@@ -29,7 +29,9 @@ describe("FlashcardQuickAdd", () => {
       Promise.resolve(
         url.endsWith("/generate-answer")
           ? jsonResponse({ back: "reclaims dead tuples" })
-          : jsonResponse({ id: "c1" }, 201),
+          : url === "/api/v1/user/settings"
+            ? jsonResponse({ news_ai_enabled: true })
+            : jsonResponse({ id: "c1" }, 201),
       ),
     );
     renderWithProviders(<FlashcardQuickAdd />);
@@ -38,7 +40,7 @@ describe("FlashcardQuickAdd", () => {
     expect(add).toBeDisabled();
 
     await userEvent.type(screen.getByLabelText("Front"), "What does VACUUM do?");
-    await userEvent.click(screen.getByRole("button", { name: "Draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Draft" }));
     expect(await screen.findByDisplayValue("reclaims dead tuples")).toBeInTheDocument();
 
     await userEvent.click(add);
@@ -51,5 +53,23 @@ describe("FlashcardQuickAdd", () => {
       back: "reclaims dead tuples",
       max_iterations: 5,
     });
+  });
+});
+
+describe("FlashcardQuickAdd without AI drafting", () => {
+  it("hides Draft when drafting is switched off in Settings", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/v1/user/settings"
+          ? jsonResponse({ news_ai_enabled: false })
+          : jsonResponse({ detail: "unexpected" }, 500),
+      ),
+    );
+    renderWithProviders(<FlashcardQuickAdd />);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/v1/user/settings", expect.anything()),
+    );
+    expect(screen.queryByRole("button", { name: "Draft" })).toBeNull();
+    expect(screen.getByLabelText("Back")).toHaveAttribute("placeholder", "Answer");
   });
 });

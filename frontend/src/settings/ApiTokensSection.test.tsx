@@ -72,9 +72,10 @@ describe("ApiTokensSection", () => {
   it("lists tokens by name, prefix and what they can do, never the secret", async () => {
     mockApi({ tokens: [EXISTING] });
     renderWithProviders(<ApiTokensSection />);
-    const row = await screen.findByRole("listitem", { name: "API token ChatGPT" });
+    const row = await screen.findByRole("row", { name: "API token ChatGPT" });
     expect(within(row).getByText("pst_abc123…")).toBeInTheDocument();
-    expect(within(row).getByText("Create flashcards, Read flashcard tags")).toBeInTheDocument();
+    expect(within(row).getByText("Create flashcards")).toBeInTheDocument();
+    expect(within(row).getByText("Read flashcard tags")).toBeInTheDocument();
     expect(within(row).getByText("Never")).toBeInTheDocument();
   });
 
@@ -88,7 +89,7 @@ describe("ApiTokensSection", () => {
     });
     renderWithProviders(<ApiTokensSection />);
     await screen.findByText(/No tokens yet/);
-
+    await user.click(screen.getByRole("button", { name: "New token" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "  ChatGPT  ");
     await user.click(screen.getByRole("checkbox", { name: /Read flashcard tags/ }));
     await user.click(screen.getByRole("button", { name: "Create token" }));
@@ -110,6 +111,7 @@ describe("ApiTokensSection", () => {
     mockApi({ tokens: [] });
     renderWithProviders(<ApiTokensSection />);
     await screen.findByText(/No tokens yet/);
+    await user.click(screen.getByRole("button", { name: "New token" }));
     const submit = screen.getByRole("button", { name: "Create token" });
     expect(submit).toBeDisabled();
 
@@ -127,6 +129,7 @@ describe("ApiTokensSection", () => {
     });
     renderWithProviders(<ApiTokensSection />);
     await screen.findByText(/No tokens yet/);
+    await user.click(screen.getByRole("button", { name: "New token" }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "x");
     await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("You already have 20 tokens.");
@@ -136,7 +139,7 @@ describe("ApiTokensSection", () => {
     const user = userEvent.setup();
     mockApi({ tokens: [EXISTING] });
     renderWithProviders(<ApiTokensSection />);
-    const row = await screen.findByRole("listitem", { name: "API token ChatGPT" });
+    const row = await screen.findByRole("row", { name: "API token ChatGPT" });
 
     await user.click(within(row).getByRole("button", { name: "Revoke" }));
     expect(calls(`${TOKENS_URL}/tok-1`, "DELETE")).toHaveLength(0);
@@ -151,7 +154,7 @@ describe("ApiTokensSection", () => {
     const user = userEvent.setup();
     mockApi({ tokens: [EXISTING] });
     renderWithProviders(<ApiTokensSection />);
-    const row = await screen.findByRole("listitem", { name: "API token ChatGPT" });
+    const row = await screen.findByRole("row", { name: "API token ChatGPT" });
     await user.click(within(row).getByRole("button", { name: "Revoke" }));
     await user.click(within(row).getByRole("button", { name: "Cancel" }));
     expect(within(row).getByRole("button", { name: "Revoke" })).toBeInTheDocument();

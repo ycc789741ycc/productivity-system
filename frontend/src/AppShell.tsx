@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
 import { useDueFlashcards } from "./flashcards";
+import { AppMark } from "./AppMark";
 import { Icon, type IconName } from "./Icon";
 
 interface NavItem {
@@ -72,9 +73,7 @@ export function AppShell() {
     <div className="app-shell">
       <aside className="app-sidebar">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            P
-          </span>
+          <AppMark />
           Productivity
         </Link>
         <nav className="app-nav" aria-label="Primary">
