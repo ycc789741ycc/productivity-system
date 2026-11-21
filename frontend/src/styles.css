@@ -1697,6 +1697,24 @@ button.forgot:hover:not(:disabled) {
   padding: 16px;
 }
 
+.quick-add-tags {
+  grid-column: 1 / -1;
+}
+
+/* Bordered like the inputs above it; the chip field itself stays borderless. */
+.quick-add-tags .tag-chips {
+  min-height: 38px;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.quick-add-tags .tag-chips:focus-within {
+  outline: 2px solid var(--accent-subtle);
+  border-color: var(--accent);
+}
+
 .quick-add-note {
   grid-column: 1 / -1;
   margin: 0;
@@ -1716,6 +1734,19 @@ button.forgot:hover:not(:disabled) {
   .quick-add-front,
   .quick-add-back {
     grid-column: 1 / -1;
+  }
+
+  /* Tags sit with the fields, above the buttons. */
+  .quick-add-tags {
+    order: 1;
+  }
+
+  .quick-add > button {
+    order: 2;
+  }
+
+  .quick-add-note {
+    order: 3;
   }
 }
 
