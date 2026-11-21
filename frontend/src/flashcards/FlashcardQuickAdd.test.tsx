@@ -99,6 +99,19 @@ describe("FlashcardQuickAdd tags", () => {
     expect(screen.getByRole("button", { name: "Remove tag internals" })).toBeInTheDocument();
   });
 
+  it("picks an existing tag from the list without typing it", async () => {
+    renderWithProviders(<FlashcardQuickAdd />);
+
+    await userEvent.type(screen.getByLabelText("Front"), "Q");
+    await userEvent.type(screen.getByLabelText("Back"), "A");
+    await userEvent.click(screen.getByLabelText("Tags"));
+    await userEvent.click(await screen.findByRole("option", { name: "react" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add card" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Front")).toHaveValue(""));
+    expect(createBody()).toMatchObject({ tags: ["react"] });
+  });
+
   it("keeps a typed tag that was not committed with Enter", async () => {
     renderWithProviders(<FlashcardQuickAdd />);
 

@@ -1600,6 +1600,15 @@ button.forgot:hover:not(:disabled) {
   background: var(--accent-subtle);
 }
 
+.tag-suggestion-create {
+  border-top: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.tag-suggestion-create:first-child {
+  border-top: none;
+}
+
 /* Search field (icon + borderless input in a bordered box) */
 
 .search-field {
