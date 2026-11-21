@@ -1,18 +1,33 @@
 import { useState } from "react";
 
 import { useUserSettings } from "../settings";
-import { useCreateFlashcard, useGenerateFlashcardAnswer } from "./queries";
+import { useCreateFlashcard, useFlashcardTags, useGenerateFlashcardAnswer } from "./queries";
+import { TagInput } from "./TagInput";
 import { FLASHCARD_DEFAULT_ITERATIONS } from "./types";
 
+interface Props {
+  /** The list's active tag filter; a card added while it is set gets that tag. */
+  filterTag?: string;
+}
+
 /**
- * One-row card capture: front, back (or let the AI draft it), add. Tags
- * and the step count are set afterwards from the row's Edit action.
+ * Card capture: front, back (or let the AI draft it), tags, add. The step
+ * count is set afterwards from the row's Edit action. Tags survive an add
+ * because cards tend to be captured in batches on one topic.
  */
-export function FlashcardQuickAdd() {
+export function FlashcardQuickAdd({ filterTag = "" }: Props) {
   const create = useCreateFlashcard();
   const generate = useGenerateFlashcardAnswer();
+  const existingTags = useFlashcardTags();
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
+  const [tags, setTags] = useState<string[]>(filterTag ? [filterTag] : []);
+  // Picking a new filter adds it to the tags without touching what was typed.
+  const [seenFilterTag, setSeenFilterTag] = useState(filterTag);
+  if (filterTag !== seenFilterTag) {
+    setSeenFilterTag(filterTag);
+    if (filterTag && !tags.includes(filterTag)) setTags([...tags, filterTag]);
+  }
   // Draft only appears when AI drafting is switched on in Settings.
   const canDraft = useUserSettings().data?.news_ai_enabled === true;
 
@@ -22,7 +37,12 @@ export function FlashcardQuickAdd() {
     e.preventDefault();
     if (!canSubmit) return;
     create.mutate(
-      { front: front.trim(), back: back.trim(), max_iterations: FLASHCARD_DEFAULT_ITERATIONS },
+      {
+        front: front.trim(),
+        back: back.trim(),
+        max_iterations: FLASHCARD_DEFAULT_ITERATIONS,
+        ...(tags.length > 0 ? { tags } : {}),
+      },
       {
         onSuccess: () => {
           setFront("");
@@ -78,9 +98,12 @@ export function FlashcardQuickAdd() {
       <button type="submit" className="dark" disabled={!canSubmit}>
         {create.isPending ? "Adding…" : "Add card"}
       </button>
+      <label className="quick-add-tags">
+        <span>Tags</span>
+        <TagInput value={tags} onChange={setTags} suggestions={existingTags.data?.tags ?? []} />
+      </label>
       <p className="quick-add-note">
-        Tags and steps (default {FLASHCARD_DEFAULT_ITERATIONS}) can be set after adding · Enter to
-        add
+        Steps (default {FLASHCARD_DEFAULT_ITERATIONS}) can be set after adding · Enter to add
       </p>
       {generate.error ? (
         <p role="alert" className="error quick-add-note">

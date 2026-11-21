@@ -1,46 +1,64 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 interface Props {
   value: string[];
   onChange: (tags: string[]) => void;
+  /** Existing tags offered for picking; the user can still type a new one. */
   suggestions?: string[];
   disabled?: boolean;
 }
 
-function parseTags(raw: string): string[] {
-  return raw
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
+type Option = { kind: "existing"; tag: string } | { kind: "create"; tag: string };
+
+function normalizeTag(raw: string): string {
+  return raw.trim().toLowerCase();
 }
 
+function parseTags(raw: string): string[] {
+  return raw.split(",").map(normalizeTag).filter(Boolean);
+}
+
+/**
+ * Tag chips plus a combobox: focusing it lists the existing tags to pick
+ * from, typing narrows that list, and text matching no existing tag is
+ * offered as a new one. Comma-separated text adds several at once.
+ */
 export function TagInput({ value, onChange, suggestions = [], disabled }: Props) {
   const [inputValue, setInputValue] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listboxId = useId();
 
-  const filtered =
-    inputValue.trim().length > 0
-      ? suggestions.filter(
-          (s) => s.startsWith(inputValue.trim().toLowerCase()) && !value.includes(s),
-        )
-      : [];
+  const query = normalizeTag(inputValue);
+  const available = suggestions.filter((s) => !value.includes(s));
+  // Prefix matches first, then anywhere in the tag.
+  const matches = query
+    ? [
+        ...available.filter((s) => s.startsWith(query)),
+        ...available.filter((s) => !s.startsWith(query) && s.includes(query)),
+      ]
+    : available;
+  const canCreate =
+    query.length > 0 &&
+    !inputValue.includes(",") &&
+    !suggestions.includes(query) &&
+    !value.includes(query);
+  const options: Option[] = [
+    ...matches.map((tag): Option => ({ kind: "existing", tag })),
+    ...(canCreate ? [{ kind: "create", tag: query } satisfies Option] : []),
+  ];
+  const isListVisible = isOpen && options.length > 0;
 
-  const addTag = (tag: string) => {
-    const t = tag.trim().toLowerCase();
-    if (t && !value.includes(t)) {
-      onChange([...value, t]);
-    }
+  const addTags = (tags: string[]) => {
+    const fresh = tags.filter((t, i) => !value.includes(t) && tags.indexOf(t) === i);
+    if (fresh.length > 0) onChange([...value, ...fresh]);
     setInputValue("");
     setActiveIndex(-1);
   };
 
   const commit = () => {
-    if (!inputValue.trim()) return;
-    const newTags = parseTags(inputValue).filter((t) => !value.includes(t));
-    if (newTags.length > 0) onChange([...value, ...newTags]);
-    setInputValue("");
-    setActiveIndex(-1);
+    if (inputValue.trim()) addTags(parseTags(inputValue));
   };
 
   const removeTag = (tag: string) => {
@@ -48,33 +66,34 @@ export function TagInput({ value, onChange, suggestions = [], disabled }: Props)
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (filtered.length > 0) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.max(i - 1, -1));
-        return;
-      }
-      if (e.key === "Escape") {
-        setActiveIndex(-1);
-        setInputValue("");
-        return;
-      }
-      // Indexing with -1 (nothing highlighted) also yields undefined.
-      const highlighted = filtered[activeIndex];
-      if (e.key === "Enter" && highlighted !== undefined) {
-        e.preventDefault();
-        addTag(highlighted);
-        return;
-      }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setIsOpen(true);
+      setActiveIndex((i) => Math.min(i + 1, options.length - 1));
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, -1));
+      return;
+    }
+    if (e.key === "Escape") {
+      setIsOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    const lastTag = value[value.length - 1];
+    if (e.key === "Backspace" && inputValue === "" && lastTag !== undefined) {
+      removeTag(lastTag);
+      return;
     }
     if (e.key === "Enter") {
+      // Enter never submits the surrounding form; it adds a tag.
       e.preventDefault();
-      commit();
+      // Indexing with -1 (nothing highlighted) also yields undefined.
+      const highlighted = isListVisible ? options[activeIndex] : undefined;
+      if (highlighted) addTags([highlighted.tag]);
+      else commit();
     }
   };
 
@@ -103,34 +122,50 @@ export function TagInput({ value, onChange, suggestions = [], disabled }: Props)
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded={isListVisible}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              isListVisible && activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined
+            }
             className="tag-input-field"
-            placeholder={value.length === 0 ? "Add tags, comma-separated…" : ""}
+            placeholder={value.length === 0 ? "Pick a tag or type a new one…" : ""}
             value={inputValue}
             onChange={(e) => {
               setInputValue(e.target.value);
+              setIsOpen(true);
               setActiveIndex(-1);
             }}
+            onFocus={() => setIsOpen(true)}
             onKeyDown={onKeyDown}
-            onBlur={commit}
+            onBlur={() => {
+              setIsOpen(false);
+              commit();
+            }}
             disabled={disabled}
           />
         )}
       </div>
-      {filtered.length > 0 && (
-        <ul className="tag-suggestion-dropdown" role="listbox">
-          {filtered.map((s, i) => (
+      {isListVisible && (
+        <ul id={listboxId} className="tag-suggestion-dropdown" role="listbox">
+          {options.map((option, i) => (
             <li
-              key={s}
+              key={`${option.kind}:${option.tag}`}
+              id={`${listboxId}-${i}`}
               role="option"
               aria-selected={i === activeIndex}
-              className={`tag-suggestion-item${i === activeIndex ? " active" : ""}`}
-              // mouseDown fires before onBlur, preventDefault keeps focus on input
+              className={`tag-suggestion-item${i === activeIndex ? " active" : ""}${
+                option.kind === "create" ? " tag-suggestion-create" : ""
+              }`}
+              // mouseDown fires before onBlur; preventDefault keeps focus on the
+              // input so several tags can be picked in a row.
               onMouseDown={(e) => {
                 e.preventDefault();
-                addTag(s);
+                addTags([option.tag]);
               }}
             >
-              {s}
+              {option.kind === "create" ? `Create “${option.tag}”` : option.tag}
             </li>
           ))}
         </ul>

@@ -61,7 +61,7 @@ export function FlashcardListPage() {
         </div>
       </header>
 
-      <FlashcardQuickAdd />
+      <FlashcardQuickAdd filterTag={tag} />
 
       <div className="toolbar">
         <div className="segmented" role="tablist" aria-label="Filter">
