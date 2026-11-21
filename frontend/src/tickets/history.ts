@@ -1,4 +1,5 @@
 import { formatShortDate } from "./dateUtils";
+import { formatEstimate } from "./estimate";
 import type { TicketEvent, TicketFieldChange } from "./types";
 
 function describeChange(
@@ -17,6 +18,10 @@ function describeChange(
       return change.to ? `Start date set to ${formatShortDate(change.to)}` : "Start date cleared";
     case "due_at":
       return change.to ? `Due date set to ${formatShortDate(change.to)}` : "Due date cleared";
+    case "estimate_minutes":
+      return change.to
+        ? `Estimate set to ${formatEstimate(Number(change.to))}`
+        : "Estimate cleared";
     case "parent_id":
       return change.to
         ? `Moved under ${titles.get(change.to) ?? "another ticket"}`

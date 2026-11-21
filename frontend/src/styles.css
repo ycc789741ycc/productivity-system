@@ -2344,3 +2344,370 @@ button.forgot:hover:not(:disabled) {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* Time estimates */
+
+.estimate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.estimate-field > span:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.estimate-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.estimate-picker button {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.estimate-picker button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.estimate-picker button[aria-pressed="true"],
+.estimate-picker button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.estimate-picker .estimate-none {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.estimate-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.estimate-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.estimate-badge.is-empty {
+  background: transparent;
+  border: 1px dashed var(--status-open);
+  color: var(--muted);
+}
+
+.kanban-column-hours {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Progress page */
+
+.kpi.is-warning {
+  border-color: var(--warn-border);
+}
+
+.kpi.is-warning .kpi-value {
+  color: var(--warn);
+}
+
+.plan-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.plan-note.is-warning {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.plan-chart {
+  position: relative;
+  padding: 22px 0 24px;
+}
+
+.plan-bar {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+}
+
+.plan-seg.is-done {
+  background: var(--status-done);
+}
+
+.plan-seg.is-failed {
+  background: var(--forgot);
+}
+
+.plan-seg.is-carried {
+  background: #c9cdd6;
+}
+
+.plan-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+
+.plan-marker span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.plan-marker.is-capacity {
+  border-left: 2px solid var(--text);
+}
+
+.plan-marker.is-capacity span {
+  top: 0;
+  color: var(--text);
+}
+
+.plan-marker.is-velocity {
+  top: 16px;
+  border-left: 2px dashed var(--accent);
+}
+
+.plan-marker.is-velocity span {
+  bottom: -2px;
+  color: var(--accent-hover);
+}
+
+.progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 18px;
+}
+
+.progress-card-wide {
+  grid-column: 1 / -1;
+}
+
+.progress-bars {
+  height: 190px;
+}
+
+.bar-done {
+  background: var(--status-done);
+  border-radius: 0 0 2px 2px;
+}
+
+.bar-week {
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+  opacity: 0.55;
+}
+
+.bar-week:last-child {
+  opacity: 1;
+}
+
+.bar-week.is-running {
+  opacity: 0.3;
+}
+
+.velocity-chart {
+  position: relative;
+}
+
+.velocity-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.velocity-line.is-capacity {
+  border-top: 2px solid var(--text);
+}
+
+.velocity-line.is-velocity {
+  border-top: 2px dashed var(--accent);
+}
+
+.legend-line {
+  width: 14px;
+  height: 0;
+}
+
+.legend-line.is-capacity {
+  border-top: 2px solid var(--text);
+}
+
+.legend-line.is-velocity {
+  border-top: 2px dashed var(--accent);
+}
+
+.progress-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.progress-empty {
+  margin: 0;
+}
+
+.priority-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.priority-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.priority-row-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.priority-row-text {
+  flex-grow: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+a.priority-row-text {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.attention-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.attention-list li > a,
+.attention-unestimated {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text);
+}
+
+.attention-list li:last-child > a,
+.attention-list li.attention-unestimated:last-child {
+  border-bottom: 0;
+}
+
+.attention-title {
+  flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attention-reason {
+  padding: 1px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.attention-reason.is-overdue {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.attention-reason.is-stuck {
+  background: var(--status-doing-bg);
+  color: var(--status-doing-fg);
+}
+
+.period-steps {
+  display: flex;
+  gap: 4px;
+}
+
+.progress-footnote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Settings: capacity */
+
+.capacity-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.capacity-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capacity-field input {
+  width: 140px;
+}
+
+.capacity-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+  font-size: 13px;
+}
+
+.capacity-suggestion span {
+  flex: 1 1 260px;
+}
+
+.capacity-hint {
+  margin: 0;
+  font-size: 13px;
+}

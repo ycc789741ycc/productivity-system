@@ -20,6 +20,7 @@ const ticket: Ticket = {
   updated_at: "2026-05-02T11:00:00Z",
   resolved_at: null,
   archived_at: null,
+  estimate_minutes: null,
 };
 
 describe("TicketCard", () => {
@@ -73,5 +74,14 @@ describe("TicketCard", () => {
     );
     expect(screen.getByText(/Flashcard v2/)).toBeInTheDocument();
     expect(screen.getByText("2 / 5 subtasks")).toBeInTheDocument();
+  });
+
+  it("shows the estimate only when there is one", () => {
+    const { rerender } = renderWithProviders(
+      <TicketCard ticket={{ ...ticket, estimate_minutes: 30 }} now={NOW} />,
+    );
+    expect(screen.getByTitle("Estimate")).toHaveTextContent("½ h");
+    rerender(<TicketCard ticket={ticket} now={NOW} />);
+    expect(screen.queryByTitle("Estimate")).toBeNull();
   });
 });

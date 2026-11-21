@@ -11,3 +11,4 @@ new record that supersedes the old one.
 | [0003](0003-allow-scoped-personal-api-tokens.md) | Programs authenticate with scoped personal API tokens that each route opts into | Accepted |
 | [0004](0004-reach-chatgpt-through-openai-secure-mcp-tunnel.md) | ChatGPT reaches a flashcard-only MCP server through OpenAI's Secure MCP Tunnel | Accepted |
 | [0005](0005-remove-news-and-keep-the-ai-settings-names.md) | The news module is removed; its AI plumbing moves to ai/ under the old news_ai_* names | Accepted |
+| [0006](0006-measure-progress-in-tickets-and-estimated-hours.md) | Progress is measured in tickets and fixed-size hour estimates, counted on leaf tickets in their due period | Accepted |

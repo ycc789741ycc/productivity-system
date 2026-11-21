@@ -10,7 +10,15 @@ from typing import Any
 
 # Fields whose edits are recorded. Title/description edits are recorded as
 # "changed" without their text, so history never duplicates long content.
-TRACKED_FIELDS = ("title", "description", "priority", "parent_id", "start_at", "due_at")
+TRACKED_FIELDS = (
+    "title",
+    "description",
+    "priority",
+    "parent_id",
+    "start_at",
+    "due_at",
+    "estimate_minutes",
+)
 _CONTENT_FIELDS = frozenset({"title", "description"})
 
 

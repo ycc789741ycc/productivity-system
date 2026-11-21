@@ -19,6 +19,7 @@ function ticket(status: Ticket["status"]): Ticket {
     updated_at: "2026-05-01T00:00:00Z",
     resolved_at: status === "Done" || status === "Failed" ? "2026-05-02T00:00:00Z" : null,
     archived_at: null,
+    estimate_minutes: null,
   };
 }
 

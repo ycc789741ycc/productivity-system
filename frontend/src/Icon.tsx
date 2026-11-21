@@ -21,6 +21,9 @@ const PATHS = {
   ),
   library: <path d="M4 5h16M4 12h16M4 19h10" />,
   stats: <path d="M5 20V10M12 20V4M19 20v-7" />,
+  progress: <path d="M4 20V11M10 20V5M16 20v-6M22 20H2" />,
+  chevronLeft: <path d="M15 6l-6 6 6 6" />,
+  chevronRight: <path d="M9 6l6 6-6 6" />,
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />

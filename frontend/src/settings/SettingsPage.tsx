@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 
 import { AccountSection } from "./AccountSection";
 import { ApiTokensSection } from "./ApiTokensSection";
+import { CapacitySection } from "./CapacitySection";
 import { useProviderModels, useUpdateUserSettings, useUserSettings } from "./queries";
 import type { CatalogProvider, ProviderChoice, ProviderModels, UserSettingsUpdate } from "./types";
 
@@ -16,6 +17,7 @@ const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string; hint: strin
 
 const SECTIONS = [
   { id: "ai", label: "AI drafting" },
+  { id: "capacity", label: "Capacity" },
   { id: "tokens", label: "API tokens" },
   { id: "account", label: "Account" },
 ] as const;
@@ -453,6 +455,7 @@ export function SettingsPage() {
             ) : null}
           </form>
 
+          <CapacitySection />
           <ApiTokensSection />
           <AccountSection />
         </div>

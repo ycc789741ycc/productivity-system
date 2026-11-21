@@ -17,6 +17,8 @@ export interface Ticket {
   updated_at: string;
   resolved_at: string | null;
   archived_at: string | null;
+  /** One of ESTIMATE_MINUTES, or null when not estimated. */
+  estimate_minutes: number | null;
 }
 
 export interface TicketListResponse {
@@ -54,6 +56,7 @@ export interface TicketCreateInput {
   parent_id?: string | null;
   start_at?: string;
   due_at?: string | null;
+  estimate_minutes?: number | null;
 }
 
 export interface TicketUpdateInput {
@@ -63,6 +66,7 @@ export interface TicketUpdateInput {
   parent_id?: string | null;
   start_at?: string;
   due_at?: string | null;
+  estimate_minutes?: number | null;
 }
 
 export type ArchiveFilter = "active" | "archived" | "all";

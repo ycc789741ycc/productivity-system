@@ -61,6 +61,7 @@ export function AppShell() {
   const work: NavItem[] = [
     { to: "/tickets", label: "Board", icon: "board", end: true },
     { to: "/tickets/timeline", label: "Timeline", icon: "timeline" },
+    { to: "/progress", label: "Progress", icon: "progress" },
     { to: "/tickets/archive", label: "Archive", icon: "archive" },
   ];
   const learn: NavItem[] = [

@@ -16,6 +16,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# Bounds for the weekly capacity, in estimated hours (one week holds 168).
+MIN_WEEKLY_CAPACITY_HOURS = 1
+MAX_WEEKLY_CAPACITY_HOURS = 168
+
 ProviderChoice = Literal["claude", "openai", "vllm", "none"]
 EffectiveProvider = Literal["claude", "openai", "vllm", "none"]
 # Providers with a ``/models`` catalog the dropdown can list.
@@ -49,6 +53,8 @@ class UserSettingsRead(BaseModel):
     api_key_last4: str | None
     available_models: dict[str, list[str]]
     default_models: dict[str, str]
+    # Estimated hours per normal week; None = not set.
+    weekly_capacity_hours: int | None
     updated_at: datetime | None
 
 
@@ -63,6 +69,10 @@ class UserSettingsUpdate(BaseModel):
     # Endpoint for the "vllm" provider. None/"" clears it back to unset.
     news_ai_base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=512)
+    # None clears it back to "not set".
+    weekly_capacity_hours: int | None = Field(
+        default=None, ge=MIN_WEEKLY_CAPACITY_HOURS, le=MAX_WEEKLY_CAPACITY_HOURS
+    )
 
     @field_validator("news_ai_base_url")
     @classmethod

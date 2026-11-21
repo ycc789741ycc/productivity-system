@@ -156,6 +156,7 @@ async def get_settings_view(
         api_key_last4=_last4(api_plain),
         available_models=available_models,
         default_models=dict(DEFAULT_MODEL_BY_PROVIDER),
+        weekly_capacity_hours=row.weekly_capacity_hours if row else None,
         updated_at=row.updated_at if row else None,
     )
 
@@ -257,6 +258,11 @@ async def upsert_settings(
         # None or "" clears the override. Schema-level validation already
         # enforces the http(s):// scheme and strips whitespace.
         row.news_ai_base_url = base_url if isinstance(base_url, str) and base_url else None
+
+    if "weekly_capacity_hours" in payload:
+        capacity = payload["weekly_capacity_hours"]
+        # Bounds are checked by the schema; None clears it.
+        row.weekly_capacity_hours = capacity if isinstance(capacity, int) else None
 
     if "api_key" in payload:
         raw = payload["api_key"]

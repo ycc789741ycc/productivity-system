@@ -3,6 +3,7 @@ import { Navigate, type RouteObject } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { LoginPage, ProtectedRoute, RegisterPage } from "./auth";
 import { FlashcardListPage, FlashcardReviewPage, FlashcardStatsPage } from "./flashcards";
+import { ProgressPage } from "./progress";
 import { SettingsPage } from "./settings";
 import { TicketDetailPage, TicketListPage } from "./tickets";
 
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
           { path: "tickets/timeline", element: <TicketListPage view="timeline" /> },
           { path: "tickets/archive", element: <TicketListPage view="archive" /> },
           { path: "tickets/:id", element: <TicketDetailPage /> },
+          { path: "progress", element: <ProgressPage /> },
           { path: "flashcards", element: <FlashcardListPage /> },
           { path: "flashcards/review", element: <FlashcardReviewPage /> },
           { path: "flashcards/stats", element: <FlashcardStatsPage /> },

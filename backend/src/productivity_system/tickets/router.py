@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -19,6 +20,7 @@ from productivity_system.tickets.schemas import (
     TicketEventRead,
     TicketListResponse,
     TicketRead,
+    TicketStatsResponse,
     TicketStatusUpdate,
     TicketUpdate,
 )
@@ -35,6 +37,10 @@ from productivity_system.tickets.service import (
     transition_ticket,
     update_ticket,
 )
+from productivity_system.tickets.stats_service import get_stats
+
+# Longest period the stats endpoint accepts: a quarter.
+MAX_STATS_PERIOD = timedelta(days=93)
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -56,6 +62,7 @@ async def create_ticket_endpoint(
             parent_id=payload.parent_id,
             start_at=payload.start_at,
             due_at=payload.due_at,
+            estimate_minutes=payload.estimate_minutes,
         )
     except InvalidParentError as exc:
         raise HTTPException(
@@ -94,6 +101,34 @@ async def list_tickets_endpoint(
         next_cursor=page.next_cursor,
         total=page.total,
     )
+
+
+# Declared before "/{ticket_id}" so "stats" is never parsed as a ticket id.
+@router.get("/stats", response_model=TicketStatsResponse)
+async def get_ticket_stats_endpoint(
+    db: DbDep,
+    current_user: UserDep,
+    start: Annotated[datetime, Query()],
+    end: Annotated[datetime, Query()],
+) -> TicketStatsResponse:
+    """Progress over ``[start, end)``. Both need a UTC offset, so the
+    caller's local day and week boundaries survive the trip."""
+    if start.tzinfo is None or end.tzinfo is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start and end need a UTC offset",
+        )
+    if end <= start:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="end must be after start"
+        )
+    if end - start > MAX_STATS_PERIOD:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"period must be at most {MAX_STATS_PERIOD.days} days",
+        )
+    stats = await get_stats(db, current_user.id, start=start, end=end)
+    return TicketStatsResponse.model_validate(stats)
 
 
 @router.get("/{ticket_id}", response_model=TicketRead)
@@ -142,6 +177,8 @@ async def update_ticket_endpoint(
             start_at=data.get("start_at"),
             due_at=data.get("due_at"),
             due_at_provided="due_at" in data,
+            estimate_minutes=data.get("estimate_minutes"),
+            estimate_minutes_provided="estimate_minutes" in data,
         )
     except InvalidParentError as exc:
         raise HTTPException(

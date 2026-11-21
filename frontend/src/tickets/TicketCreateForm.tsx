@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { fromDateInputValue } from "./dateUtils";
+import { EstimatePicker } from "./EstimatePicker";
 import { useCreateTicket, useTicketList } from "./queries";
 import { TICKET_PRIORITIES, type TicketPriority } from "./types";
 
@@ -39,6 +40,7 @@ export function TicketCreateForm({
   // start today, due in one week.
   const [startAt, setStartAt] = useState<string>(todayInputValue);
   const [dueAt, setDueAt] = useState<string>(() => plusDaysInputValue(7));
+  const [estimate, setEstimate] = useState<number | null>(null);
 
   const create = useCreateTicket();
   // Pull existing tickets for the parent picker. Ownership is server-enforced.
@@ -55,6 +57,7 @@ export function TicketCreateForm({
         parent_id: parentId || null,
         start_at: fromDateInputValue(startAt) ?? undefined,
         due_at: fromDateInputValue(dueAt),
+        estimate_minutes: estimate,
       },
       {
         onSuccess: (ticket) => {
@@ -64,6 +67,7 @@ export function TicketCreateForm({
           setParentId(defaultParentId ?? "");
           setStartAt(todayInputValue());
           setDueAt(plusDaysInputValue(7));
+          setEstimate(null);
           onCreated?.(ticket.id);
         },
       },
@@ -125,6 +129,7 @@ export function TicketCreateForm({
           <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
         </label>
       </div>
+      <EstimatePicker value={estimate} onChange={setEstimate} disabled={create.isPending} />
       {create.error ? (
         <p role="alert" className="error">
           {create.error.detail ?? "Could not create ticket."}

@@ -5,9 +5,11 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    SmallInteger,
     String,
     Text,
     func,
@@ -19,6 +21,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from productivity_system.db import Base
+from productivity_system.tickets.estimate import ESTIMATE_MINUTES
 from productivity_system.tickets.lifecycle import TicketPriority, TicketStatus
 
 
@@ -91,7 +94,18 @@ class Ticket(Base):
     )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    __table_args__ = (Index("ix_tickets_owner_created", "owner_id", "created_at", "id"),)
+    # Optional time estimate, one of ESTIMATE_MINUTES. Stored in whole
+    # minutes so half an hour needs no fractional column. NULL = not
+    # estimated, which the progress metrics keep apart from zero.
+    estimate_minutes: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+    __table_args__ = (
+        Index("ix_tickets_owner_created", "owner_id", "created_at", "id"),
+        CheckConstraint(
+            f"estimate_minutes IN ({', '.join(str(m) for m in ESTIMATE_MINUTES)})",
+            name="ck_tickets_estimate_minutes",
+        ),
+    )
 
 
 class TicketEvent(Base):

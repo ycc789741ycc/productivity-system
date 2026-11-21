@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { fromDateInputValue, toDateInputValue } from "./dateUtils";
+import { EstimatePicker } from "./EstimatePicker";
 import { useTicketList, useUpdateTicket } from "./queries";
 import {
   TICKET_PRIORITIES,
@@ -21,6 +22,7 @@ export function TicketEditForm({ ticket, onDone }: Props) {
   const [parentId, setParentId] = useState<string>(ticket.parent_id ?? "");
   const [startAt, setStartAt] = useState<string>(toDateInputValue(ticket.start_at));
   const [dueAt, setDueAt] = useState<string>(toDateInputValue(ticket.due_at));
+  const [estimate, setEstimate] = useState<number | null>(ticket.estimate_minutes);
 
   const update = useUpdateTicket(ticket.id);
   const candidates = useTicketList({ limit: 100 });
@@ -37,6 +39,7 @@ export function TicketEditForm({ ticket, onDone }: Props) {
     cleanedDescription !== ticket.description ||
     priority !== ticket.priority ||
     (parentId || null) !== ticket.parent_id ||
+    estimate !== ticket.estimate_minutes ||
     (newStart ?? ticket.start_at).slice(0, 10) !== ticket.start_at.slice(0, 10) ||
     (newDue ?? null) !== (ticket.due_at ? ticket.due_at.slice(0, 10) + "T00:00:00Z" : null);
 
@@ -50,6 +53,7 @@ export function TicketEditForm({ ticket, onDone }: Props) {
       priority,
       parent_id: parentId === "" ? null : parentId,
       due_at: newDue,
+      estimate_minutes: estimate,
     };
     if (newStart) patch.start_at = newStart;
 
@@ -109,6 +113,7 @@ export function TicketEditForm({ ticket, onDone }: Props) {
           <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
         </label>
       </div>
+      <EstimatePicker value={estimate} onChange={setEstimate} disabled={update.isPending} />
       {update.error ? (
         <p role="alert" className="error">
           {update.error.detail ?? "Could not save changes."}

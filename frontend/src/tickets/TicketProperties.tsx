@@ -1,4 +1,5 @@
 import { fromDateInputValue, isPastDue, toDateInputValue } from "./dateUtils";
+import { EstimatePicker } from "./EstimatePicker";
 import { useUpdateTicket } from "./queries";
 import {
   TICKET_PRIORITIES,
@@ -87,6 +88,11 @@ export function TicketProperties({ ticket, parentCandidates }: Props) {
           />
         </label>
       </div>
+      <EstimatePicker
+        value={ticket.estimate_minutes}
+        onChange={(minutes) => save({ estimate_minutes: minutes })}
+        disabled={update.isPending}
+      />
       {update.error ? (
         <p role="alert" className="error">
           {update.error.detail ?? "Could not save."}

@@ -282,3 +282,23 @@ async def test_digest_prompt_is_gone_with_the_news_module(authed_client: AsyncCl
 async def test_news_routes_are_gone(authed_client: AsyncClient) -> None:
     for path in ("/api/v1/news/subscriptions", "/api/v1/news/digest"):
         assert (await authed_client.get(path)).status_code == 404
+
+
+async def test_weekly_capacity_round_trips(authed_client: AsyncClient) -> None:
+    resp = await authed_client.get("/api/v1/user/settings")
+    assert resp.json()["weekly_capacity_hours"] is None
+
+    resp = await authed_client.patch("/api/v1/user/settings", json={"weekly_capacity_hours": 30})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["weekly_capacity_hours"] == 30
+
+    resp = await authed_client.patch("/api/v1/user/settings", json={"weekly_capacity_hours": None})
+    assert resp.json()["weekly_capacity_hours"] is None
+
+
+async def test_weekly_capacity_out_of_range_is_422(authed_client: AsyncClient) -> None:
+    for value in (0, 169, -5):
+        resp = await authed_client.patch(
+            "/api/v1/user/settings", json={"weekly_capacity_hours": value}
+        )
+        assert resp.status_code == 422, value

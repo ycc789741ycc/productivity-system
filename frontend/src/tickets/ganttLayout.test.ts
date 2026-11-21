@@ -17,6 +17,7 @@ function ticket(o: Partial<Ticket>): Ticket {
     updated_at: "2026-11-17T00:00:00Z",
     resolved_at: null,
     archived_at: null,
+    estimate_minutes: null,
     ...o,
   };
 }
