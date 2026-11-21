@@ -11,8 +11,8 @@ import respx
 from httpx import Response
 from pydantic import SecretStr
 
-from productivity_system.news.summarizer.validate import validate_credentials
-from productivity_system.user_settings.service import ResolvedAIConfig
+from productivity_system.ai.config import ResolvedAIConfig
+from productivity_system.ai.validate import validate_credentials
 
 
 async def test_no_op_when_provider_is_none() -> None:

@@ -13,14 +13,14 @@ import pytest
 import respx
 from httpx import Response
 
-from productivity_system.news.summarizer.catalog import (
+from productivity_system.ai.catalog import (
     ListedModel,
     ModelCatalogFetchError,
     get_live_models,
     get_models_with_unsaved_key,
     rank_models,
 )
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.models import (
     CLAUDE_MODELS,
     DEFAULT_MODEL_BY_PROVIDER,
     MODELS_BY_PROVIDER,

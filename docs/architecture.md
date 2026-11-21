@@ -1,8 +1,8 @@
 # Architecture
 
 This document describes the architecture of the Productivity System: a
-single-user, Jira-like ticket tracker bundled with a personal news
-subscription/summarization feature. It covers the system-level
+single-user, Jira-like ticket tracker with spaced-repetition flashcards
+(AI-assisted answers, ChatGPT export). It covers the system-level
 deployment, the object/data model, and the responsibilities of each
 backend and frontend module.
 
@@ -44,16 +44,11 @@ its own checkout at a release tag (ADR 0002).
                                                     │  PostgreSQL 16   │
                                                     └──────────────────┘
 
-   ┌──────────────────┐                              ┌──────────────────┐
-   │  APScheduler     │  ──── scheduled fetches ───► │  External news   │
-   │  (in-process)    │                              │  websites        │
-   └──────────────────┘                              └──────────────────┘
-                                                             │
-                                                             ▼
+   Backend ── settings probe, model list, flashcard answers ──►
                                                     ┌──────────────────┐
                                                     │  AI provider     │
                                                     │  Anthropic /     │
-                                                    │  OpenAI          │
+                                                    │  OpenAI / vLLM   │
                                                     └──────────────────┘
 ```
 
@@ -63,7 +58,7 @@ its own checkout at a release tag (ADR 0002).
 |-------------|--------------------------------------------------------------------------------|
 | `postgres`  | Primary data store, on `local` only (production's is hosted). Healthcheck-gated. |
 | `migrate`   | One-off Alembic `upgrade head`, run by `make start-app` before `up`.           |
-| `backend`   | FastAPI ASGI app. Hosts HTTP API plus the in-process news scheduler.           |
+| `backend`   | FastAPI ASGI app serving the HTTP API.                                         |
 | `frontend`  | Vite dev server (dev) / nginx static + reverse proxy (prod) for the React SPA. |
 | `mcp-server` | MCP server for ChatGPT's flashcard export: two tools, calls the backend's API with a scoped token (ADR 0004). |
 | `tunnel-client` | OpenAI's Secure MCP Tunnel client: polls OpenAI outbound and forwards ChatGPT's MCP requests to `mcp-server`. |
@@ -71,10 +66,6 @@ its own checkout at a release tag (ADR 0002).
 `mcp-server` and `tunnel-client` publish no ports and run on production; on
 `local` they are opt-in (`COMPOSE_PROFILES=chatgpt`). Setup and threat model:
 `docs/chatgpt-flashcard-export.md`.
-
-The backend is intentionally a single instance: the news scheduler
-(`AsyncIOScheduler`) runs in-process and is not safe to replicate
-without an external coordinator (see `news/scheduler.py` notes).
 
 ### 1.3 Lifespan & startup
 
@@ -84,11 +75,7 @@ without an external coordinator (see `news/scheduler.py` notes).
 1. Read `Settings` (Pydantic settings, `config.py`).
 2. Open one `AsyncSession` and call `bootstrap_admin` — idempotent
    create/refresh of the env-var bootstrap user.
-3. If `news_scheduler_enabled`, instantiate `NewsScheduler`, register a
-   job for every existing `NewsSubscription` row, and store it on
-   `app.state.news_scheduler`.
-4. Yield (serve traffic).
-5. On shutdown, gracefully stop the scheduler.
+3. Yield (serve traffic).
 
 Routers are mounted under `/api/v1`. OpenAPI is exposed at
 `/api/v1/docs`. The only non-prefixed route is `/health`.
@@ -99,7 +86,6 @@ Routers are mounted under `/api/v1`. OpenAPI is exposed at
 |----------------|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
 | Authentication | `auth/dependencies.py`                | Server-side opaque session id in an HttpOnly cookie. Resolved as a FastAPI dependency.                                                             |
 | CSRF           | `csrf.py` (`build_origin_csrf_middleware`) | Origin/Referer allow-list for state-mutating verbs. Layered on SameSite=Lax cookies.                                                          |
-| Egress safety  | `news/fetcher.py` (`SafeFetcher`)     | SSRF-guarded outbound HTTP for the news pipeline (DNS resolution check, redirect re-validation, body cap). Internal API does not use this.         |
 | Encryption     | `user_settings/crypto.py`             | Fernet-encrypted at rest for per-user API keys. Master key from `SETTINGS_ENCRYPTION_KEY`.                                                         |
 | Sessions       | `db.get_session`                      | Per-request `AsyncSession` with auto-commit on success / rollback on exception.                                                                    |
 
@@ -114,11 +100,8 @@ erDiagram
     User ||--o{ Session : "has"
     User ||--o{ Ticket : "owns"
     User ||--o| UserSettings : "configures"
-    User ||--o{ NewsSubscription : "owns"
-    User ||--o| NewsDigest : "has latest"
     User ||--o{ ModelCatalogCache : "caches"
     Ticket ||--o{ Ticket : "parent_of (SET NULL)"
-    NewsSubscription ||--o{ NewsPost : "contains"
 
     User {
         uuid id PK
@@ -156,37 +139,9 @@ erDiagram
         bool news_ai_enabled
         string news_ai_provider
         string news_ai_model
+        string news_ai_base_url
         bytes api_key_encrypted
-        text digest_prompt
         datetime updated_at
-    }
-
-    NewsSubscription {
-        uuid id PK
-        uuid owner_id FK
-        string name
-        string source_url UK
-        int max_articles
-        datetime last_fetched_at
-        text last_error
-        datetime created_at
-    }
-
-    NewsPost {
-        uuid id PK
-        uuid subscription_id FK
-        string url UK
-        string title
-        text excerpt
-        jsonb summary_bullets
-        datetime published_at
-        datetime fetched_at
-    }
-
-    NewsDigest {
-        uuid user_id PK
-        text content
-        datetime generated_at
     }
 
     ModelCatalogCache {
@@ -203,23 +158,20 @@ Field-level notes the diagram cannot express directly:
   `Ticket.priority` ∈ `{Low, Medium, High}`.
 - `Ticket.parent_id` is a self-FK with `ON DELETE SET NULL`.
 - Nullable columns: `Ticket.{description, due_at, resolved_at, archived_at, parent_id}`,
-  `UserSettings.{news_ai_provider, news_ai_model, api_key_encrypted, digest_prompt}`,
-  `NewsSubscription.{last_fetched_at, last_error}`,
-  `NewsPost.{excerpt, published_at}`.
-- `UserSettings.user_id`, `NewsDigest.user_id`, `ModelCatalogCache.user_id`
-  are simultaneously PK **and** FK to `User.id`.
-- `NewsSubscription.source_url` is unique per owner
-  (`UNIQUE(owner_id, source_url)`); `NewsPost.url` is unique per
-  subscription (`UNIQUE(subscription_id, url)`).
+  `UserSettings.{news_ai_provider, news_ai_model, news_ai_base_url, api_key_encrypted}`.
+- `UserSettings.user_id` and `ModelCatalogCache.user_id` are simultaneously
+  PK **and** FK to `User.id`.
+- The `news_ai_*` column names predate the removal of the news module and
+  are kept on purpose (ADR 0005): they configure flashcard answer
+  generation now.
 - `UserSettings.api_key_encrypted` stores Fernet ciphertext.
-- All FKs to `User.id` cascade on user delete; `NewsPost.subscription_id`
-  cascades on subscription delete.
+- All FKs to `User.id` cascade on user delete.
 
 Notes on cardinalities:
 
 - `Ticket.parent_id` is a self-FK with `ON DELETE SET NULL` — deleting
   a parent promotes children to roots rather than cascading.
-- `UserSettings`, `NewsDigest`: PK *is* `user_id`, so the relationship
+- `UserSettings`: PK *is* `user_id`, so the relationship
   is strict 1:0..1.
 - `ModelCatalogCache`: composite PK `(user_id, provider)`, so a user
   has at most one cache row per supported provider.
@@ -261,17 +213,7 @@ A ticket is "archived" when **either** `archived_at` is set explicitly
 rather than stored, so reopening a ticket automatically un-archives it
 and there is no second source of truth to keep in sync.
 
-### 2.6 News data flow
-
-A `NewsSubscription` is one URL the user wants polled. Its
-`max_articles` is the per-source top-K cap. The fetch pipeline emits
-new `NewsPost` rows for previously unseen URLs (deduped by
-`UNIQUE (subscription_id, url)`); summary bullets are stored as a JSONB
-array on the post itself.
-
-`NewsDigest` is a separate, free-form, cross-subscription summary
-generated on demand. There is **one row per user** (the digest table
-uses `user_id` as the PK); regenerating overwrites the previous content.
+### 2.6 Model catalog cache
 
 `ModelCatalogCache` holds a per-user, per-provider snapshot of the live
 `/models` listing, refreshed lazily with a 24h TTL.
@@ -306,24 +248,14 @@ productivity_system/
 │   ├── schemas.py     Pydantic request/response types
 │   ├── service.py     CRUD, paging cursor, archive predicate, parent validation
 │   └── router.py      /tickets endpoints
-├── news/
-│   ├── models.py      NewsSubscription, NewsPost, NewsDigest
-│   ├── schemas.py     API surface
-│   ├── service.py     CRUD on subscriptions/posts
-│   ├── fetcher.py     SafeFetcher (SSRF guard, redirect re-validation)
-│   ├── discovery.py   HTML → article-link extraction
-│   ├── extractor/     ArticleExtractor protocol + readability impl
-│   ├── summarizer/    Summarizer protocol + Claude/OpenAI/Null impls
-│   │   ├── factory.py build_summarizer(ResolvedAIConfig)
-│   │   ├── catalog.py live model-listing fetch + cache
-│   │   ├── generate.py free-form text generation for digests
-│   │   └── validate.py credential validation (used by Settings PATCH)
-│   ├── pipeline.py    run_subscription_fetch — one fetch cycle
-│   ├── scheduler.py   APScheduler glue (per-subscription job)
-│   ├── digest.py      cross-subscription digest service
-│   └── router.py      /news endpoints
+├── ai/
+│   ├── config.py      ResolvedAIConfig (provider, key, model, base_url)
+│   ├── models.py      per-provider model registry + defaults
+│   ├── catalog.py     live model-listing fetch + cache
+│   ├── catalog_cache.py ModelCatalogCache
+│   └── validate.py    credential validation (used by Settings PATCH)
 └── user_settings/
-    ├── models.py      UserSettings, ModelCatalogCache
+    ├── models.py      UserSettings
     ├── crypto.py      Fernet encrypt/decrypt
     ├── schemas.py     API surface
     ├── service.py     get_settings_view, upsert_settings, resolve_ai_config
@@ -334,9 +266,9 @@ productivity_system/
 
 `main.create_app` builds the FastAPI app, registers the CSRF middleware,
 wires the v1 router, and registers the lifespan handler (admin
-bootstrap + scheduler start/stop). `Settings` (pydantic-settings)
+bootstrap). `Settings` (pydantic-settings)
 reads everything from env (`DATABASE_URL`, `ADMIN_*`, cookie flags,
-`SETTINGS_ENCRYPTION_KEY`, news caps, AI provider/keys, CSRF origins).
+`SETTINGS_ENCRYPTION_KEY`, AI provider/keys, CSRF origins).
 `get_settings()` is `lru_cache`'d so the values are read once per
 process.
 
@@ -345,9 +277,7 @@ process.
 Lazily creates the async SQLAlchemy engine and session factory.
 `get_session` is the FastAPI dependency that yields an `AsyncSession`,
 **commits on clean return** and **rolls back on exception**. This is
-the single transaction boundary for HTTP-scoped writes; the news
-pipeline manages its own commits because it is invoked from a
-scheduler context too.
+the single transaction boundary for HTTP-scoped writes.
 
 ### 3.3 `auth`
 
@@ -404,28 +334,18 @@ The service layer enforces:
   `archived_at` and the auto threshold; un-archiving a terminal-state
   ticket also reopens it via `apply_transition`.
 
-### 3.5 `news`
+### 3.5 `ai`
 
-The news feature is the most layered subsystem. It splits cleanly into:
+Provider plumbing shared by the Settings page and flashcard answer
+generation, with no dependency on `user_settings`:
 
-| Layer        | Module                         | Concern                                                                                                |
-|--------------|--------------------------------|--------------------------------------------------------------------------------------------------------|
-| HTTP         | `router.py`                    | REST endpoints; manual refresh trigger; digest endpoints.                                              |
-| CRUD         | `service.py`                   | Owner-scoped CRUD on subscriptions/posts; uniqueness conflicts → `SubscriptionConflictError`.          |
-| Pipeline     | `pipeline.py`                  | `run_subscription_fetch`: home fetch → discover → diff → fan-out → persist. Per-article failures isolated. |
-| Scheduling   | `scheduler.py`                 | APScheduler `IntervalTrigger` per subscription; in-process; rebuilt from DB on startup.                |
-| Egress       | `fetcher.py`                   | Async HTTP client with SSRF guard (DNS resolution, IP-range deny-list, redirect re-validation, byte cap). |
-| Discovery    | `discovery.py`                 | HTML parsing for article-like anchors (BeautifulSoup + lxml).                                          |
-| Extraction   | `extractor/` (Protocol + impl) | HTML → `ExtractedArticle(title, text, excerpt, published_at)`. Default uses `readability-lxml`.        |
-| Summarization | `summarizer/` (Protocol)      | `Summarizer.summarize(title, text) -> list[str]` bullets. Implementations: `claude`, `openai`, `null`. |
-| Factory      | `summarizer/factory.py`        | Selects the implementation from a `ResolvedAIConfig`. Imports SDKs lazily.                             |
-| Catalog      | `summarizer/catalog.py`        | Per-user model-list cache (24h TTL), authenticated with the user's own key. Fallback to hardcoded registry. |
-| Validation   | `summarizer/validate.py`       | Probes the provider with the user's key on settings PATCH.                                             |
-| Digest       | `digest.py`                    | Cross-subscription prose generation via `summarizer/generate.py`. Persists single `NewsDigest` per user. |
-
-Per-article failures inside `_process_link` are swallowed (logged) so a
-single bad URL never fails the whole cycle. The home-page fetch is the
-**only** failure that is surfaced, via `subscription.last_error`.
+| Module             | Concern                                                                                                   |
+|--------------------|-----------------------------------------------------------------------------------------------------------|
+| `config.py`        | `ResolvedAIConfig`, the inputs every AI call works from.                                                  |
+| `models.py`        | Fallback model registry per provider and the default model; OpenAI reasoning-model parameters.           |
+| `catalog.py`       | Per-user model-list cache (24h TTL), authenticated with the user's own key. Fallback to the registry.     |
+| `catalog_cache.py` | The `model_catalog_cache` table.                                                                          |
+| `validate.py`      | Probes the provider with the user's key on settings PATCH.                                                |
 
 ### 3.6 `user_settings`
 
@@ -441,8 +361,8 @@ defaults. The two key APIs:
   the effective `(provider, api_key, model)` triple after applying the
   precedence rules: master switch first, then user provider override
   → env, key prefers user-stored, model is the user's stored value (if
-  any). Both the news pipeline and the digest service call this with
-  identical semantics so the UI's "AI status" matches what runs.
+  any). Flashcard answer generation calls this, so the UI's "AI status"
+  matches what runs.
 
 `crypto.py` wraps Fernet (AES-128-CBC + HMAC-SHA256). Master key from
 `SETTINGS_ENCRYPTION_KEY`; rotation invalidates stored ciphertexts (they
@@ -492,14 +412,9 @@ src/
 │   ├── StatusBadge / PriorityBadge / StatusActions / TicketCard
 │   ├── types.ts / dateUtils.ts
 │   └── *.test.tsx     Vitest + Testing Library
-├── news/
-│   ├── api.ts / queries.ts
-│   ├── NewsListPage / NewsDetailPage / NewsDigestPage
-│   ├── NewsCreateForm / NewsEditForm
-│   ├── types.ts / utils.ts
 └── settings/
     ├── api.ts / queries.ts
-    ├── SettingsPage   AI provider selection + API key entry + digest prompt
+    ├── SettingsPage   AI provider selection + API key entry
     └── types.ts
 ```
 
@@ -530,10 +445,9 @@ src/
   `useTransitionTicket` (detail page) or `useBoardTransitionTicket`
   (Kanban DnD). The latter is the only place the UI optimistically
   mutates a list cache.
-- **News ↔ Settings**: `NewsListPage` and `NewsDetailPage` show the
-  current `(ai_provider, ai_model)` returned by the news endpoints.
-  Those values come from the same `resolve_ai_config` the pipeline
-  uses, so what the UI shows matches what would run on a refresh.
+- **Flashcards ↔ Settings**: "Generate answer" on the flashcard form
+  uses the provider, key and model saved on the Settings page, through
+  the same `resolve_ai_config` the settings view reports.
 - **Settings**: model dropdown is populated from `available_models` on
   the settings response — populated by the catalog cache, refreshed
   lazily on this very GET.
@@ -564,41 +478,7 @@ Browser ── GET /api/v1/tickets ──► tickets.router.list_tickets_endpoin
 Browser ◄── 200 [{ticket}, ...]
 ```
 
-### 5.3 News refresh (manual)
-
-```
-Browser ── POST /api/v1/news/subscriptions/{id}/refresh
-       └─► news.router.refresh_subscription_endpoint
-              • get_subscription (owner-scoped)
-              • get_or_none(user_settings) → resolve_ai_config
-              • build_summarizer(config) (NullSummarizer when no key)
-              • SafeFetcher(...) async with
-              • run_subscription_fetch():
-                  1. fetch source_url (SSRF-guarded)
-                  2. discover_article_links → top-K
-                  3. diff vs persisted urls
-                  4. for each new link, bounded concurrency:
-                       fetch → extract → summarize → NewsPost
-                  5. update last_fetched_at / last_error → COMMIT
-              • return FetchOutcome(new, skipped, error)
-```
-
-### 5.4 News scheduled fetch
-
-```
-APScheduler  ── interval (default 24h) ──► NewsScheduler._run_job(sub_id)
-   • open a fresh AsyncSession (its own scope, not request-scoped)
-   • get subscription, resolve user's AI config
-   • run_subscription_fetch(...) — same body as the manual flow
-   • log outcome
-```
-
-The scheduler is rebuilt at startup from the DB (`register_existing`),
-so subscription create/delete during runtime updates the scheduler
-in-process via `register_subscription` / `unregister_subscription`
-called from the router.
-
-### 5.5 Settings PATCH (with credential validation)
+### 5.3 Settings PATCH (with credential validation)
 
 ```
 Browser ── PATCH /api/v1/user/settings {provider, api_key, ...}
@@ -635,6 +515,12 @@ The current chain (newest last):
 7. `0007_tickets_archived_at` — `archived_at`
 8. `0008_news_topk_digest` — per-subscription `max_articles`, news_digests
 9. `0009_model_catalog_cache` — `model_catalog_cache`
+10. `0010_flashcards` — flashcards
+11. `0011_flashcard_tags_and_reviews` — flashcard tags, flashcard_reviews
+12. `0012_user_settings_base_url` — `news_ai_base_url`
+13. `0013_api_tokens_imports` — api_tokens, flashcard_imports
+14. `0014_drop_news` — drops news_subscriptions, news_posts, news_digests
+    and `user_settings.digest_prompt` (the news module was removed)
 
 ---
 
@@ -654,12 +540,6 @@ The current chain (newest last):
 - **At-rest secrets**: per-user API keys encrypted with Fernet. Master
   key in env (`SETTINGS_ENCRYPTION_KEY`). DB compromise without the
   master key does not yield plaintext credentials.
-- **Egress (news)**: `SafeFetcher` rejects non-HTTP(S) schemes,
-  loopback/private/link-local/multicast/cloud-metadata IPs, and
-  re-validates every redirect target. Body capped (`news_http_max_bytes`)
-  to prevent slow-loris/amplification. Residual DNS-rebinding window is
-  documented in `news/fetcher.py` and accepted for the single-user
-  threat model.
 - **Information leakage**: not-found / not-owned both return 404 (never
   403 with row metadata). Login uses `fake_verify` to equalize timing
   between unknown user and bad password.
@@ -689,8 +569,7 @@ The places designed to be extended:
 
 | Extension                     | Where                                                                |
 |-------------------------------|----------------------------------------------------------------------|
-| New AI provider               | Implement `Summarizer` Protocol; register in `summarizer/factory.py`; add to `MODELS_BY_PROVIDER` and `summarizer/catalog.py`. |
-| Alternate article extractor   | Implement `ArticleExtractor` Protocol; pass to `NewsScheduler` / pipeline. |
+| New AI provider               | Add to `AIProvider` in `config.py`, `MODELS_BY_PROVIDER` in `ai/models.py`, `ai/catalog.py`, `ai/validate.py`, and a branch in `flashcards/answer_generator.py`. |
 | New ticket field              | Add to `Ticket` model + migration → schemas → service params → router → frontend types/forms. |
 | Additional lifecycle status   | Extend `TicketStatus` and `_TRANSITIONS` in `tickets/lifecycle.py` (single source of truth). |
 | Additional CSRF origins       | `CSRF_ALLOWED_ORIGINS` env var (comma-separated or JSON list).        |

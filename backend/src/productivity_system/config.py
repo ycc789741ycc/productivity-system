@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-NewsAIProvider = Literal["claude", "openai", "vllm", "none"]
+AIProvider = Literal["claude", "openai", "vllm", "none"]
 LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
 _DEFAULT_CSRF_ORIGINS: tuple[str, ...] = (
@@ -56,24 +56,14 @@ class Settings(BaseSettings):
         default_factory=lambda: list(_DEFAULT_CSRF_ORIGINS)
     )
 
-    # --- News module ----------------------------------------------------
-    # Provider for AI-generated post summaries. "none" disables summarization
-    # (posts are still discovered and persisted with empty bullet lists).
-    news_ai_provider: NewsAIProvider = "none"
+    # --- AI provider ----------------------------------------------------
+    # Server-wide default provider for flashcard answer generation; users can
+    # override it in Settings. "none" disables AI. The ``news_`` prefix is
+    # historical (the removed news module introduced it) and is kept so
+    # existing ``.env`` files keep working.
+    news_ai_provider: AIProvider = "none"
     anthropic_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
-
-    # Caps on outbound HTTP fetched from user-supplied URLs.
-    news_http_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
-    news_http_max_bytes: int = Field(default=5_000_000, gt=0, le=50_000_000)
-    news_fetch_max_articles: int = Field(default=20, ge=1, le=200)
-    news_fetch_concurrency: int = Field(default=4, ge=1, le=16)
-
-    news_fetch_interval_hours: int = Field(default=24, ge=1, le=168)
-    # Set false to skip starting the in-process APScheduler (useful for tests
-    # and when running under an external cron). The /refresh endpoint stays
-    # available regardless.
-    news_scheduler_enabled: bool = True
 
     # --- User settings encryption --------------------------------------
     # Fernet key (urlsafe base64-encoded 32-byte secret) used to encrypt

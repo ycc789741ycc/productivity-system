@@ -28,12 +28,6 @@ export function AppShell() {
                 Tickets
               </NavLink>
               <NavLink
-                to="/news"
-                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
-              >
-                News
-              </NavLink>
-              <NavLink
                 to="/flashcards"
                 className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
               >

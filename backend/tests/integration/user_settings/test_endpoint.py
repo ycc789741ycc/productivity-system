@@ -10,7 +10,7 @@ from __future__ import annotations
 import respx
 from httpx import AsyncClient, Response
 
-from productivity_system.news.summarizer.models import DEFAULT_MODEL_BY_PROVIDER
+from productivity_system.ai.models import DEFAULT_MODEL_BY_PROVIDER
 
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"
@@ -123,7 +123,7 @@ async def test_disabling_short_circuits_resolution(authed_client: AsyncClient) -
 
 
 async def test_patch_with_provider_none_does_not_validate(authed_client: AsyncClient) -> None:
-    """No HTTP call should be needed when summarization is disabled."""
+    """No HTTP call should be needed when AI is disabled."""
     resp = await authed_client.patch(
         "/api/v1/user/settings",
         json={"news_ai_provider": "none"},
@@ -269,3 +269,16 @@ async def test_get_never_echoes_full_key(authed_client: AsyncClient) -> None:
     body = (await authed_client.get("/api/v1/user/settings")).json()
     assert full_key not in str(body)
     assert "api_key" not in body
+
+
+async def test_digest_prompt_is_gone_with_the_news_module(authed_client: AsyncClient) -> None:
+    read = await authed_client.get("/api/v1/user/settings")
+    assert "digest_prompt" not in read.json()
+    # The update schema forbids unknown fields, so a stale client is told.
+    resp = await authed_client.patch("/api/v1/user/settings", json={"digest_prompt": "x"})
+    assert resp.status_code == 422
+
+
+async def test_news_routes_are_gone(authed_client: AsyncClient) -> None:
+    for path in ("/api/v1/news/subscriptions", "/api/v1/news/digest"):
+        assert (await authed_client.get(path)).status_code == 404

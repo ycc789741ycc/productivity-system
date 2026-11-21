@@ -1,10 +1,10 @@
-"""Unit tests for the model registry helpers in ``news.summarizer.models``."""
+"""Unit tests for the model registry helpers in ``ai.models``."""
 
 from __future__ import annotations
 
 import pytest
 
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.models import (
     DEFAULT_MODEL_BY_PROVIDER,
     OPENAI_REASONING_TOKEN_HEADROOM,
     get_effective_model,

@@ -15,7 +15,6 @@ export interface UserSettings {
   available_models: Partial<Record<Exclude<ProviderChoice, "none">, string[]>>;
   // Model each provider uses when news_ai_model is unset.
   default_models: Partial<Record<CatalogProvider, string>>;
-  digest_prompt: string | null;
   updated_at: string | null;
 }
 
@@ -25,7 +24,6 @@ export interface UserSettingsUpdate {
   news_ai_model?: string | null;
   news_ai_base_url?: string | null;
   api_key?: string;
-  digest_prompt?: string;
 }
 
 export interface ProviderModelsRequest {

@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from productivity_system.user_settings.service import ResolvedAIConfig
+from productivity_system.ai.config import ResolvedAIConfig
 
 logger = logging.getLogger(__name__)
 

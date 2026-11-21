@@ -32,9 +32,6 @@ def _env(_postgres: PostgresContainer) -> Iterator[None]:
         "COOKIE_SECURE": "false",
         "ENVIRONMENT": "test",
         "SESSION_COOKIE_NAME": "tk_session",
-        # Don't start an in-process scheduler during tests; news tests drive
-        # the pipeline directly through the /refresh endpoint.
-        "NEWS_SCHEDULER_ENABLED": "false",
         # Fixed Fernet key so tests are deterministic.
         "SETTINGS_ENCRYPTION_KEY": "50Nk6V3WuLw3c0_ufMKIByuqWorowRbN7j9HdNHrlXo=",
     }
@@ -99,8 +96,7 @@ async def _truncate(_engine: AsyncEngine) -> AsyncIterator[None]:
     async with factory() as db:
         await db.execute(
             text(
-                "TRUNCATE TABLE model_catalog_cache, news_digests, user_settings, "
-                "news_posts, news_subscriptions, tickets, "
+                "TRUNCATE TABLE model_catalog_cache, user_settings, tickets, "
                 "flashcard_reviews, flashcard_imports, flashcards, api_tokens, sessions"
             )
         )

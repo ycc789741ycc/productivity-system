@@ -10,11 +10,11 @@ from __future__ import annotations
 import pytest
 from pydantic import SecretStr
 
+from productivity_system.ai.config import ResolvedAIConfig
 from productivity_system.flashcards.answer_generator import (
     AnswerGenerationError,
     generate_answer,
 )
-from productivity_system.user_settings.service import ResolvedAIConfig
 
 
 async def test_empty_front_raises() -> None:

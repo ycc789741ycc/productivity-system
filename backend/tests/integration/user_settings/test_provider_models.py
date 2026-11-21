@@ -16,7 +16,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.models import (
     CLAUDE_MODELS,
     DEFAULT_MODEL_BY_PROVIDER,
     OPENAI_MODELS,

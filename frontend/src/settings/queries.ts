@@ -47,9 +47,6 @@ export function useUpdateUserSettings() {
     mutationFn: updateUserSettings,
     onSuccess: (settings) => {
       qc.setQueryData<UserSettings>(SETTINGS_KEY, settings);
-      // The news pages render an "AI provider" notice that depends on the
-      // server's view of the effective provider — invalidate to refresh.
-      void qc.invalidateQueries({ queryKey: ["news"] });
       // A saved key or provider changes which list the server returns.
       void qc.invalidateQueries({ queryKey: PROVIDER_MODELS_KEY });
     },

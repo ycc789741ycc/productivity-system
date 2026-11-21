@@ -37,7 +37,6 @@ _DATE_FORMAT = "%Y-%m-%dT%H:%M:%S%z"
 #   sqlalchemy.*/asyncpg — echo full SQL including bound parameter values
 #   httpx / httpcore     — log outbound request lines including query strings
 #   anthropic / openai   — DEBUG includes request headers (Authorization: Bearer)
-#   apscheduler          — per-job noise; news.scheduler logs what matters
 #   watchfiles           — under --reload, DEBUG logs every filesystem event
 #   multipart            — DEBUG dumps request body fragments
 _THIRD_PARTY_LEVELS: dict[str, str] = {
@@ -48,7 +47,6 @@ _THIRD_PARTY_LEVELS: dict[str, str] = {
     "httpcore": "WARNING",
     "anthropic": "WARNING",
     "openai": "WARNING",
-    "apscheduler": "WARNING",
     "watchfiles": "WARNING",
     "multipart": "WARNING",
 }

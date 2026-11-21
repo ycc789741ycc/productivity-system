@@ -4,14 +4,14 @@ The router exposes a single PATCH endpoint that accepts a payload and
 calls ``upsert_settings``. Reading goes through ``get_settings_view``
 which returns a struct safe to send to the client (no plaintext key).
 
-The summarizer pipeline calls ``resolve_ai_config`` to get the
+Flashcard answer generation calls ``resolve_ai_config`` to get the
 effective ``(provider, key, model)`` triple after applying user → env
-precedence — that's the only contract the news module depends on.
+precedence — that's the only contract its callers depend on.
 
 A single ``api_key_encrypted`` column carries the credential for
 whichever provider is currently selected; switching providers replaces
 the key. ``news_ai_model`` is an optional override scoped to the chosen
-provider; the registry in ``news.summarizer.models`` is the source of
+provider; the registry in ``ai.models`` is the source of
 truth for which models are valid.
 """
 
@@ -19,31 +19,32 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
 
 from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from productivity_system.config import NewsAIProvider, Settings
-from productivity_system.news.summarizer.catalog import (
+from productivity_system.ai.catalog import (
     ModelCatalog,
     get_fallback_models,
     get_models_by_provider,
     get_models_for_user,
     get_models_with_unsaved_key,
 )
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.catalog_cache import ModelCatalogCache
+from productivity_system.ai.config import ResolvedAIConfig
+from productivity_system.ai.models import (
     DEFAULT_MODEL_BY_PROVIDER,
     MODELS_BY_PROVIDER,
     get_effective_model,
 )
+from productivity_system.config import AIProvider, Settings
 from productivity_system.user_settings.crypto import (
     CryptoError,
     decrypt_secret,
     encrypt_secret,
 )
-from productivity_system.user_settings.models import ModelCatalogCache, UserSettings
+from productivity_system.user_settings.models import UserSettings
 from productivity_system.user_settings.schemas import (
     CatalogProvider,
     ProviderModelsRead,
@@ -51,17 +52,6 @@ from productivity_system.user_settings.schemas import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class ResolvedAIConfig:
-    """Final summarizer inputs after env + user-override resolution."""
-
-    provider: NewsAIProvider
-    api_key: SecretStr | None  # None means: fall through to NullSummarizer
-    model: str | None  # None when provider is "none"; concrete model otherwise
-    # Only set (and only meaningful) when provider == "vllm".
-    base_url: str | None = None
 
 
 async def get_or_none(db: AsyncSession, user_id: uuid.UUID) -> UserSettings | None:
@@ -166,7 +156,6 @@ async def get_settings_view(
         api_key_last4=_last4(api_plain),
         available_models=available_models,
         default_models=dict(DEFAULT_MODEL_BY_PROVIDER),
-        digest_prompt=row.digest_prompt if row else None,
         updated_at=row.updated_at if row else None,
     )
 
@@ -190,7 +179,7 @@ async def get_provider_models_view(
     """Return ``provider``'s model list for the settings dropdown.
 
     With ``unsaved_api_key`` (typed but not saved), look it up live and
-    leave the cache alone. Otherwise use the key the summarizer would use
+    leave the cache alone. Otherwise use the key an AI call would use
     for that provider — the user's saved key if it belongs to it, else
     the server's env key — through the per-user cache.
     """
@@ -281,13 +270,6 @@ async def upsert_settings(
         # against the previous one.
         await _invalidate_model_catalog(db, user_id)
 
-    if "digest_prompt" in payload:
-        raw_prompt = payload["digest_prompt"]
-        # None or "" clears the override — fall back to the built-in default.
-        row.digest_prompt = (
-            raw_prompt.strip() if isinstance(raw_prompt, str) and raw_prompt.strip() else None
-        )
-
     await db.flush()
     await db.refresh(row)
     return row
@@ -313,7 +295,7 @@ def resolve_ai_config(settings: Settings, user_settings: UserSettings | None) ->
 
     user_provider: str | None = user_settings.news_ai_provider if user_settings else None
     if user_provider in {"claude", "openai", "vllm", "none"}:
-        provider: NewsAIProvider = user_provider  # type: ignore[assignment]
+        provider: AIProvider = user_provider  # type: ignore[assignment]
     else:
         provider = settings.news_ai_provider
 
