@@ -2,6 +2,7 @@ import { useDroppable } from "@dnd-kit/core";
 
 import { Icon } from "../Icon";
 import { DraggableTicketCard } from "./DraggableTicketCard";
+import { formatHours, getEstimatedHours } from "./estimate";
 import type { SubtaskProgress } from "./TicketCard";
 import type { Ticket, TicketStatus } from "./types";
 
@@ -45,6 +46,7 @@ export function KanbanColumn({
     .filter(Boolean)
     .join(" ");
   const hint = HINTS[status];
+  const hours = getEstimatedHours(tickets);
 
   return (
     <section className={className} aria-label={`${status} (${tickets.length})`}>
@@ -52,6 +54,11 @@ export function KanbanColumn({
         <span className={`status-dot status-dot-${status.toLowerCase()}`} aria-hidden="true" />
         <h2>{status}</h2>
         <span className="kanban-column-count">{tickets.length}</span>
+        {hours > 0 ? (
+          <span className="kanban-column-hours" title="Estimated hours in this column">
+            {formatHours(hours)}
+          </span>
+        ) : null}
         {onAdd ? (
           <button
             type="button"

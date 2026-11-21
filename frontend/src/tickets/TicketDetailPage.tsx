@@ -15,6 +15,7 @@ import {
   useTicketList,
 } from "./queries";
 import { isTerminal } from "./types";
+import { formatHours, getEstimatedHours } from "./estimate";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -58,6 +59,8 @@ export function TicketDetailPage() {
   const parent = t.parent_id ? (all.data?.items.find((x) => x.id === t.parent_id) ?? null) : null;
   const children = all.data?.items.filter((x) => x.parent_id === t.id) ?? [];
   const childrenDone = children.filter((c) => isTerminal(c.status)).length;
+  const childrenHours = getEstimatedHours(children);
+  const childrenDoneHours = getEstimatedHours(children.filter((c) => c.status === "Done"));
   const titles = new Map((all.data?.items ?? []).map((x) => [x.id, x.title]));
   const history = events.data?.items ?? [];
 
@@ -115,6 +118,9 @@ export function TicketDetailPage() {
                   <>
                     <span className="muted" style={{ fontSize: 12 }}>
                       {childrenDone} of {children.length} resolved
+                      {childrenHours > 0
+                        ? ` · ${formatHours(childrenDoneHours)} of ${formatHours(childrenHours)} done`
+                        : null}
                     </span>
                     <div className="progress" aria-hidden="true">
                       <div

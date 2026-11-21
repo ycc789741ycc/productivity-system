@@ -39,6 +39,7 @@ Rules:
 - `priority` (e.g. `Low` / `Medium` / `High`)
 - `parent_id` (nullable; null = root). Owner must match; cycles rejected.
 - `start_at` (required, defaults to `now()` server-side); `due_at` (nullable). Drives the Gantt timeline; independent of the status lifecycle.
+- `estimate_minutes` (nullable; one of 30, 60, 120, 240, 480, 960, shown as ½–16 hours). Feeds the Progress page with the user's `weekly_capacity_hours` (ADR 0006).
 - `created_at`, `updated_at` (server-managed)
 - `resolved_at` (nullable; set when entering `Done`/`Failed`, cleared on reopen)
 
@@ -62,6 +63,7 @@ Rules:
 6. Transition a ticket's status, validated against the lifecycle rules above.
 7. Delete a ticket (with confirmation); children are promoted to root via FK `ON DELETE SET NULL`.
 8. Visualize the same data two ways: a Kanban board grouped by status (drag-and-drop transitions) and a Gantt chart with parent → child dependency arrows.
+9. Review a week or month on the Progress page (`GET /api/v1/tickets/stats`), in ticket counts and estimated hours against a weekly capacity.
 
 ### Out of scope for the initial version
 

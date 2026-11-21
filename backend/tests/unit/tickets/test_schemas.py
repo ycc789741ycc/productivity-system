@@ -53,3 +53,21 @@ def test_update_allows_null_description() -> None:
     u = TicketUpdate.model_validate({"description": None})
     assert u.description is None
     assert u.model_dump(exclude_unset=True) == {"description": None}
+
+
+@pytest.mark.parametrize("minutes", [30, 60, 120, 240, 480, 960])
+def test_create_accepts_each_estimate_size(minutes: int) -> None:
+    assert TicketCreate(title="x", estimate_minutes=minutes).estimate_minutes == minutes
+
+
+@pytest.mark.parametrize("minutes", [0, 45, 90, 1920, -30])
+def test_estimate_outside_the_sizes_is_rejected(minutes: int) -> None:
+    with pytest.raises(ValidationError):
+        TicketCreate(title="x", estimate_minutes=minutes)
+    with pytest.raises(ValidationError):
+        TicketUpdate(estimate_minutes=minutes)
+
+
+def test_update_null_estimate_clears_it() -> None:
+    u = TicketUpdate.model_validate({"estimate_minutes": None})
+    assert u.model_dump(exclude_unset=True) == {"estimate_minutes": None}

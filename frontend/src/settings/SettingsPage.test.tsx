@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../test/utils";
 import { SettingsPage } from "./SettingsPage";
 import type { ProviderModels, ProviderModelsRequest } from "./types";
+import { makeTicketStats } from "../test/ticketStats";
 
 const fetchMock = vi.fn();
 
@@ -45,6 +46,7 @@ const SETTINGS_NO_KEY = {
   api_key_last4: null,
   available_models: FALLBACK_MODELS,
   default_models: DEFAULT_MODELS,
+  weekly_capacity_hours: null,
   updated_at: null,
 };
 
@@ -74,6 +76,9 @@ function mockApi({ settings, patch, models = fallbackModels }: ApiMocks) {
     }
     // The API tokens and account sections on the same page; covered elsewhere.
     if (url === "/api/v1/api-tokens" && method === "GET") return jsonResponse({ items: [] });
+    if (url.startsWith("/api/v1/tickets/stats") && method === "GET") {
+      return jsonResponse(makeTicketStats());
+    }
     if (url === "/api/v1/sessions/current" && method === "GET") return jsonResponse(SESSION);
     if (url === MODELS_URL && method === "POST") {
       return jsonResponse(models(JSON.parse(init?.body as string) as ProviderModelsRequest));

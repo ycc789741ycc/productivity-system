@@ -230,6 +230,7 @@ async def create_ticket(
     parent_id: uuid.UUID | None = None,
     start_at: datetime | None = None,
     due_at: datetime | None = None,
+    estimate_minutes: int | None = None,
 ) -> Ticket:
     if parent_id is not None:
         await _validate_owned_parent(db, owner_id, parent_id)
@@ -241,6 +242,7 @@ async def create_ticket(
         "priority": priority,
         "parent_id": parent_id,
         "due_at": due_at,
+        "estimate_minutes": estimate_minutes,
     }
     if start_at is not None:
         kwargs["start_at"] = start_at
@@ -279,6 +281,8 @@ async def update_ticket(
     start_at: datetime | None = None,
     due_at: datetime | None = None,
     due_at_provided: bool = False,
+    estimate_minutes: int | None = None,
+    estimate_minutes_provided: bool = False,
 ) -> Ticket:
     before = _tracked_values(ticket)
     if title is not None:
@@ -291,6 +295,8 @@ async def update_ticket(
         ticket.start_at = start_at
     if due_at_provided:
         ticket.due_at = due_at
+    if estimate_minutes_provided:
+        ticket.estimate_minutes = estimate_minutes
     if parent_id_provided:
         if parent_id is None:
             ticket.parent_id = None

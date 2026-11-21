@@ -30,6 +30,7 @@ const ticket: Ticket = {
   updated_at: "2026-11-18T00:00:00Z",
   resolved_at: null,
   archived_at: null,
+  estimate_minutes: null,
 };
 
 const parent: Ticket = { ...ticket, id: "p1", title: "Flashcard v2", due_at: null };

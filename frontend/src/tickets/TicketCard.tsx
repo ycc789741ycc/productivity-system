@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
 import { formatShortDate, isPastDue } from "./dateUtils";
+import { formatEstimate } from "./estimate";
 import { PriorityBadge } from "./PriorityBadge";
 import { isTerminal, type Ticket } from "./types";
 
@@ -33,6 +34,11 @@ export function TicketCard({ ticket, parentTitle, subtasks, now = new Date() }: 
               <Icon name="clock" size={12} />
               {overdue ? "Overdue · " : "Due "}
               {formatShortDate(ticket.due_at)}
+            </span>
+          ) : null}
+          {ticket.estimate_minutes !== null ? (
+            <span className="estimate-badge" title="Estimate">
+              {formatEstimate(ticket.estimate_minutes)}
             </span>
           ) : null}
           {subtasks && subtasks.total > 0 ? (
