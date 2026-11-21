@@ -92,9 +92,7 @@ async def test_tags_update_replaces_all(authed_client: AsyncClient) -> None:
     )
     card_id = r.json()["id"]
 
-    upd = await authed_client.patch(
-        f"{API}/flashcards/{card_id}", json={"tags": ["new1", "new2"]}
-    )
+    upd = await authed_client.patch(f"{API}/flashcards/{card_id}", json={"tags": ["new1", "new2"]})
     assert upd.status_code == 200
     assert sorted(upd.json()["tags"]) == ["new1", "new2"]
 

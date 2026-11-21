@@ -5,8 +5,8 @@ import uuid
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
+from productivity_system.ai.models import DEFAULT_MODEL_BY_PROVIDER
 from productivity_system.config import Settings
-from productivity_system.news.summarizer.models import DEFAULT_MODEL_BY_PROVIDER
 from productivity_system.user_settings.crypto import encrypt_secret
 from productivity_system.user_settings.models import UserSettings
 from productivity_system.user_settings.service import resolve_ai_config
@@ -44,7 +44,7 @@ def test_user_provider_overrides_env_provider() -> None:
     assert config.api_key.get_secret_value() == "user-openai-key"
 
 
-def test_explicit_user_none_disables_summarization_even_when_env_is_set() -> None:
+def test_explicit_user_none_disables_ai_even_when_env_is_set() -> None:
     settings = _make_settings(news_ai_provider="claude", anthropic_api_key=SecretStr("env-key"))
     user_row = UserSettings(user_id=uuid.uuid4(), news_ai_provider="none")
     config = resolve_ai_config(settings, user_row)

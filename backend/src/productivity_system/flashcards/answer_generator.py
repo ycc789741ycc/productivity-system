@@ -1,11 +1,9 @@
 """Generate a flashcard answer from its front prompt using the user's AI config.
 
-Reuses the existing ``ResolvedAIConfig`` (provider + api_key + model)
-that the news summarizer already plumbs through ``user_settings``. The
-news pipeline swallows transient failures because summaries are
-incidental to the article; here the call is interactive (the user
-clicked a button), so failures are raised as ``AnswerGenerationError``
-for the router to translate into a 4xx with a clear message.
+Uses the ``ResolvedAIConfig`` (provider + api_key + model) that
+``user_settings`` resolves. The call is interactive (the user clicked a
+button), so failures are raised as ``AnswerGenerationError`` for the
+router to translate into a 4xx with a clear message.
 
 The system prompt is kept tight — flashcards work best with terse,
 self-contained answers; we explicitly tell the model not to restate
@@ -21,11 +19,11 @@ from anthropic import AsyncAnthropic
 from openai import APIError as OpenAIAPIError
 from openai import AsyncOpenAI
 
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.config import ResolvedAIConfig
+from productivity_system.ai.models import (
     DEFAULT_MODEL_BY_PROVIDER,
     get_openai_chat_params,
 )
-from productivity_system.user_settings.service import ResolvedAIConfig
 
 logger = logging.getLogger(__name__)
 

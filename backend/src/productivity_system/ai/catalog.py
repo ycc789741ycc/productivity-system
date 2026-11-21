@@ -30,12 +30,12 @@ from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from productivity_system.news.summarizer.models import (
+from productivity_system.ai.catalog_cache import ModelCatalogCache
+from productivity_system.ai.models import (
     DEFAULT_MODEL_BY_PROVIDER,
     MODELS_BY_PROVIDER,
     is_model_for_provider,
 )
-from productivity_system.user_settings.models import ModelCatalogCache
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ CatalogSource = Literal["live", "cache", "fallback"]
 
 # ``/models`` also returns audio, realtime, image, embedding, moderation,
 # search and Responses-only (``-pro``, codex, computer-use, deep-research)
-# models, none of which the summarizer can call through Chat Completions.
+# models, none of which the app can call through Chat Completions.
 # Matched against the id's ``-``-separated parts, so ``gpt-4o-mini-tts``
 # is dropped but ``gpt-6-luna`` is not.
 _OPENAI_NON_CHAT_PARTS: frozenset[str] = frozenset(
@@ -206,7 +206,7 @@ async def get_live_models(provider: str, api_key: str) -> list[str]:
     """Fetch and rank ``provider``'s live list.
 
     Raises ``ModelCatalogFetchError`` when the call fails or yields no
-    model the summarizer can use.
+    model the app can use.
     """
     if provider == "claude":
         entries = await _fetch_claude_models(api_key)

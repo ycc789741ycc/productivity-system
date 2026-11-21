@@ -149,7 +149,7 @@ async def generate_answer_endpoint(
 ) -> GenerateAnswerResponse:
     """Produce an AI-generated back face for a given front.
 
-    Uses the same provider/key resolution as news summarization. Errors
+    Uses the provider/key resolution from ``user_settings``. Errors
     from the AI layer become 400s with the message — the create form
     surfaces them inline so the user can either fix Settings or fall
     back to typing their own answer.

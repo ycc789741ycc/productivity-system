@@ -1,6 +1,6 @@
 """Single source of truth for which models are valid per provider.
 
-Both the summarizer implementations and the API surface that the
+Both the AI callers (flashcard answer generation) and the API surface that the
 frontend dropdown reads come from this module — keeping them in sync
 prevents the UI from offering a model the runtime can't use (or vice
 versa). Each tuple is ordered with the recommended default first.
@@ -23,8 +23,8 @@ CLAUDE_MODELS: tuple[str, ...] = (
     "claude-opus-5-5",
 )
 
-# Cheapest current tier first: summaries and digests are high-volume,
-# short-output work. Lineup per developers.openai.com/api/docs/models.
+# Cheapest current tier first: flashcard answers are short-output work.
+# Lineup per developers.openai.com/api/docs/models.
 OPENAI_MODELS: tuple[str, ...] = (
     "gpt-6-luna",
     "gpt-6.1-terra",

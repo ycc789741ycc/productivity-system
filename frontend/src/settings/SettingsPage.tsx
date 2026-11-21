@@ -162,7 +162,7 @@ export function SettingsPage() {
       { news_ai_enabled: !enabled },
       {
         onSuccess: () => {
-          setStatusMessage(enabled ? "AI summaries disabled." : "AI summaries enabled.");
+          setStatusMessage(enabled ? "AI disabled." : "AI enabled.");
         },
       },
     );
@@ -179,7 +179,7 @@ export function SettingsPage() {
           <h2>AI configuration</h2>
           <span
             className={enabled ? "badge badge-done" : "badge badge-failed"}
-            aria-label={enabled ? "AI summaries enabled" : "AI summaries disabled"}
+            aria-label={enabled ? "AI enabled" : "AI disabled"}
           >
             {enabled ? "Enabled" : "Disabled"}
           </span>
@@ -212,10 +212,10 @@ export function SettingsPage() {
         </dl>
 
         <p className="muted">
-          Choose which model summarizes news posts for you. Per-user values override the server's
-          defaults. Saving runs a quick test call against the provider — your settings are persisted
-          only if it succeeds. Use the {enabled ? "Disable" : "Enable"} button above to toggle the
-          feature without losing your configuration.
+          Choose which model generates flashcard answers for you. Per-user values override the
+          server's defaults. Saving runs a quick test call against the provider — your settings are
+          persisted only if it succeeds. Use the {enabled ? "Disable" : "Enable"} button above to
+          toggle the feature without losing your configuration.
         </p>
 
         <fieldset disabled={!enabled} className="settings-fieldset" aria-disabled={!enabled}>

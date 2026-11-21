@@ -79,7 +79,6 @@ async def test_token_reaches_only_its_two_routes(authed_client: AsyncClient) -> 
         await bot.delete(f"{API}/flashcards/{card_id}", headers=headers),
         await bot.get(f"{API}/tickets", headers=headers),
         await bot.get(f"{API}/user/settings", headers=headers),
-        await bot.get(f"{API}/news/subscriptions", headers=headers),
         await bot.get(f"{API}/sessions/current", headers=headers),
     ]
     assert [r.status_code for r in refused] == [401] * len(refused)

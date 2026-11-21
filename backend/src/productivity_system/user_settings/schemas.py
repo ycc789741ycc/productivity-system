@@ -25,9 +25,9 @@ CatalogProvider = Literal["claude", "openai"]
 class UserSettingsRead(BaseModel):
     """Public view of settings — never returns the actual API key bytes.
 
-    ``news_ai_enabled`` is the master switch; when False, summarization is
-    off regardless of provider/key. ``effective_provider`` is what the
-    news pipeline will use right now (``"none"`` when disabled), after
+    ``news_ai_enabled`` is the master switch; when False, AI features are
+    off regardless of provider/key. ``effective_provider`` is what
+    flashcard answer generation will use right now (``"none"`` when disabled), after
     applying user → env precedence. ``effective_model`` is the model the
     pipeline will use given the resolved provider; ``None`` when
     ``effective_provider`` is ``"none"``. ``available_models`` lists the
@@ -49,10 +49,6 @@ class UserSettingsRead(BaseModel):
     api_key_last4: str | None
     available_models: dict[str, list[str]]
     default_models: dict[str, str]
-    # User-tuned digest prompt; ``None`` when the user hasn't overridden
-    # the built-in default. The News digest page can fetch the actual
-    # default text via /api/v1/news/digest/default-prompt.
-    digest_prompt: str | None
     updated_at: datetime | None
 
 
@@ -67,9 +63,6 @@ class UserSettingsUpdate(BaseModel):
     # Endpoint for the "vllm" provider. None/"" clears it back to unset.
     news_ai_base_url: str | None = Field(default=None, max_length=512)
     api_key: str | None = Field(default=None, max_length=512)
-    # Empty string clears the override (back to default). Cap matches a
-    # generous prompt size; UI should enforce something smaller.
-    digest_prompt: str | None = Field(default=None, max_length=4000)
 
     @field_validator("news_ai_base_url")
     @classmethod

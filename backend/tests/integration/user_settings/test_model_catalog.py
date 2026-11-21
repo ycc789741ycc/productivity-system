@@ -17,7 +17,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from productivity_system.news.summarizer.models import CLAUDE_MODELS, OPENAI_MODELS
+from productivity_system.ai.models import CLAUDE_MODELS, OPENAI_MODELS
 
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
 OPENAI_MODELS_URL = "https://api.openai.com/v1/models"

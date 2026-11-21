@@ -5,11 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from productivity_system.ai.validate import validate_credentials
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.config import Settings, get_settings
 from productivity_system.db import get_session
-from productivity_system.news.summarizer.validate import validate_credentials
 from productivity_system.user_settings.schemas import (
     ProviderModelsRead,
     ProviderModelsRequest,
@@ -60,8 +60,8 @@ async def update_user_settings(
 
     Pure model-only changes skip validation: the key was already
     authenticated when it was first stored, and the model field doesn't
-    affect authentication — only which model the news pipeline asks for
-    at fetch time. This keeps the model dropdown responsive without
+    affect authentication — only which model is asked for at
+    generation time. This keeps the model dropdown responsive without
     forcing the user to re-enter the API key each time.
     """
     data = payload.model_dump(exclude_unset=True)
