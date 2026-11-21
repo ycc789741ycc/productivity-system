@@ -4,16 +4,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, not_, or_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from productivity_system.tickets.events import TRACKED_FIELDS, TicketEventKind, get_field_changes
 from productivity_system.tickets.lifecycle import (
     TicketPriority,
     TicketStatus,
     apply_transition,
 )
-from productivity_system.tickets.models import Ticket
+from productivity_system.tickets.models import Ticket, TicketEvent
 
 MAX_LIMIT = 100
 DEFAULT_LIMIT = 50
@@ -46,6 +47,11 @@ def _archived_predicate(threshold: datetime) -> ColumnElement[bool]:
     )
 
 
+def _escape_like(term: str) -> str:
+    """Escape LIKE wildcards so a search for ``50%`` matches literally."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class CursorDecodeError(ValueError):
     pass
 
@@ -74,6 +80,7 @@ def decode_cursor(token: str) -> tuple[datetime, uuid.UUID]:
 class TicketPage:
     items: list[Ticket]
     next_cursor: str | None
+    total: int
 
 
 async def list_tickets(
@@ -85,19 +92,33 @@ async def list_tickets(
     cursor: str | None = None,
     limit: int = DEFAULT_LIMIT,
     archived: ArchiveFilter = "active",
+    query: str | None = None,
 ) -> TicketPage:
     limit = max(1, min(limit, MAX_LIMIT))
 
-    stmt = select(Ticket).where(Ticket.owner_id == owner_id)
+    filters: list[ColumnElement[bool]] = [Ticket.owner_id == owner_id]
     if status is not None:
-        stmt = stmt.where(Ticket.status == status)
+        filters.append(Ticket.status == status)
     if priority is not None:
-        stmt = stmt.where(Ticket.priority == priority)
+        filters.append(Ticket.priority == priority)
+    if query:
+        pattern = f"%{_escape_like(query)}%"
+        filters.append(
+            or_(
+                Ticket.title.ilike(pattern, escape="\\"),
+                Ticket.description.ilike(pattern, escape="\\"),
+            )
+        )
 
     if archived != "all":
         threshold = datetime.now(UTC) - ARCHIVE_AFTER
         predicate = _archived_predicate(threshold)
-        stmt = stmt.where(predicate if archived == "archived" else not_(predicate))
+        filters.append(predicate if archived == "archived" else not_(predicate))
+
+    total = (
+        await db.execute(select(func.count()).select_from(Ticket).where(*filters))
+    ).scalar_one()
+    stmt = select(Ticket).where(*filters)
 
     if cursor is not None:
         cursor_ts, cursor_id = decode_cursor(cursor)
@@ -117,7 +138,49 @@ async def list_tickets(
         last = rows[-1]
         next_cursor = encode_cursor(last.created_at, last.id)
 
-    return TicketPage(items=rows, next_cursor=next_cursor)
+    return TicketPage(items=rows, next_cursor=next_cursor, total=total)
+
+
+def _record_event(
+    db: AsyncSession,
+    ticket: Ticket,
+    kind: TicketEventKind,
+    *,
+    from_status: TicketStatus | None = None,
+    to_status: TicketStatus | None = None,
+    changes: dict[str, dict[str, object]] | None = None,
+) -> None:
+    # The owner is the only account that can act on a ticket, so the actor
+    # is always the owner. Timestamped in Python rather than by now(),
+    # which is fixed per transaction and would tie events written together.
+    db.add(
+        TicketEvent(
+            ticket_id=ticket.id,
+            actor_user_id=ticket.owner_id,
+            kind=kind.value,
+            from_status=from_status.value if from_status else None,
+            to_status=to_status.value if to_status else None,
+            changes=changes,
+            created_at=datetime.now(UTC),
+        )
+    )
+
+
+def _tracked_values(ticket: Ticket) -> dict[str, object]:
+    return {field: getattr(ticket, field) for field in TRACKED_FIELDS}
+
+
+async def list_ticket_events(
+    db: AsyncSession, ticket: Ticket, *, limit: int = 50
+) -> list[TicketEvent]:
+    """Newest first. Ownership is checked by the caller via ``get_ticket``."""
+    stmt = (
+        select(TicketEvent)
+        .where(TicketEvent.ticket_id == ticket.id)
+        .order_by(TicketEvent.created_at.desc(), TicketEvent.id.desc())
+        .limit(limit)
+    )
+    return list((await db.execute(stmt)).scalars().all())
 
 
 async def _validate_owned_parent(
@@ -185,6 +248,14 @@ async def create_ticket(
     ticket = Ticket(**kwargs)
     db.add(ticket)
     await db.flush()
+    _record_event(
+        db,
+        ticket,
+        TicketEventKind.CREATED,
+        to_status=TicketStatus.OPEN,
+        changes={"parent_id": {"from": None, "to": str(parent_id)}} if parent_id else None,
+    )
+    await db.flush()
     await db.refresh(ticket)
     return ticket
 
@@ -209,6 +280,7 @@ async def update_ticket(
     due_at: datetime | None = None,
     due_at_provided: bool = False,
 ) -> Ticket:
+    before = _tracked_values(ticket)
     if title is not None:
         ticket.title = title
     if priority is not None:
@@ -228,6 +300,9 @@ async def update_ticket(
                 raise InvalidParentError("Cannot set parent: would create a cycle")
             ticket.parent_id = parent_id
 
+    changes = get_field_changes(before, _tracked_values(ticket))
+    if changes:
+        _record_event(db, ticket, TicketEventKind.UPDATED, changes=changes)
     await db.flush()
     await db.refresh(ticket)
     return ticket
@@ -235,6 +310,13 @@ async def update_ticket(
 
 async def transition_ticket(db: AsyncSession, ticket: Ticket, target: TicketStatus) -> Ticket:
     result = apply_transition(ticket.status, target)
+    _record_event(
+        db,
+        ticket,
+        TicketEventKind.STATUS_CHANGED,
+        from_status=ticket.status,
+        to_status=result.new_status,
+    )
     ticket.status = result.new_status
     ticket.resolved_at = result.resolved_at
     await db.flush()
@@ -259,14 +341,23 @@ async def set_archived(db: AsyncSession, ticket: Ticket, archived: bool) -> Tick
     """
     if archived:
         ticket.archived_at = datetime.now(UTC)
+        _record_event(db, ticket, TicketEventKind.ARCHIVED)
     else:
         ticket.archived_at = None
+        _record_event(db, ticket, TicketEventKind.UNARCHIVED)
         if ticket.status in _TERMINAL_STATUSES:
             # Replay the lifecycle so the (status, resolved_at) pair
             # stays consistent with apply_transition's contract. Done
             # and Failed are both terminal states that auto-archive,
             # and both transition cleanly back to Open.
             transition_result = apply_transition(ticket.status, TicketStatus.OPEN)
+            _record_event(
+                db,
+                ticket,
+                TicketEventKind.STATUS_CHANGED,
+                from_status=ticket.status,
+                to_status=transition_result.new_status,
+            )
             ticket.status = transition_result.new_status
             ticket.resolved_at = transition_result.resolved_at
     await db.flush()

@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from productivity_system.tickets.events import TicketEventKind
 from productivity_system.tickets.lifecycle import TicketPriority, TicketStatus
 
 
@@ -70,3 +71,27 @@ class TicketRead(BaseModel):
 class TicketListResponse(BaseModel):
     items: list[TicketRead]
     next_cursor: str | None
+    # Count of all tickets matching the filters, not just this page.
+    total: int
+
+
+class TicketFieldChange(BaseModel):
+    # None for title/description, whose text history doesn't keep.
+    from_: Any = Field(default=None, alias="from", serialization_alias="from")
+    to: Any = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class TicketEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: TicketEventKind
+    from_status: TicketStatus | None
+    to_status: TicketStatus | None
+    changes: dict[str, TicketFieldChange] | None
+    created_at: datetime
+
+
+class TicketEventListResponse(BaseModel):
+    items: list[TicketEventRead]

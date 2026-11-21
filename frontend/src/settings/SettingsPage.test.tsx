@@ -72,8 +72,9 @@ function mockApi({ settings, patch, models = fallbackModels }: ApiMocks) {
     if (url === SETTINGS_URL && method === "PATCH") {
       return jsonResponse(patch?.body ?? settings, patch?.status ?? 200);
     }
-    // The API tokens section on the same page; covered by its own tests.
+    // The API tokens and account sections on the same page; covered elsewhere.
     if (url === "/api/v1/api-tokens" && method === "GET") return jsonResponse({ items: [] });
+    if (url === "/api/v1/sessions/current" && method === "GET") return jsonResponse(SESSION);
     if (url === MODELS_URL && method === "POST") {
       return jsonResponse(models(JSON.parse(init?.body as string) as ProviderModelsRequest));
     }
@@ -95,8 +96,23 @@ function getModelRequests(): ProviderModelsRequest[] {
   );
 }
 
-async function findProviderSelect() {
-  return screen.findByRole("combobox", { name: /Provider/i });
+const SESSION = {
+  session: {
+    created_at: "2026-11-21T00:00:00Z",
+    last_seen_at: "2026-11-21T00:00:00Z",
+    expires_at: "2026-11-28T00:00:00Z",
+  },
+  user: { id: "u1", username: "casey", created_at: "2026-01-05T00:00:00Z" },
+};
+
+const PROVIDER_NAME = {
+  claude: /^Anthropic Claude/,
+  openai: /^OpenAI/,
+  vllm: /^vLLM/,
+} as const;
+
+async function chooseProvider(provider: keyof typeof PROVIDER_NAME) {
+  await userEvent.click(await screen.findByRole("radio", { name: PROVIDER_NAME[provider] }));
 }
 
 describe("SettingsPage", () => {
@@ -126,9 +142,9 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.selectOptions(await findProviderSelect(), "claude");
+    await chooseProvider("claude");
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-ant-secret-1234");
-    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save and test$/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Settings saved.");
@@ -143,20 +159,34 @@ describe("SettingsPage", () => {
     expect(screen.getByLabelText(/API key/i)).toHaveValue("");
   });
 
-  it("disables the form when news_ai_enabled is false", async () => {
+  it("hides the form behind an off switch when news_ai_enabled is false", async () => {
     mockApi({ settings: { ...SETTINGS_NO_KEY, news_ai_enabled: false } });
 
     renderWithProviders(<SettingsPage />);
 
-    expect(await screen.findByText("Disabled")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: /Provider/i })).toBeDisabled();
-    expect(screen.getByLabelText(/API key/i)).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^Save$/i })).toBeDisabled();
-    // Toggle button shows the inverse action.
-    expect(screen.getByRole("button", { name: /Enable/i })).toBeEnabled();
+    const toggle = await screen.findByRole("switch", { name: "AI answer drafting" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(toggle).toBeEnabled();
+    expect(screen.getByText(/kept for when you turn it back on/i)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/API key/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save and test$/i })).not.toBeInTheDocument();
   });
 
-  it("toggles enabled=false via the Disable button", async () => {
+  it("links each section and shows the account with sign out", async () => {
+    mockApi({ settings: SETTINGS_NO_KEY });
+
+    renderWithProviders(<SettingsPage />);
+
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(nav).toHaveTextContent("AI drafting");
+    expect(screen.getByRole("link", { name: "API tokens" })).toHaveAttribute("href", "#tokens");
+    expect(await screen.findByRole("heading", { name: "casey" })).toBeInTheDocument();
+    expect(screen.getByText(/this session expires/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("turns drafting off with the switch", async () => {
     mockApi({
       settings: SETTINGS_NO_KEY,
       patch: { body: { ...SETTINGS_NO_KEY, news_ai_enabled: false } },
@@ -164,7 +194,9 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.click(await screen.findByRole("button", { name: /Disable/i }));
+    const toggle = await screen.findByRole("switch", { name: "AI answer drafting" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(toggle);
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent(/disabled/i);
@@ -188,8 +220,8 @@ describe("SettingsPage", () => {
     renderWithProviders(<SettingsPage />);
 
     expect(await screen.findByText(/Configured · ends in …wxyz/i)).toBeInTheDocument();
-    // Provider name is humanized in the summary block. Scope to the <dd> since
-    // the dropdown also has an "OpenAI" option.
+    // Provider name is humanized in the status block. Scope to the <dd> since
+    // the provider choices also say "OpenAI".
     expect(screen.getByText("OpenAI", { selector: "dd" })).toBeInTheDocument();
   });
 
@@ -221,10 +253,10 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.selectOptions(await findProviderSelect(), "vllm");
+    await chooseProvider("vllm");
     await userEvent.type(screen.getByLabelText(/Base URL/i), "http://localhost:8000/v1");
     await userEvent.type(screen.getByLabelText(/^Model$/i), "my-local-model");
-    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save and test$/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Settings saved.");
@@ -247,9 +279,9 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.selectOptions(await findProviderSelect(), "claude");
+    await chooseProvider("claude");
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-bad");
-    await userEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save and test$/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/rejected the API key/i);
     // Status confirmation should NOT appear on failure.
@@ -273,7 +305,7 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.selectOptions(await findProviderSelect(), "openai");
+    await chooseProvider("openai");
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-fresh-key");
 
     expect(await screen.findByRole("option", { name: "gpt-7-preview" })).toBeInTheDocument();
@@ -339,7 +371,7 @@ describe("SettingsPage", () => {
 
     renderWithProviders(<SettingsPage />);
 
-    await userEvent.selectOptions(await findProviderSelect(), "openai");
+    await chooseProvider("openai");
     expect(await screen.findByText(/Enter an API key to load/i)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText(/API key/i), "sk-typo");

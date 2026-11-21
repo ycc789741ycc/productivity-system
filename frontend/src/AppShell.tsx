@@ -2,64 +2,109 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
 import { useDueFlashcards } from "./flashcards";
+import { AppMark } from "./AppMark";
+import { Icon, type IconName } from "./Icon";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: IconName;
+  /** Match the path exactly so `/tickets` doesn't light up on `/tickets/timeline`. */
+  end?: boolean;
+  /** Badge count; hidden when zero. */
+  count?: number;
+}
+
+function navClass({ isActive }: { isActive: boolean }): string {
+  return isActive ? "app-nav-link is-active" : "app-nav-link";
+}
+
+function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
+  return (
+    <div className="app-nav-group">
+      <span className="app-nav-group-label">{label}</span>
+      {items.map((item) => (
+        <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
+          <Icon name={item.icon} />
+          <span className="app-nav-link-label">{item.label}</span>
+          {item.count ? (
+            <span className="nav-count" aria-label={`${item.count} due`}>
+              {item.count}
+            </span>
+          ) : null}
+        </NavLink>
+      ))}
+    </div>
+  );
+}
 
 export function AppShell() {
   const session = useCurrentSession();
   const logout = useLogout();
   const isAuthenticated = Boolean(session.data);
-  // Polled count of due cards so the nav can surface "Flashcards (3)"
-  // without requiring the user to visit the page first.
+  // Polled count of due cards so the sidebar can badge Review without
+  // requiring the user to visit the page first.
   const due = useDueFlashcards({ enabled: isAuthenticated });
   const dueCount = due.data?.total ?? 0;
 
+  if (!session.data) {
+    return (
+      <div className="app-shell is-guest">
+        <main className="app-main">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
+  const username = session.data.user.username;
+  const work: NavItem[] = [
+    { to: "/tickets", label: "Board", icon: "board", end: true },
+    { to: "/tickets/timeline", label: "Timeline", icon: "timeline" },
+    { to: "/tickets/archive", label: "Archive", icon: "archive" },
+  ];
+  const learn: NavItem[] = [
+    { to: "/flashcards/review", label: "Review", icon: "review", count: dueCount },
+    { to: "/flashcards", label: "Library", icon: "library", end: true },
+    { to: "/flashcards/stats", label: "Stats", icon: "stats" },
+  ];
+
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="brand">
-            Productivity System
-          </Link>
-          {isAuthenticated ? (
-            <nav className="app-nav" aria-label="Primary">
-              <NavLink
-                to="/tickets"
-                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
-              >
-                Tickets
-              </NavLink>
-              <NavLink
-                to="/flashcards"
-                className={({ isActive }) => (isActive ? "app-nav-link is-active" : "app-nav-link")}
-              >
-                Flashcards{dueCount > 0 ? ` (${dueCount})` : ""}
-              </NavLink>
-            </nav>
-          ) : null}
+      <aside className="app-sidebar">
+        <Link to="/" className="brand">
+          <AppMark />
+          Productivity
+        </Link>
+        <nav className="app-nav" aria-label="Primary">
+          <NavGroup label="Work" items={work} />
+          <NavGroup label="Learn" items={learn} />
+        </nav>
+        <div className="app-sidebar-footer">
+          <span className="avatar" aria-hidden="true">
+            {username.slice(0, 1)}
+          </span>
+          <span className="app-sidebar-user">{username}</span>
+          <NavLink
+            to="/settings"
+            className={({ isActive }) => (isActive ? "app-icon-link is-active" : "app-icon-link")}
+            aria-label="Settings"
+            title="Settings"
+          >
+            <Icon name="settings" size={18} />
+          </NavLink>
+          <button
+            type="button"
+            className="ghost icon-button"
+            onClick={() => logout.mutate()}
+            disabled={logout.isPending}
+            aria-label={logout.isPending ? "Signing out" : "Sign out"}
+            title="Sign out"
+          >
+            <Icon name="logout" size={18} />
+          </button>
         </div>
-        {isAuthenticated && session.data ? (
-          <div className="app-header-right">
-            <span className="muted">{session.data.user.username}</span>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                isActive ? "app-icon-button is-active" : "app-icon-button"
-              }
-              aria-label="Settings"
-              title="Settings"
-            >
-              <span aria-hidden="true">⚙</span>
-            </NavLink>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => logout.mutate()}
-              disabled={logout.isPending}
-            >
-              {logout.isPending ? "Signing out…" : "Sign out"}
-            </button>
-          </div>
-        ) : null}
-      </header>
+      </aside>
       <main className="app-main">
         <Outlet />
       </main>

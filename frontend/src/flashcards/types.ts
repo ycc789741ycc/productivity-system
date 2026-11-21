@@ -22,6 +22,8 @@ export interface Flashcard {
 export interface FlashcardListResponse {
   items: Flashcard[];
   next_cursor: string | null;
+  /** Every card matching the filters, not just this page. */
+  total: number;
 }
 
 export interface FlashcardDueResponse {
@@ -59,8 +61,27 @@ export interface TagStats {
   streak: number;
 }
 
+export interface DailyStats {
+  date: string;
+  total_reviews: number;
+  got_it_count: number;
+  forgot_count: number;
+}
+
+/** Every review in the window counted once, whatever the card's tags. */
+export interface OverallStats {
+  days: DailyStats[];
+  total_reviews: number;
+  got_it_count: number;
+  forgot_count: number;
+  streak: number;
+  /** Cards that reached their last step inside the window. */
+  completed_count: number;
+}
+
 export interface FlashcardStatsResponse {
   tags: TagStats[];
+  overall: OverallStats;
   window_days: number;
 }
 
@@ -80,4 +101,7 @@ export type ArchiveFilter = "active" | "archived" | "all";
 
 export interface FlashcardListFilters {
   archived?: ArchiveFilter;
+  tag?: string;
+  /** Case-insensitive match on the front only. */
+  q?: string;
 }

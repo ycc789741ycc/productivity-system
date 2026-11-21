@@ -2,6 +2,7 @@ import { apiRequest } from "../api/client";
 import type {
   Ticket,
   TicketCreateInput,
+  TicketEventListResponse,
   TicketListFilters,
   TicketListResponse,
   TicketStatus,
@@ -26,6 +27,7 @@ export async function listTickets(
       cursor: params.cursor,
       limit: params.limit,
       archived: params.archived,
+      q: params.q || undefined,
     },
     signal,
   });
@@ -33,6 +35,13 @@ export async function listTickets(
 
 export async function getTicket(id: string, signal?: AbortSignal): Promise<Ticket> {
   return apiRequest<Ticket>(`${BASE}/${id}`, { signal });
+}
+
+export async function listTicketEvents(
+  id: string,
+  signal?: AbortSignal,
+): Promise<TicketEventListResponse> {
+  return apiRequest<TicketEventListResponse>(`${BASE}/${id}/events`, { signal });
 }
 
 export async function createTicket(input: TicketCreateInput): Promise<Ticket> {

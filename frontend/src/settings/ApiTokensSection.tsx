@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { Icon } from "../Icon";
 import { useApiTokens, useCreateApiToken, useDeleteApiToken } from "./queries";
 import type { ApiToken, ApiTokenScope, CreatedApiToken } from "./types";
 
@@ -14,7 +15,14 @@ const SCOPE_LABEL: Record<ApiTokenScope, string> = {
 };
 
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : "Never";
+  return value
+    ? new Date(value).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Never";
 }
 
 function NewTokenNotice({ token, onDone }: { token: CreatedApiToken; onDone: () => void }) {
@@ -30,25 +38,25 @@ function NewTokenNotice({ token, onDone }: { token: CreatedApiToken; onDone: () 
   }
 
   return (
-    <div className="card" role="status" aria-label="New API token">
-      <p style={{ margin: 0 }}>
-        <strong>Copy “{token.name}” now.</strong> This is the only time it is shown. Anyone holding
-        it can do what its scopes allow, as you.
+    <div className="token-notice" role="status" aria-label="New API token">
+      <p className="token-notice-title">
+        Copy “{token.name}” now — it won’t be shown again. Anyone holding it can do what its scopes
+        allow, as you.
       </p>
-      <label>
-        <span>Token</span>
-        <input
-          readOnly
-          value={token.token}
-          onFocus={(e) => e.currentTarget.select()}
-          spellCheck={false}
-        />
-      </label>
-      <div className="row">
-        <button type="button" className="secondary" onClick={() => void copy()}>
+      <div className="token-notice-row">
+        <label className="token-notice-value">
+          <span className="visually-hidden">Token</span>
+          <input
+            readOnly
+            value={token.token}
+            onFocus={(e) => e.currentTarget.select()}
+            spellCheck={false}
+          />
+        </label>
+        <button type="button" className="dark" onClick={() => void copy()}>
           {copyState === "copied" ? "Copied" : "Copy"}
         </button>
-        <button type="button" onClick={onDone}>
+        <button type="button" className="secondary" onClick={onDone}>
           Done
         </button>
       </div>
@@ -66,68 +74,66 @@ function TokenRow({ token }: { token: ApiToken }) {
   const [isConfirming, setIsConfirming] = useState(false);
 
   return (
-    <li className="card" aria-label={`API token ${token.name}`}>
-      <div className="settings-card-header">
-        <h3 style={{ margin: 0, fontSize: "1rem" }}>{token.name}</h3>
-        <code>{token.token_prefix}…</code>
-      </div>
-      <dl className="settings-summary">
-        <div>
-          <dt>Can</dt>
-          <dd>{token.scopes.map((s) => SCOPE_LABEL[s]).join(", ")}</dd>
+    <tr aria-label={`API token ${token.name}`}>
+      <td>
+        <div className="token-name">{token.name}</div>
+        <code className="token-prefix">{token.token_prefix}…</code>
+      </td>
+      <td>
+        <div className="library-tags">
+          {token.scopes.map((s) => (
+            <span key={s} className="badge badge-tag">
+              {SCOPE_LABEL[s]}
+            </span>
+          ))}
         </div>
-        <div>
-          <dt>Created</dt>
-          <dd>{formatDate(token.created_at)}</dd>
-        </div>
-        <div>
-          <dt>Last used</dt>
-          <dd>{formatDate(token.last_used_at)}</dd>
-        </div>
-      </dl>
-      <div className="row">
+      </td>
+      <td>{formatDate(token.created_at)}</td>
+      <td>{formatDate(token.last_used_at)}</td>
+      <td className="token-actions">
         {isConfirming ? (
-          <>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => del.mutate(token.id)}
-              disabled={del.isPending}
-            >
-              {del.isPending ? "Revoking…" : `Revoke “${token.name}”`}
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setIsConfirming(false)}
-              disabled={del.isPending}
-            >
-              Cancel
-            </button>
-          </>
+          <div className="token-confirm">
+            <p className="muted" role="note">
+              Anything using “{token.name}” stops working immediately.
+            </p>
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setIsConfirming(false)}
+                disabled={del.isPending}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-solid"
+                onClick={() => del.mutate(token.id)}
+                disabled={del.isPending}
+              >
+                {del.isPending ? "Revoking…" : `Revoke “${token.name}”`}
+              </button>
+            </div>
+          </div>
         ) : (
           <button type="button" className="danger" onClick={() => setIsConfirming(true)}>
             Revoke
           </button>
         )}
-      </div>
-      {isConfirming && !del.isPending ? (
-        <p className="muted" role="note" style={{ margin: 0 }}>
-          Anything using “{token.name}” stops working immediately.
-        </p>
-      ) : null}
-      {del.error ? (
-        <p className="error" role="alert">
-          {del.error.detail ?? "Could not revoke the token."}
-        </p>
-      ) : null}
-    </li>
+        {del.error ? (
+          <p className="error" role="alert">
+            {del.error.detail ?? "Could not revoke the token."}
+          </p>
+        ) : null}
+      </td>
+    </tr>
   );
 }
 
 export function ApiTokensSection() {
   const tokens = useApiTokens();
   const create = useCreateApiToken();
+  const [isCreating, setIsCreating] = useState(false);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(SCOPE_OPTIONS.map((o) => o.value));
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
@@ -147,58 +153,74 @@ export function ApiTokensSection() {
         onSuccess: (token) => {
           setCreated(token);
           setName("");
+          setIsCreating(false);
         },
       },
     );
   }
 
   return (
-    <section className="card" aria-labelledby="api-tokens-heading">
-      <h2 id="api-tokens-heading">API tokens</h2>
-      <p className="muted" style={{ margin: 0 }}>
-        Let another program act for you with limited access, such as the ChatGPT flashcard export. A
-        token can only do what its scopes allow, and nothing else in your account.
-      </p>
+    <section id="tokens" className="card settings-section" aria-labelledby="api-tokens-heading">
+      <div className="settings-section-head">
+        <div className="settings-section-title">
+          <h2 id="api-tokens-heading">API tokens</h2>
+          <p>
+            Let another app, like the ChatGPT flashcard export, act for you. A token can only do
+            what its scopes allow.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setIsCreating((v) => !v)}
+          aria-expanded={isCreating}
+        >
+          {isCreating ? null : <Icon name="plus" />}
+          {isCreating ? "Close" : "New token"}
+        </button>
+      </div>
 
       {created ? <NewTokenNotice token={created} onDone={() => setCreated(null)} /> : null}
 
-      <form onSubmit={handleSubmit} aria-label="Create API token">
-        <label>
-          <span>Name</span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={100}
-            placeholder="ChatGPT flashcard export"
-            autoComplete="off"
-          />
-        </label>
-        <fieldset className="settings-fieldset">
-          <legend>Scopes</legend>
-          {SCOPE_OPTIONS.map((option) => (
-            <label key={option.value} className="row" style={{ alignItems: "center" }}>
-              <input
-                type="checkbox"
-                checked={scopes.includes(option.value)}
-                onChange={(e) => toggleScope(option.value, e.target.checked)}
-              />
-              <span>
-                {option.label} <code>{option.value}</code>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {create.error ? (
-          <p className="error" role="alert">
-            {create.error.detail ?? "Could not create the token."}
-          </p>
-        ) : null}
-        <div className="row">
-          <button type="submit" disabled={!canSubmit}>
-            {create.isPending ? "Creating…" : "Create token"}
-          </button>
-        </div>
-      </form>
+      {isCreating ? (
+        <form className="token-form" onSubmit={handleSubmit} aria-label="Create API token">
+          <label>
+            <span>Name</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={100}
+              placeholder="ChatGPT flashcard export"
+              autoComplete="off"
+            />
+          </label>
+          <fieldset className="token-scopes">
+            <legend>Scopes</legend>
+            {SCOPE_OPTIONS.map((option) => (
+              <label key={option.value} className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={scopes.includes(option.value)}
+                  onChange={(e) => toggleScope(option.value, e.target.checked)}
+                />
+                <span>
+                  {option.label} <code>{option.value}</code>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {create.error ? (
+            <p className="error" role="alert">
+              {create.error.detail ?? "Could not create the token."}
+            </p>
+          ) : null}
+          <div className="row">
+            <button type="submit" disabled={!canSubmit}>
+              {create.isPending ? "Creating…" : "Create token"}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {tokens.isPending ? (
         <p className="loading">Loading tokens…</p>
@@ -207,13 +229,30 @@ export function ApiTokensSection() {
           Failed to load tokens: {tokens.error.detail ?? tokens.error.message}
         </p>
       ) : tokens.data.length === 0 ? (
-        <p className="muted">No tokens yet. Nothing outside this browser can reach your account.</p>
+        <p className="settings-empty">
+          No tokens yet. Nothing outside this browser can reach your account.
+        </p>
       ) : (
-        <ul aria-label="Your API tokens" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {tokens.data.map((token) => (
-            <TokenRow key={token.id} token={token} />
-          ))}
-        </ul>
+        <div className="token-table-wrap">
+          <table className="token-table" aria-label="Your API tokens">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Scopes</th>
+                <th scope="col">Created</th>
+                <th scope="col">Last used</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tokens.data.map((token) => (
+                <TokenRow key={token.id} token={token} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

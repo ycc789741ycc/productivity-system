@@ -19,7 +19,7 @@ import type {
   UserSettings,
   UserSettingsUpdate,
 } from "./types";
-import { useDebouncedValue } from "./useDebouncedValue";
+import { useDebouncedValue } from "../useDebouncedValue";
 
 const SETTINGS_KEY = ["user-settings"] as const;
 const PROVIDER_MODELS_KEY = ["provider-models"] as const;

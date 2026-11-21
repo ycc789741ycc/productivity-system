@@ -1,20 +1,38 @@
 import { useState } from "react";
 
-import { useArchiveFlashcard, useDeleteFlashcard, useFlashcardTags, useUpdateFlashcard } from "./queries";
+import {
+  useArchiveFlashcard,
+  useDeleteFlashcard,
+  useFlashcardTags,
+  useUpdateFlashcard,
+} from "./queries";
+import { RowMenu } from "../RowMenu";
+import { getOverdueLabel } from "./overdue";
 import { TagInput } from "./TagInput";
 import type { Flashcard } from "./types";
 import { FLASHCARD_MAX_ITERATIONS, FLASHCARD_MIN_ITERATIONS } from "./types";
 
 interface Props {
   card: Flashcard;
+  now?: Date;
 }
 
-function formatTimestamp(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString();
+function formatNextReview(iso: string | null, now: Date): { label: string; isDue: boolean } {
+  if (!iso) return { label: "—", isDue: false };
+  const overdue = getOverdueLabel(iso, now);
+  if (overdue !== null) return { label: overdue, isDue: true };
+  return {
+    label: new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    isDue: false,
+  };
 }
 
-export function FlashcardListItem({ card }: Props) {
+export function FlashcardListItem({ card, now = new Date() }: Props) {
   const [editing, setEditing] = useState(false);
   const [front, setFront] = useState(card.front);
   const [back, setBack] = useState(card.back);
@@ -68,110 +86,123 @@ export function FlashcardListItem({ card }: Props) {
 
   if (editing) {
     return (
-      <form className="card" onSubmit={onSave} aria-label={`Edit flashcard ${card.id}`}>
-        <label>
-          <span>Front</span>
-          <input
-            type="text"
-            value={front}
-            onChange={(e) => setFront(e.target.value)}
-            maxLength={500}
-            required
-          />
-        </label>
-        <label>
-          <span>Back</span>
-          <textarea
-            value={back}
-            onChange={(e) => setBack(e.target.value)}
-            maxLength={10000}
-            rows={3}
-            required
-          />
-        </label>
-        <label>
-          <span>Tags</span>
-          <TagInput
-            value={tags}
-            onChange={setTags}
-            suggestions={existingTags.data?.tags ?? []}
-          />
-        </label>
-        <label>
-          <span>Iterations until archived</span>
-          <input
-            type="number"
-            min={FLASHCARD_MIN_ITERATIONS}
-            max={FLASHCARD_MAX_ITERATIONS}
-            value={maxIter}
-            onChange={(e) => setMaxIter(e.target.value)}
-            required
-          />
-        </label>
-        {update.error ? (
-          <p className="error" role="alert">
-            {update.error.detail ?? "Could not save."}
-          </p>
-        ) : null}
-        <div className="row">
-          <button type="submit" disabled={update.isPending}>
-            {update.isPending ? "Saving…" : "Save"}
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={onCancelEdit}
-            disabled={update.isPending}
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
+      <div className="library-edit">
+        <form className="card" onSubmit={onSave} aria-label={`Edit flashcard ${card.id}`}>
+          <label>
+            <span>Front</span>
+            <input
+              type="text"
+              value={front}
+              onChange={(e) => setFront(e.target.value)}
+              maxLength={500}
+              required
+            />
+          </label>
+          <label>
+            <span>Back</span>
+            <textarea
+              value={back}
+              onChange={(e) => setBack(e.target.value)}
+              maxLength={10000}
+              rows={3}
+              required
+            />
+          </label>
+          <label>
+            <span>Tags</span>
+            <TagInput value={tags} onChange={setTags} suggestions={existingTags.data?.tags ?? []} />
+          </label>
+          <label>
+            <span>Iterations until archived</span>
+            <input
+              type="number"
+              min={FLASHCARD_MIN_ITERATIONS}
+              max={FLASHCARD_MAX_ITERATIONS}
+              value={maxIter}
+              onChange={(e) => setMaxIter(e.target.value)}
+              required
+            />
+          </label>
+          {update.error ? (
+            <p className="error" role="alert">
+              {update.error.detail ?? "Could not save."}
+            </p>
+          ) : null}
+          <div className="row">
+            <button type="submit" disabled={update.isPending}>
+              {update.isPending ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={onCancelEdit}
+              disabled={update.isPending}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
     );
   }
 
+  const next = formatNextReview(card.next_review_at, now);
+  const pct = Math.min(100, Math.round((card.iteration / card.max_iterations) * 100));
+
   return (
-    <article className="card">
-      <header className="row" style={{ justifyContent: "space-between" }}>
-        <h3 style={{ margin: 0 }}>{card.front}</h3>
-        <span
-          className={isArchived ? "badge badge-done" : "badge badge-open"}
-          aria-label={isArchived ? "Archived" : "Active"}
-        >
-          {isArchived ? "Archived" : `${card.iteration} / ${card.max_iterations}`}
-        </span>
-      </header>
-      {card.tags.length > 0 && (
-        <div className="tag-chips" style={{ marginTop: "0.4rem" }}>
-          {card.tags.map((tag) => (
-            <span key={tag} className="badge badge-open">
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
+    <article className="library-row" aria-label={card.front}>
+      <h3 className="library-front" style={{ margin: 0, fontSize: 14 }}>
+        {card.front}
+      </h3>
       {/* The answer is intentionally not rendered here — peeking at it
           outside a review undermines spaced repetition. It's still
           editable via the Edit action, and revealed by the review page. */}
-      <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-        Next review: {formatTimestamp(card.next_review_at)} · Last reviewed:{" "}
-        {formatTimestamp(card.last_reviewed_at)}
-      </p>
-      <div className="row">
-        <button type="button" className="secondary" onClick={startEditing}>
-          Edit
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => archive.mutate({ id: card.id, archived: !isArchived })}
-          disabled={archive.isPending}
-        >
-          {isArchived ? "Reopen" : "Archive"}
-        </button>
-        <button type="button" className="danger" onClick={onDelete} disabled={del.isPending}>
-          Delete
-        </button>
+      <div className="library-tags">
+        {card.tags.map((tag) => (
+          <span key={tag} className="badge badge-tag">
+            {tag}
+          </span>
+        ))}
+      </div>
+      {isArchived ? (
+        <div className="library-progress">
+          <span className="badge badge-done" aria-label="Archived">
+            Archived
+          </span>
+        </div>
+      ) : (
+        <div className="library-progress" aria-label="Active">
+          <div className="progress" aria-hidden="true">
+            <div className="progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <span>
+            {card.iteration} / {card.max_iterations}
+          </span>
+        </div>
+      )}
+      <span
+        className={next.isDue ? "library-next is-due" : "library-next"}
+        title={
+          card.last_reviewed_at
+            ? `Last reviewed ${new Date(card.last_reviewed_at).toLocaleString()}`
+            : "Not reviewed yet"
+        }
+      >
+        {isArchived ? "—" : next.label}
+      </span>
+      <div className="library-actions">
+        <RowMenu
+          label={`Actions for ${card.front}`}
+          items={[
+            { label: "Edit", onSelect: startEditing },
+            {
+              label: isArchived ? "Reopen" : "Archive",
+              onSelect: () => archive.mutate({ id: card.id, archived: !isArchived }),
+              disabled: archive.isPending,
+            },
+            { label: "Delete", onSelect: onDelete, disabled: del.isPending, isDanger: true },
+          ]}
+        />
       </div>
     </article>
   );

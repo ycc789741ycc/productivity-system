@@ -22,6 +22,29 @@ export interface Ticket {
 export interface TicketListResponse {
   items: Ticket[];
   next_cursor: string | null;
+  /** Every ticket matching the filters, not just this page. */
+  total: number;
+}
+
+export type TicketEventKind = "created" | "status_changed" | "updated" | "archived" | "unarchived";
+
+export interface TicketFieldChange {
+  /** Null for title/description, whose text history doesn't keep. */
+  from: string | null;
+  to: string | null;
+}
+
+export interface TicketEvent {
+  id: string;
+  kind: TicketEventKind;
+  from_status: TicketStatus | null;
+  to_status: TicketStatus | null;
+  changes: Record<string, TicketFieldChange> | null;
+  created_at: string;
+}
+
+export interface TicketEventListResponse {
+  items: TicketEvent[];
 }
 
 export interface TicketCreateInput {
@@ -48,6 +71,8 @@ export interface TicketListFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
   archived?: ArchiveFilter;
+  /** Case-insensitive match on title or description. */
+  q?: string;
 }
 
 const TERMINAL: ReadonlySet<TicketStatus> = new Set<TicketStatus>(["Done", "Failed"]);

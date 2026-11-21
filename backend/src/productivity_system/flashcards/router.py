@@ -126,10 +126,18 @@ async def list_flashcards_endpoint(
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     archived: Annotated[ArchiveFilter, Query()] = "active",
+    tag: Annotated[str | None, Query(max_length=64)] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> FlashcardListResponse:
     try:
         page = await list_flashcards(
-            db, current_user.id, archived=archived, cursor=cursor, limit=limit
+            db,
+            current_user.id,
+            archived=archived,
+            cursor=cursor,
+            limit=limit,
+            tag=tag or None,
+            query=q.strip() if q and q.strip() else None,
         )
     except CursorDecodeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -137,6 +145,7 @@ async def list_flashcards_endpoint(
     return FlashcardListResponse(
         items=[FlashcardRead.model_validate(c) for c in page.items],
         next_cursor=page.next_cursor,
+        total=page.total,
     )
 
 

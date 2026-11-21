@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { Icon } from "../Icon";
+
 import { getOverdueLabel } from "./overdue";
 import { useDueFlashcards, useFlashcardTags, useReviewFlashcard } from "./queries";
 import type { ReviewOutcome } from "./types";
@@ -13,6 +15,8 @@ export function FlashcardReviewPage() {
   const [revealed, setRevealed] = useState(false);
   const [shuffledIds, setShuffledIds] = useState<string[] | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
+  // Cards answered since this page mounted; drives the session progress bar.
+  const [session, setSession] = useState({ gotIt: 0, forgot: 0 });
 
   const allItems = due.data?.items ?? [];
 
@@ -66,7 +70,15 @@ export function FlashcardReviewPage() {
   const onAnswer = (outcome: ReviewOutcome) => {
     if (!current) return;
     setRevealed(false);
-    review.mutate({ id: current.id, outcome });
+    review.mutate(
+      { id: current.id, outcome },
+      {
+        onSuccess: () =>
+          setSession((s) =>
+            outcome === "got_it" ? { ...s, gotIt: s.gotIt + 1 } : { ...s, forgot: s.forgot + 1 },
+          ),
+      },
+    );
   };
 
   if (due.isPending) {
@@ -86,129 +98,147 @@ export function FlashcardReviewPage() {
     allItems.some((c) => c.tags.includes(t)),
   );
 
+  const reviewed = session.gotIt + session.forgot;
+  const sessionTotal = reviewed + remaining;
+  const sessionPct = sessionTotal > 0 ? Math.round((reviewed / sessionTotal) * 100) : 0;
+
   return (
-    <div className="page">
-      <header className="page-header row" style={{ justifyContent: "space-between" }}>
-        <h1>Review</h1>
-        <div className="row" style={{ gap: "1rem", alignItems: "center" }}>
-          <button
-            type="button"
-            className="secondary"
-            onClick={onShuffle}
-            disabled={remaining === 0}
-          >
-            Shuffle
-          </button>
-          <span className="muted" aria-live="polite">
-            {remaining} card{remaining === 1 ? "" : "s"} due
-          </span>
+    <div className="page review-page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Review</h1>
         </div>
+        <span aria-live="polite" style={{ color: "var(--text-2)", fontWeight: 500 }}>
+          {reviewed} reviewed · {remaining} left
+        </span>
+        <button type="button" className="secondary" onClick={onShuffle} disabled={remaining === 0}>
+          <Icon name="shuffle" size={15} />
+          Shuffle
+        </button>
       </header>
 
+      <div
+        className="review-session"
+        role="progressbar"
+        aria-label="Session progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={sessionPct}
+      >
+        <div className="progress-fill" style={{ width: `${sessionPct}%` }} />
+      </div>
+
       {dueTags.length > 0 && (
-        <div className="row" role="tablist" aria-label="Filter by topic">
+        <div className="pill-group" role="tablist" aria-label="Filter by topic">
           <button
             type="button"
             role="tab"
+            className="pill"
             aria-selected={tagFilter === null}
-            className={tagFilter !== null ? "secondary" : ""}
             onClick={() => setTagFilter(null)}
           >
-            All
+            All · {allItems.length}
           </button>
           {dueTags.map((tag) => (
             <button
               key={tag}
               type="button"
               role="tab"
+              className="pill"
               aria-selected={tagFilter === tag}
-              className={tagFilter === tag ? "" : "secondary"}
               onClick={() => setTagFilter(tag)}
             >
-              {tag}
+              {tag} · {allItems.filter((c) => c.tags.includes(tag)).length}
             </button>
           ))}
         </div>
       )}
 
       {!current ? (
-        <div className="card">
+        <section className="card empty-state">
           {tagFilter !== null ? (
-            <p>
-              No <strong>{tagFilter}</strong> cards are due right now.{" "}
+            <>
+              <h2>
+                No <strong>{tagFilter}</strong> cards due
+              </h2>
               <button type="button" className="secondary" onClick={() => setTagFilter(null)}>
                 Show all topics
               </button>
-            </p>
+            </>
           ) : (
-            <p>All caught up — no flashcards are due right now.</p>
+            <>
+              <h2>All caught up</h2>
+              <p className="muted" style={{ margin: 0 }}>
+                {reviewed > 0
+                  ? `${session.gotIt} got it · ${session.forgot} forgot this session.`
+                  : "No flashcards are due right now."}
+              </p>
+              <div className="row" style={{ justifyContent: "center" }}>
+                <Link to="/flashcards/stats" className="button">
+                  See stats
+                </Link>
+                <Link to="/flashcards" className="button secondary">
+                  Back to library
+                </Link>
+              </div>
+            </>
           )}
-          <Link to="/flashcards">
-            <button type="button" className="secondary">
-              Back to flashcards
-            </button>
-          </Link>
-        </div>
+        </section>
       ) : (
-        <>
-          <article className="card" aria-label="Flashcard">
-            <h2 style={{ marginTop: 0 }}>{current.front}</h2>
-            <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-              Progress: {current.iteration} / {current.max_iterations}
-              {overdueLabel !== null && (
-                <span style={{ marginLeft: "0.75rem" }} title={current.next_review_at ?? undefined}>
-                  {overdueLabel}
-                </span>
-              )}
-              {current.tags.length > 0 && (
-                <span style={{ marginLeft: "0.75rem" }}>
-                  {current.tags.map((t) => (
-                    <span key={t} className="badge badge-open" style={{ marginRight: "0.25rem" }}>
-                      {t}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </p>
-            {revealed ? (
-              <p style={{ whiteSpace: "pre-wrap", marginTop: "1rem" }}>{current.back}</p>
-            ) : (
-              <button type="button" onClick={() => setRevealed(true)} style={{ marginTop: "1rem" }}>
-                Show answer
-              </button>
+        <article className="review-card" aria-label="Flashcard">
+          <div className="review-card-meta">
+            {current.tags.map((t) => (
+              <span key={t} className="badge badge-tag">
+                {t}
+              </span>
+            ))}
+            {overdueLabel !== null && (
+              <span className="badge badge-warn" title={current.next_review_at ?? undefined}>
+                {overdueLabel}
+              </span>
             )}
-
+            <span className="review-card-step">
+              Step {current.iteration} of {current.max_iterations}
+            </span>
+          </div>
+          <div className="review-card-body">
+            <h2 className="review-card-front">{current.front}</h2>
+            {revealed ? <p className="review-card-back">{current.back}</p> : null}
+          </div>
+          <div className="review-card-actions">
             {revealed ? (
-              <div className="row" style={{ marginTop: "1rem" }}>
+              <>
                 <button
                   type="button"
-                  className="danger"
+                  className="large forgot"
                   onClick={() => onAnswer("forgot")}
                   disabled={review.isPending}
                 >
-                  Forgot
+                  Forgot · start over
                 </button>
                 <button
                   type="button"
+                  className="large"
                   onClick={() => onAnswer("got_it")}
                   disabled={review.isPending}
                 >
-                  Got it
+                  {current.iteration + 1 >= current.max_iterations
+                    ? "Got it · completes card"
+                    : "Got it · next step"}
                 </button>
-              </div>
-            ) : null}
-
-            {review.error ? (
-              <p className="error" role="alert">
-                {review.error.detail ?? "Could not record review."}
-              </p>
-            ) : null}
-          </article>
-
-          <p>
-            <Link to="/flashcards">Back to all flashcards</Link>
-          </p>
-        </>
+              </>
+            ) : (
+              <button type="button" className="large dark" onClick={() => setRevealed(true)}>
+                Show answer
+              </button>
+            )}
+          </div>
+          {review.error ? (
+            <p className="error" role="alert" style={{ margin: "0 24px 18px" }}>
+              {review.error.detail ?? "Could not record review."}
+            </p>
+          ) : null}
+        </article>
       )}
     </div>
   );

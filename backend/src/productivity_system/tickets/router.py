@@ -15,6 +15,8 @@ from productivity_system.tickets.lifecycle import (
 from productivity_system.tickets.schemas import (
     TicketArchiveUpdate,
     TicketCreate,
+    TicketEventListResponse,
+    TicketEventRead,
     TicketListResponse,
     TicketRead,
     TicketStatusUpdate,
@@ -27,6 +29,7 @@ from productivity_system.tickets.service import (
     create_ticket,
     delete_ticket,
     get_ticket,
+    list_ticket_events,
     list_tickets,
     set_archived,
     transition_ticket,
@@ -70,6 +73,7 @@ async def list_tickets_endpoint(
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     archived: Annotated[ArchiveFilter, Query()] = "active",
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> TicketListResponse:
     try:
         page = await list_tickets(
@@ -80,6 +84,7 @@ async def list_tickets_endpoint(
             cursor=cursor,
             limit=limit,
             archived=archived,
+            query=q.strip() if q else None,
         )
     except CursorDecodeError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -87,6 +92,7 @@ async def list_tickets_endpoint(
     return TicketListResponse(
         items=[TicketRead.model_validate(t) for t in page.items],
         next_cursor=page.next_cursor,
+        total=page.total,
     )
 
 
@@ -96,6 +102,17 @@ async def get_ticket_endpoint(ticket_id: uuid.UUID, db: DbDep, current_user: Use
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     return TicketRead.model_validate(ticket)
+
+
+@router.get("/{ticket_id}/events", response_model=TicketEventListResponse)
+async def list_ticket_events_endpoint(
+    ticket_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> TicketEventListResponse:
+    ticket = await get_ticket(db, current_user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    events = await list_ticket_events(db, ticket)
+    return TicketEventListResponse(items=[TicketEventRead.model_validate(e) for e in events])
 
 
 @router.patch("/{ticket_id}", response_model=TicketRead)

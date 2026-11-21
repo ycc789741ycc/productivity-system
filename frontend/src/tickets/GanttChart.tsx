@@ -1,36 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import type { Ticket, TicketStatus } from "./types";
+import { STATUS_COLORS } from "./ganttColors";
+import { DAY_MS, getTimelineRange, spanOf } from "./ganttLayout";
+import type { Ticket } from "./types";
 
-const ROW_HEIGHT = 32;
-const HEADER_HEIGHT = 44;
-const LABEL_WIDTH = 220;
-const PX_PER_DAY = 22;
-const DEFAULT_SPAN_DAYS = 7;
-const DAY_MS = 86_400_000;
+const ROW_HEIGHT = 44;
+const HEADER_HEIGHT = 48;
+const LABEL_WIDTH = 280;
 
-const STATUS_COLORS: Record<TicketStatus, { bar: string; stroke: string; text: string }> = {
-  Open: { bar: "#dbeafe", stroke: "#60a5fa", text: "#1e3a8a" },
-  Doing: { bar: "#fef3c7", stroke: "#f59e0b", text: "#78350f" },
-  Done: { bar: "#dcfce7", stroke: "#34d399", text: "#14532d" },
-  Failed: { bar: "#fee2e2", stroke: "#f87171", text: "#7f1d1d" },
-};
-
-function startOfUtcDay(ms: number): number {
-  return Math.floor(ms / DAY_MS) * DAY_MS;
-}
-
-interface Span {
-  start: number;
-  end: number;
-}
-
-function spanOf(t: Ticket): Span {
-  const s = new Date(t.start_at).getTime();
-  const e = t.due_at ? new Date(t.due_at).getTime() : s + DEFAULT_SPAN_DAYS * DAY_MS;
-  return { start: s, end: Math.max(e, s + DAY_MS) };
-}
+const GRID_STRONG = "#e4e6eb";
+const GRID_WEAK = "#f0f1f4";
+const LABEL_FILL = "#5f6573";
+const TODAY = "#c2410c";
 
 /** Depth-first walk so children sit immediately below their parent. */
 function flattenHierarchy(tickets: Ticket[]): Ticket[] {
@@ -72,25 +54,25 @@ function flattenHierarchy(tickets: Ticket[]): Ticket[] {
 
 interface Props {
   tickets: Ticket[];
+  /** Horizontal zoom: how wide one day is. */
+  pxPerDay?: number;
+  /** Bump to scroll today's line into view. */
+  todayRequest?: number;
 }
 
-export function GanttChart({ tickets }: Props) {
+export function GanttChart({ tickets, pxPerDay = 26, todayRequest = 0 }: Props) {
+  const PX_PER_DAY = pxPerDay;
   const navigate = useNavigate();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const sorted = useMemo(() => flattenHierarchy(tickets), [tickets]);
+  const timeline = useMemo(() => getTimelineRange(sorted), [sorted]);
 
-  const timeline = useMemo(() => {
-    if (sorted.length === 0) return null;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    for (const t of sorted) {
-      const s = spanOf(t);
-      if (s.start < min) min = s.start;
-      if (s.end > max) max = s.end;
-    }
-    const start = startOfUtcDay(min);
-    const end = startOfUtcDay(max) + DAY_MS;
-    return { start, end, days: Math.max(1, Math.round((end - start) / DAY_MS)) };
-  }, [sorted]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!todayRequest || !el || !timeline) return;
+    const todayX = LABEL_WIDTH + ((Date.now() - timeline.start) / DAY_MS) * pxPerDay;
+    el.scrollTo({ left: Math.max(0, todayX - LABEL_WIDTH - 120), behavior: "smooth" });
+  }, [todayRequest, timeline, pxPerDay]);
 
   if (!timeline) {
     return <p className="muted">No tickets to display. Create one and the Gantt will fill in.</p>;
@@ -105,7 +87,7 @@ export function GanttChart({ tickets }: Props) {
   const todayX = xForMs(Date.now());
 
   return (
-    <div className="gantt-scroll">
+    <div className="gantt-scroll" ref={scrollRef}>
       <svg
         width={width}
         height={height}
@@ -122,21 +104,33 @@ export function GanttChart({ tickets }: Props) {
             refY="3"
             orient="auto"
           >
-            <path d="M0,0 L0,6 L6,3 z" fill="#6b7280" />
+            <path d="M0,0 L0,6 L6,3 z" fill="#8a909c" />
           </marker>
         </defs>
 
-        {/* Row stripes for legibility. */}
+        {/* Row dividers across label column and timeline. */}
         {sorted.map((t, i) => (
-          <rect
+          <line
             key={`bg-${t.id}`}
-            x={LABEL_WIDTH}
-            y={HEADER_HEIGHT + i * ROW_HEIGHT}
-            width={width - LABEL_WIDTH}
-            height={ROW_HEIGHT}
-            fill={i % 2 === 0 ? "#fafbfc" : "#ffffff"}
+            x1={0}
+            x2={width}
+            y1={HEADER_HEIGHT + (i + 1) * ROW_HEIGHT}
+            y2={HEADER_HEIGHT + (i + 1) * ROW_HEIGHT}
+            stroke={GRID_WEAK}
           />
         ))}
+        <line x1={0} x2={width} y1={HEADER_HEIGHT} y2={HEADER_HEIGHT} stroke={GRID_STRONG} />
+        <line x1={LABEL_WIDTH} x2={LABEL_WIDTH} y1={0} y2={height} stroke={GRID_STRONG} />
+        <text
+          x={12}
+          y={HEADER_HEIGHT / 2 + 4}
+          fontSize="11"
+          fontWeight={600}
+          letterSpacing="0.06em"
+          fill={LABEL_FILL}
+        >
+          TICKET
+        </text>
 
         {/* Vertical day lines + weekly labels. */}
         {Array.from({ length: timeline.days + 1 }, (_, i) => {
@@ -148,7 +142,7 @@ export function GanttChart({ tickets }: Props) {
               x2={x}
               y1={HEADER_HEIGHT}
               y2={height}
-              stroke={i % 7 === 0 ? "#e3e6ea" : "#f3f4f6"}
+              stroke={i % 7 === 0 ? GRID_STRONG : GRID_WEAK}
               strokeWidth={1}
             />
           );
@@ -160,9 +154,9 @@ export function GanttChart({ tickets }: Props) {
             <text
               key={`label-${i}`}
               x={LABEL_WIDTH + i * PX_PER_DAY + 4}
-              y={HEADER_HEIGHT - 12}
-              fontSize="10"
-              fill="#6b7280"
+              y={HEADER_HEIGHT / 2 + 4}
+              fontSize="12"
+              fill={LABEL_FILL}
             >
               {date.toLocaleDateString(undefined, {
                 month: "short",
@@ -178,14 +172,28 @@ export function GanttChart({ tickets }: Props) {
             <line
               x1={todayX}
               x2={todayX}
-              y1={HEADER_HEIGHT - 4}
+              y1={HEADER_HEIGHT}
               y2={height}
-              stroke="#dc2626"
-              strokeWidth={1}
-              strokeDasharray="4 3"
+              stroke={TODAY}
+              strokeWidth={2}
             />
-            <text x={todayX + 4} y={HEADER_HEIGHT - 28} fontSize="10" fill="#dc2626">
-              today
+            <rect
+              x={todayX - 22}
+              y={HEADER_HEIGHT - 10}
+              width={44}
+              height={18}
+              rx={4}
+              fill={TODAY}
+            />
+            <text
+              x={todayX}
+              y={HEADER_HEIGHT + 3}
+              fontSize="11"
+              fontWeight={600}
+              fill="#ffffff"
+              textAnchor="middle"
+            >
+              Today
             </text>
           </g>
         ) : null}
@@ -197,26 +205,30 @@ export function GanttChart({ tickets }: Props) {
           const w = Math.max(10, xForMs(span.end) - x);
           const rowY = HEADER_HEIGHT + i * ROW_HEIGHT;
           const c = STATUS_COLORS[t.status];
-          const indent = t.parent_id ? 12 : 0;
+          const isChild = t.parent_id !== null && sorted.some((x) => x.id === t.parent_id);
 
           return (
             <g key={t.id}>
               <foreignObject x={4} y={rowY} width={LABEL_WIDTH - 8} height={ROW_HEIGHT}>
                 <Link
                   to={`/tickets/${t.id}`}
-                  className="gantt-row-label"
-                  style={{ paddingLeft: indent }}
+                  className={isChild ? "gantt-row-label" : "gantt-row-label is-root"}
+                  style={isChild ? { paddingLeft: 30 } : undefined}
                 >
+                  <span
+                    className={`status-dot status-dot-${t.status.toLowerCase()}`}
+                    aria-hidden="true"
+                  />
                   {t.title}
                 </Link>
               </foreignObject>
 
               <rect
                 x={x}
-                y={rowY + 6}
+                y={rowY + 10}
                 width={w}
-                height={ROW_HEIGHT - 12}
-                rx={4}
+                height={ROW_HEIGHT - 20}
+                rx={6}
                 fill={c.bar}
                 stroke={c.stroke}
                 style={{ cursor: "pointer" }}
@@ -226,9 +238,10 @@ export function GanttChart({ tickets }: Props) {
               </rect>
               {w > 40 ? (
                 <text
-                  x={x + 6}
+                  x={x + 8}
                   y={rowY + ROW_HEIGHT / 2 + 4}
-                  fontSize="10"
+                  fontSize="12"
+                  fontWeight={500}
                   fill={c.text}
                   pointerEvents="none"
                 >
@@ -256,7 +269,7 @@ export function GanttChart({ tickets }: Props) {
             <path
               key={`arrow-${t.id}`}
               d={`M ${px} ${py} L ${knee} ${py} L ${knee} ${cy} L ${cx} ${cy}`}
-              stroke="#6b7280"
+              stroke="#8a909c"
               strokeWidth={1}
               fill="none"
               markerEnd="url(#gantt-arrowhead)"
