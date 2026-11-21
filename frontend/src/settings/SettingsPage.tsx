@@ -1,15 +1,52 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { useLocation } from "react-router-dom";
+
+import { AccountSection } from "./AccountSection";
 import { ApiTokensSection } from "./ApiTokensSection";
 import { useProviderModels, useUpdateUserSettings, useUserSettings } from "./queries";
 import type { CatalogProvider, ProviderChoice, ProviderModels, UserSettingsUpdate } from "./types";
 
-const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string }[] = [
-  { value: "", label: "Use server default" },
-  { value: "claude", label: "Anthropic Claude" },
-  { value: "openai", label: "OpenAI" },
-  { value: "vllm", label: "vLLM (self-hosted)" },
+const PROVIDER_OPTIONS: { value: "" | ProviderChoice; label: string; hint: string }[] = [
+  { value: "", label: "Server default", hint: "Whatever the server is set to" },
+  { value: "claude", label: "Anthropic Claude", hint: "Uses your own key" },
+  { value: "openai", label: "OpenAI", hint: "Uses your own key" },
+  { value: "vllm", label: "vLLM", hint: "Your own server" },
 ];
+
+const SECTIONS = [
+  { id: "ai", label: "AI drafting" },
+  { id: "tokens", label: "API tokens" },
+  { id: "account", label: "Account" },
+] as const;
+
+function formatSavedAt(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function SettingsNav() {
+  const { hash } = useLocation();
+  const current = hash.replace("#", "") || "ai";
+  return (
+    <nav className="settings-nav" aria-label="Settings sections">
+      {SECTIONS.map((s) => (
+        <a
+          key={s.id}
+          href={`#${s.id}`}
+          className={current === s.id ? "is-active" : undefined}
+          aria-current={current === s.id ? "location" : undefined}
+        >
+          {s.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
 
 const PROVIDER_LABEL: Record<ProviderChoice, string> = {
   claude: "Anthropic Claude",
@@ -168,219 +205,258 @@ export function SettingsPage() {
     );
   }
 
+  function pickProvider(next: "" | ProviderChoice) {
+    setProvider(next);
+    // Switching providers clears any stale model/base-URL selection so the
+    // form doesn't carry over values scoped to the previous provider.
+    setModel("");
+    setBaseUrl("");
+    setDroppedModel(null);
+  }
+
+  const needsKey = provider === "claude" || provider === "openai" || provider === "vllm";
+
   return (
     <div className="page">
       <header className="page-header">
-        <h1>Settings</h1>
+        <div className="page-title">
+          <h1>Settings</h1>
+          <span className="page-subtitle">AI drafting, API tokens and your account</span>
+        </div>
       </header>
 
-      <form className="card" onSubmit={handleSubmit} aria-label="AI provider settings">
-        <div className="settings-card-header">
-          <h2>AI configuration</h2>
-          <span
-            className={enabled ? "badge badge-done" : "badge badge-failed"}
-            aria-label={enabled ? "AI enabled" : "AI disabled"}
+      <div className="settings-layout">
+        <SettingsNav />
+        <div className="settings-content">
+          <form
+            id="ai"
+            className="card settings-section"
+            onSubmit={handleSubmit}
+            aria-label="AI provider settings"
           >
-            {enabled ? "Enabled" : "Disabled"}
-          </span>
-          <button
-            type="button"
-            className={enabled ? "secondary" : ""}
-            onClick={toggleEnabled}
-            disabled={update.isPending}
-            aria-pressed={enabled}
-          >
-            {update.isPending ? "Working…" : enabled ? "Disable" : "Enable"}
-          </button>
-        </div>
-
-        <dl className="settings-summary" aria-label="Current configuration">
-          <div>
-            <dt>Provider</dt>
-            <dd>{savedProviderLabel}</dd>
-          </div>
-          <div>
-            <dt>Model</dt>
-            <dd>
-              <code>{modelDisplay}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>API key</dt>
-            <dd>{describeKeyState(data.api_key_configured, data.api_key_last4)}</dd>
-          </div>
-        </dl>
-
-        <p className="muted">
-          Choose which model generates flashcard answers for you. Per-user values override the
-          server's defaults. Saving runs a quick test call against the provider — your settings are
-          persisted only if it succeeds. Use the {enabled ? "Disable" : "Enable"} button above to
-          toggle the feature without losing your configuration.
-        </p>
-
-        <fieldset disabled={!enabled} className="settings-fieldset" aria-disabled={!enabled}>
-          <label>
-            <span>Provider</span>
-            <select
-              value={provider}
-              onChange={(e) => {
-                const next = e.target.value as "" | ProviderChoice;
-                setProvider(next);
-                // Switching providers clears any stale model/base-URL
-                // selection so the form doesn't carry over values scoped
-                // to the previous provider.
-                setModel("");
-                setBaseUrl("");
-                setDroppedModel(null);
-              }}
-            >
-              {PROVIDER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {provider === "vllm" ? (
-            <>
-              <label>
-                <span>Base URL</span>
-                <input
-                  type="text"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="http://localhost:8000/v1"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <label>
-                <span>Model</span>
-                <input
-                  type="text"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="the model name your server was started with"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-            </>
-          ) : null}
-
-          {modelOptions.length > 0 ? (
-            <div>
-              <label>
-                <span>Model</span>
-                <select
-                  value={model}
-                  onChange={(e) => {
-                    setModel(e.target.value);
-                    setDroppedModel(null);
-                  }}
-                >
-                  <option value="">Use provider default ({defaultModel})</option>
-                  {modelOptions.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {droppedModel ? (
-                <p className="muted" role="note">
-                  {droppedModel} isn't in this provider's current list, so the selection was reset
-                  to the provider default.
+            <div className="settings-section-head">
+              <div className="settings-section-title">
+                <h2>AI answer drafting</h2>
+                <p>
+                  Drafts the back of a flashcard when you press Draft in the Library. Turning it off
+                  keeps your configuration.
                 </p>
-              ) : null}
-              {isLoadingModels ? (
-                <p className="muted" aria-live="polite">
-                  Loading models…
-                </p>
-              ) : modelListNote ? (
-                <p className="muted" aria-live="polite">
-                  {modelListNote}
-                </p>
-              ) : null}
-              <div className="row" style={{ marginTop: "0.5rem" }}>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => providerModels.refresh.mutate()}
-                  disabled={isLoadingModels}
-                  title="Ask the provider for its current models now."
-                >
-                  Refresh list
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={saveModelOnly}
-                  disabled={update.isPending || model === (data.news_ai_model ?? "") || !enabled}
-                  title="Save the selected model without re-validating the API key."
-                >
-                  {update.isPending ? "Saving…" : "Save model"}
-                </button>
               </div>
+              <button
+                type="button"
+                role="switch"
+                className="switch"
+                aria-checked={enabled}
+                aria-label="AI answer drafting"
+                onClick={toggleEnabled}
+                disabled={update.isPending}
+              >
+                <span className="switch-knob" aria-hidden="true" />
+              </button>
             </div>
-          ) : null}
 
-          <label>
-            <span>API key</span>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={
-                data.api_key_configured
-                  ? "Leave blank to keep current"
-                  : provider === "vllm"
-                    ? "Optional — only if your server requires auth"
-                    : "sk-…"
-              }
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-        </fieldset>
+            {enabled ? (
+              <div className="settings-section-body">
+                <dl className="settings-status" aria-label="Current configuration">
+                  <div>
+                    <dt>Provider</dt>
+                    <dd>{savedProviderLabel}</dd>
+                  </div>
+                  <div>
+                    <dt>Model</dt>
+                    <dd>
+                      <code>{modelDisplay}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>API key</dt>
+                    <dd>{describeKeyState(data.api_key_configured, data.api_key_last4)}</dd>
+                  </div>
+                  {data.updated_at ? (
+                    <div>
+                      <dt>Last saved</dt>
+                      <dd>{formatSavedAt(data.updated_at)}</dd>
+                    </div>
+                  ) : null}
+                </dl>
 
-        {update.error ? (
-          <div className="error" role="alert">
-            {update.error.detail ?? update.error.message}
-          </div>
-        ) : null}
-        {statusMessage ? (
-          <div className="muted" role="status">
-            {statusMessage}
-          </div>
-        ) : null}
+                <fieldset className="provider-options">
+                  <legend>Provider</legend>
+                  <div className="provider-grid">
+                    {PROVIDER_OPTIONS.map((opt) => (
+                      <label
+                        key={opt.value || "default"}
+                        className={
+                          provider === opt.value ? "provider-option is-selected" : "provider-option"
+                        }
+                      >
+                        <input
+                          type="radio"
+                          name="provider"
+                          className="visually-hidden"
+                          value={opt.value}
+                          checked={provider === opt.value}
+                          onChange={() => pickProvider(opt.value)}
+                        />
+                        <span className="provider-option-name">{opt.label}</span>
+                        <span className="provider-option-hint">{opt.hint}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
 
-        <div className="row">
-          <button type="submit" disabled={update.isPending || !enabled}>
-            {update.isPending ? "Validating…" : "Save"}
-          </button>
-          {data.api_key_configured ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={clearKey}
-              disabled={update.isPending}
-            >
-              Clear key
-            </button>
-          ) : null}
+                {provider === "vllm" ? (
+                  <>
+                    <label>
+                      <span>Base URL</span>
+                      <input
+                        type="text"
+                        value={baseUrl}
+                        onChange={(e) => setBaseUrl(e.target.value)}
+                        placeholder="http://localhost:8000/v1"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </label>
+                    <label>
+                      <span>Model</span>
+                      <input
+                        type="text"
+                        value={model}
+                        onChange={(e) => setModel(e.target.value)}
+                        placeholder="the model name your server was started with"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </label>
+                  </>
+                ) : null}
+
+                {modelOptions.length > 0 ? (
+                  <div className="settings-field">
+                    <label htmlFor="settings-model">Model</label>
+                    <div className="settings-field-row">
+                      <select
+                        id="settings-model"
+                        value={model}
+                        onChange={(e) => {
+                          setModel(e.target.value);
+                          setDroppedModel(null);
+                        }}
+                      >
+                        <option value="">Use provider default ({defaultModel})</option>
+                        {modelOptions.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => providerModels.refresh.mutate()}
+                        disabled={isLoadingModels}
+                        title="Ask the provider for its current models now."
+                      >
+                        Refresh list
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={saveModelOnly}
+                        disabled={update.isPending || model === (data.news_ai_model ?? "")}
+                        title="Save the selected model without re-validating the API key."
+                      >
+                        {update.isPending ? "Saving…" : "Save model"}
+                      </button>
+                    </div>
+                    {droppedModel ? (
+                      <p className="settings-hint" role="note">
+                        {droppedModel} isn&apos;t in this provider&apos;s current list, so the
+                        selection was reset to the provider default.
+                      </p>
+                    ) : null}
+                    {isLoadingModels ? (
+                      <p className="settings-hint" aria-live="polite">
+                        Loading models…
+                      </p>
+                    ) : modelListNote ? (
+                      <p className="settings-hint" aria-live="polite">
+                        {modelListNote}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {needsKey ? (
+                  <div className="settings-field">
+                    <label htmlFor="settings-api-key">API key</label>
+                    <div className="settings-field-row">
+                      <input
+                        id="settings-api-key"
+                        type="password"
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        placeholder={
+                          data.api_key_configured
+                            ? `Saved key${data.api_key_last4 ? ` ending in ${data.api_key_last4}` : ""} — type to replace`
+                            : provider === "vllm"
+                              ? "Optional — only if your server requires auth"
+                              : "sk-…"
+                        }
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      {data.api_key_configured ? (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={clearKey}
+                          disabled={update.isPending}
+                        >
+                          Remove key
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="settings-hint">
+                      Stored encrypted. Only the last four characters are ever shown.
+                    </p>
+                  </div>
+                ) : null}
+
+                <div className="settings-actions">
+                  <button type="submit" disabled={update.isPending}>
+                    {update.isPending ? "Testing…" : "Save and test"}
+                  </button>
+                  <span className="settings-hint">
+                    Saving makes one short test call to the provider. Nothing changes unless it
+                    succeeds.
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="settings-off">
+                Off. The Draft button is hidden in the Library; your provider, model and key are
+                kept for when you turn it back on.
+              </p>
+            )}
+
+            {update.error ? (
+              <div className="error settings-message" role="alert">
+                {update.error.detail ?? update.error.message}
+              </div>
+            ) : null}
+            {statusMessage ? (
+              <div className="settings-message muted" role="status">
+                {statusMessage}
+              </div>
+            ) : null}
+          </form>
+
+          <ApiTokensSection />
+          <AccountSection />
         </div>
-      </form>
-
-      <div className="card muted" role="note">
-        <p style={{ margin: 0 }}>
-          The key is encrypted before it's stored, never returned to the browser, and only ever
-          shown back as the last four characters for confirmation.
-        </p>
       </div>
-
-      <ApiTokensSection />
     </div>
   );
 }
