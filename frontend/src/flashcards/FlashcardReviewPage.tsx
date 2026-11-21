@@ -16,7 +16,7 @@ export function FlashcardReviewPage() {
   const [shuffledIds, setShuffledIds] = useState<string[] | null>(null);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   // Cards answered since this page mounted; drives the session progress bar.
-  const [sessionReviewed, setSessionReviewed] = useState(0);
+  const [session, setSession] = useState({ gotIt: 0, forgot: 0 });
 
   const allItems = due.data?.items ?? [];
 
@@ -72,7 +72,12 @@ export function FlashcardReviewPage() {
     setRevealed(false);
     review.mutate(
       { id: current.id, outcome },
-      { onSuccess: () => setSessionReviewed((n) => n + 1) },
+      {
+        onSuccess: () =>
+          setSession((s) =>
+            outcome === "got_it" ? { ...s, gotIt: s.gotIt + 1 } : { ...s, forgot: s.forgot + 1 },
+          ),
+      },
     );
   };
 
@@ -93,7 +98,7 @@ export function FlashcardReviewPage() {
     allItems.some((c) => c.tags.includes(t)),
   );
 
-  const reviewed = sessionReviewed;
+  const reviewed = session.gotIt + session.forgot;
   const sessionTotal = reviewed + remaining;
   const sessionPct = sessionTotal > 0 ? Math.round((reviewed / sessionTotal) * 100) : 0;
 
@@ -104,8 +109,7 @@ export function FlashcardReviewPage() {
           <h1>Review</h1>
         </div>
         <span aria-live="polite" style={{ color: "var(--text-2)", fontWeight: 500 }}>
-          {reviewed > 0 ? `${reviewed} reviewed · ` : ""}
-          {remaining} card{remaining === 1 ? "" : "s"} due
+          {reviewed} reviewed · {remaining} left
         </span>
         <button type="button" className="secondary" onClick={onShuffle} disabled={remaining === 0}>
           <Icon name="shuffle" size={15} />
@@ -165,7 +169,9 @@ export function FlashcardReviewPage() {
             <>
               <h2>All caught up</h2>
               <p className="muted" style={{ margin: 0 }}>
-                No flashcards are due right now.
+                {reviewed > 0
+                  ? `${session.gotIt} got it · ${session.forgot} forgot this session.`
+                  : "No flashcards are due right now."}
               </p>
               <div className="row" style={{ justifyContent: "center" }}>
                 <Link to="/flashcards/stats" className="button">
@@ -208,7 +214,7 @@ export function FlashcardReviewPage() {
                   onClick={() => onAnswer("forgot")}
                   disabled={review.isPending}
                 >
-                  Forgot
+                  Forgot · start over
                 </button>
                 <button
                   type="button"
@@ -216,7 +222,9 @@ export function FlashcardReviewPage() {
                   onClick={() => onAnswer("got_it")}
                   disabled={review.isPending}
                 >
-                  Got it
+                  {current.iteration + 1 >= current.max_iterations
+                    ? "Got it · completes card"
+                    : "Got it · next step"}
                 </button>
               </>
             ) : (

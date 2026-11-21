@@ -1,35 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { STATUS_COLORS } from "./ganttColors";
+import { DAY_MS, getTimelineRange, spanOf } from "./ganttLayout";
 import type { Ticket } from "./types";
 
 const ROW_HEIGHT = 44;
 const HEADER_HEIGHT = 48;
 const LABEL_WIDTH = 280;
-const PX_PER_DAY = 26;
-const DEFAULT_SPAN_DAYS = 7;
-const DAY_MS = 86_400_000;
 
 const GRID_STRONG = "#e4e6eb";
 const GRID_WEAK = "#f0f1f4";
 const LABEL_FILL = "#5f6573";
 const TODAY = "#c2410c";
-
-function startOfUtcDay(ms: number): number {
-  return Math.floor(ms / DAY_MS) * DAY_MS;
-}
-
-interface Span {
-  start: number;
-  end: number;
-}
-
-function spanOf(t: Ticket): Span {
-  const s = new Date(t.start_at).getTime();
-  const e = t.due_at ? new Date(t.due_at).getTime() : s + DEFAULT_SPAN_DAYS * DAY_MS;
-  return { start: s, end: Math.max(e, s + DAY_MS) };
-}
 
 /** Depth-first walk so children sit immediately below their parent. */
 function flattenHierarchy(tickets: Ticket[]): Ticket[] {
@@ -71,25 +54,25 @@ function flattenHierarchy(tickets: Ticket[]): Ticket[] {
 
 interface Props {
   tickets: Ticket[];
+  /** Horizontal zoom: how wide one day is. */
+  pxPerDay?: number;
+  /** Bump to scroll today's line into view. */
+  todayRequest?: number;
 }
 
-export function GanttChart({ tickets }: Props) {
+export function GanttChart({ tickets, pxPerDay = 26, todayRequest = 0 }: Props) {
+  const PX_PER_DAY = pxPerDay;
   const navigate = useNavigate();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const sorted = useMemo(() => flattenHierarchy(tickets), [tickets]);
+  const timeline = useMemo(() => getTimelineRange(sorted), [sorted]);
 
-  const timeline = useMemo(() => {
-    if (sorted.length === 0) return null;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    for (const t of sorted) {
-      const s = spanOf(t);
-      if (s.start < min) min = s.start;
-      if (s.end > max) max = s.end;
-    }
-    const start = startOfUtcDay(min);
-    const end = startOfUtcDay(max) + DAY_MS;
-    return { start, end, days: Math.max(1, Math.round((end - start) / DAY_MS)) };
-  }, [sorted]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!todayRequest || !el || !timeline) return;
+    const todayX = LABEL_WIDTH + ((Date.now() - timeline.start) / DAY_MS) * pxPerDay;
+    el.scrollTo({ left: Math.max(0, todayX - LABEL_WIDTH - 120), behavior: "smooth" });
+  }, [todayRequest, timeline, pxPerDay]);
 
   if (!timeline) {
     return <p className="muted">No tickets to display. Create one and the Gantt will fill in.</p>;
@@ -104,7 +87,7 @@ export function GanttChart({ tickets }: Props) {
   const todayX = xForMs(Date.now());
 
   return (
-    <div className="gantt-scroll">
+    <div className="gantt-scroll" ref={scrollRef}>
       <svg
         width={width}
         height={height}

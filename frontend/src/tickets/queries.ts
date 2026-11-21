@@ -7,6 +7,7 @@ import {
   createTicket,
   deleteTicket,
   getTicket,
+  listTicketEvents,
   listTickets,
   transitionTicket,
   updateTicket,
@@ -14,6 +15,7 @@ import {
 import type {
   Ticket,
   TicketCreateInput,
+  TicketEventListResponse,
   TicketListFilters,
   TicketListResponse,
   TicketStatus,
@@ -46,6 +48,17 @@ export function useTicket(id: string | undefined): UseQueryResult<Ticket, ApiErr
   return useQuery<Ticket, ApiError>({
     queryKey: ticketDetailKey(id ?? ""),
     queryFn: ({ signal }) => getTicket(id as string, signal),
+    enabled: Boolean(id),
+  });
+}
+
+export function useTicketEvents(
+  id: string | undefined,
+): UseQueryResult<TicketEventListResponse, ApiError> {
+  // Under the tickets key, so every ticket mutation refreshes history too.
+  return useQuery<TicketEventListResponse, ApiError>({
+    queryKey: [...TICKETS_KEY, "events", id ?? ""],
+    queryFn: ({ signal }) => listTicketEvents(id as string, signal),
     enabled: Boolean(id),
   });
 }

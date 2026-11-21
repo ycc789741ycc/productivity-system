@@ -11,6 +11,14 @@ async def test_stats_empty_when_no_reviews(authed_client: AsyncClient) -> None:
     body = resp.json()
     assert body["tags"] == []
     assert body["window_days"] == 7
+    assert body["overall"] == {
+        "days": [],
+        "total_reviews": 0,
+        "got_it_count": 0,
+        "forgot_count": 0,
+        "streak": 0,
+        "completed_count": 0,
+    }
 
 
 async def test_stats_requires_auth(client: AsyncClient) -> None:
@@ -122,3 +130,42 @@ async def test_untagged_cards_appear_in_stats(authed_client: AsyncClient) -> Non
     tags_by_name = {t["tag"]: t for t in resp.json()["tags"]}
     assert "__untagged__" in tags_by_name
     assert tags_by_name["__untagged__"]["total_reviews"] == 1
+
+
+async def test_overall_counts_each_review_once_across_tags(authed_client: AsyncClient) -> None:
+    r = await authed_client.post(
+        f"{API}/flashcards",
+        json={"front": "JSONB?", "back": "binary", "tags": ["postgres", "json"]},
+    )
+    card_id = r.json()["id"]
+    await authed_client.post(f"{API}/flashcards/{card_id}/review", json={"outcome": "forgot"})
+    await authed_client.post(f"{API}/flashcards/{card_id}/review", json={"outcome": "got_it"})
+
+    body = (await authed_client.get(f"{API}/flashcards/stats")).json()
+    # Per tag, the two reviews show up under both tags...
+    assert sum(t["total_reviews"] for t in body["tags"]) == 4
+    # ...but overall they are counted once.
+    overall = body["overall"]
+    assert overall["total_reviews"] == 2
+    assert overall["got_it_count"] == 1
+    assert overall["forgot_count"] == 1
+    assert overall["streak"] == 1
+    assert len(overall["days"]) == 1
+
+
+async def test_completed_counts_cards_that_reached_their_last_step(
+    authed_client: AsyncClient,
+) -> None:
+    done = await authed_client.post(
+        f"{API}/flashcards", json={"front": "one step", "back": "a", "max_iterations": 1}
+    )
+    await authed_client.post(
+        f"{API}/flashcards/{done.json()['id']}/review", json={"outcome": "got_it"}
+    )
+    manual = await authed_client.post(f"{API}/flashcards", json={"front": "shelved", "back": "a"})
+    await authed_client.put(
+        f"{API}/flashcards/{manual.json()['id']}/archive", json={"archived": True}
+    )
+
+    body = (await authed_client.get(f"{API}/flashcards/stats")).json()
+    assert body["overall"]["completed_count"] == 1

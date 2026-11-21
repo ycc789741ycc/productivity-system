@@ -2,19 +2,26 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
-import { formatShortDate } from "./dateUtils";
+import { useDebouncedValue } from "../useDebouncedValue";
+import { countDueWithin, formatShortDate } from "./dateUtils";
+import { getTimelineRange } from "./ganttLayout";
 import { GanttView } from "./GanttView";
 import { KanbanBoard } from "./KanbanBoard";
 import { PriorityBadge } from "./PriorityBadge";
 import { StatusBadge } from "./StatusBadge";
 import { TicketCreateForm } from "./TicketCreateForm";
 import { useTicketList } from "./queries";
-import { TICKET_PRIORITIES, type TicketListFilters, type TicketPriority } from "./types";
+import {
+  TICKET_PRIORITIES,
+  type TicketListFilters,
+  type TicketListResponse,
+  type TicketPriority,
+} from "./types";
 
 export type TicketView = "board" | "timeline" | "archive";
 
 const VIEW_COPY: Record<TicketView, { title: string; subtitle: string }> = {
-  board: { title: "Board", subtitle: "Drag a card to change its status." },
+  board: { title: "Board", subtitle: "Your active tickets by status." },
   timeline: { title: "Timeline", subtitle: "Subtasks sit under their parent." },
   archive: {
     title: "Archive",
@@ -84,27 +91,104 @@ function PriorityFilter({
   );
 }
 
+type Zoom = "week" | "month" | "quarter";
+
+const ZOOM_PX_PER_DAY: Record<Zoom, number> = { week: 48, month: 26, quarter: 10 };
+const ZOOMS: { value: Zoom; label: string }[] = [
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "quarter", label: "Quarter" },
+];
+const LIST_LIMIT = 100;
+
+function formatRange(start: number, end: number): string {
+  const fmt = (ms: number) =>
+    new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${fmt(start)} – ${fmt(end - 86_400_000)}`;
+}
+
+function getSubtitle(view: TicketView, data: TicketListResponse | undefined): string {
+  if (view === "archive" || !data) return VIEW_COPY[view].subtitle;
+  if (view === "timeline") {
+    const range = getTimelineRange(data.items);
+    return range
+      ? `${formatRange(range.start, range.end)} · parents above their subtasks`
+      : VIEW_COPY.timeline.subtitle;
+  }
+  const due = countDueWithin(data.items, 7, new Date());
+  return `${data.total} active ticket${data.total === 1 ? "" : "s"} · ${due} due this week`;
+}
+
 export function TicketListPage({ view }: { view: TicketView }) {
   const [priority, setPriority] = useState<TicketPriority | "">("");
+  const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [zoom, setZoom] = useState<Zoom>("month");
+  const [todayRequest, setTodayRequest] = useState(0);
+  const q = useDebouncedValue(search.trim(), 250);
 
-  const filters: TicketListFilters = priority ? { priority } : {};
-  const copy = VIEW_COPY[view];
+  const filters: TicketListFilters = {
+    ...(priority ? { priority } : {}),
+    ...(q ? { q } : {}),
+  };
   const canCreate = view !== "archive";
+  // Same key as the board/timeline query, so React Query shares one request.
+  const list = useTicketList({ ...filters, limit: LIST_LIMIT });
+
+  const openForm = () => {
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>{copy.title}</h1>
-          <span className="page-subtitle">{copy.subtitle}</span>
+          <h1>{VIEW_COPY[view].title}</h1>
+          <span className="page-subtitle">
+            {getSubtitle(view, canCreate ? list.data : undefined)}
+          </span>
         </div>
         {canCreate ? (
           <div className="page-header-actions">
+            {view === "board" ? (
+              <label className="search-field">
+                <Icon name="search" />
+                <span className="visually-hidden">Search tickets</span>
+                <input
+                  type="search"
+                  placeholder="Search tickets"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+            ) : (
+              <>
+                <div className="segmented" role="group" aria-label="Zoom">
+                  {ZOOMS.map((z) => (
+                    <button
+                      key={z.value}
+                      type="button"
+                      aria-pressed={zoom === z.value}
+                      onClick={() => setZoom(z.value)}
+                    >
+                      {z.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setTodayRequest((n) => n + 1)}
+                >
+                  Today
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={showForm ? "secondary" : ""}
-              onClick={() => setShowForm((v) => !v)}
+              onClick={() => (showForm ? setShowForm(false) : openForm())}
               aria-expanded={showForm}
             >
               {showForm ? null : <Icon name="plus" />}
@@ -116,12 +200,19 @@ export function TicketListPage({ view }: { view: TicketView }) {
 
       {showForm && canCreate ? <TicketCreateForm onCreated={() => setShowForm(false)} /> : null}
 
-      {canCreate ? <PriorityFilter value={priority} onChange={setPriority} /> : null}
+      {canCreate ? (
+        <div className="toolbar">
+          <PriorityFilter value={priority} onChange={setPriority} />
+          {view === "board" ? (
+            <span className="toolbar-hint">Drag a card to change its status</span>
+          ) : null}
+        </div>
+      ) : null}
 
       {view === "board" ? (
-        <KanbanBoard query={filters} />
+        <KanbanBoard query={filters} onAddTicket={openForm} />
       ) : view === "timeline" ? (
-        <GanttView filters={filters} />
+        <GanttView filters={filters} pxPerDay={ZOOM_PX_PER_DAY[zoom]} todayRequest={todayRequest} />
       ) : (
         <ArchiveView />
       )}

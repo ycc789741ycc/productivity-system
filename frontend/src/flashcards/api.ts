@@ -26,6 +26,8 @@ export async function listFlashcards(
   return apiRequest<FlashcardListResponse>(BASE, {
     query: {
       archived: params.archived,
+      tag: params.tag || undefined,
+      q: params.q || undefined,
       cursor: params.cursor,
       limit: params.limit,
     },

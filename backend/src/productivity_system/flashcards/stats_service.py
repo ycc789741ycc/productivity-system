@@ -11,8 +11,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.flashcards.schemas import (
+    DailyStats,
     DailyTagStats,
     FlashcardStatsResponse,
+    OverallStats,
     TagStats,
 )
 
@@ -61,6 +63,35 @@ _STATS_SQL = text(
     """
 )
 
+# Same window as _STATS_SQL, but each review counted once: per-tag rows
+# count a multi-tag card's review under every tag it carries.
+_OVERALL_SQL = text(
+    """
+    SELECT
+        DATE_TRUNC('day', r.reviewed_at AT TIME ZONE 'UTC')::date AS review_day,
+        COUNT(*)                                     AS total_reviews,
+        COUNT(*) FILTER (WHERE r.outcome = 'got_it') AS got_it_count,
+        COUNT(*) FILTER (WHERE r.outcome = 'forgot') AS forgot_count
+    FROM flashcard_reviews r
+    WHERE r.owner_id = :owner_id
+      AND r.reviewed_at >= NOW() AT TIME ZONE 'UTC' - (:days * INTERVAL '1 day')
+    GROUP BY review_day
+    ORDER BY review_day
+    """
+)
+
+# A card completes when a review pushes iteration to max_iterations, which
+# stamps archived_at; a manual archive leaves iteration below the cap.
+_COMPLETED_SQL = text(
+    """
+    SELECT COUNT(*) FROM flashcards f
+    WHERE f.owner_id = :owner_id
+      AND f.archived_at IS NOT NULL
+      AND f.iteration >= f.max_iterations
+      AND f.archived_at >= NOW() AT TIME ZONE 'UTC' - (:days * INTERVAL '1 day')
+    """
+)
+
 WINDOW_DAYS = 7
 
 
@@ -68,8 +99,8 @@ async def get_stats(
     db: AsyncSession, owner_id: uuid.UUID, *, window_days: int = WINDOW_DAYS
 ) -> FlashcardStatsResponse:
     rows = (
-        await db.execute(_STATS_SQL, {"owner_id": owner_id, "days": window_days})
-    ).mappings().all()
+        (await db.execute(_STATS_SQL, {"owner_id": owner_id, "days": window_days})).mappings().all()
+    )
 
     # Group rows by tag.
     tag_rows: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -112,7 +143,33 @@ async def get_stats(
             )
         )
 
-    return FlashcardStatsResponse(tags=tags_result, window_days=window_days)
+    overall = await _get_overall(db, owner_id, window_days=window_days, today=today)
+    return FlashcardStatsResponse(tags=tags_result, overall=overall, window_days=window_days)
+
+
+async def _get_overall(
+    db: AsyncSession, owner_id: uuid.UUID, *, window_days: int, today: date
+) -> OverallStats:
+    params = {"owner_id": owner_id, "days": window_days}
+    rows = (await db.execute(_OVERALL_SQL, params)).mappings().all()
+    completed = (await db.execute(_COMPLETED_SQL, params)).scalar_one()
+    days = [
+        DailyStats(
+            date=row["review_day"].isoformat(),
+            total_reviews=row["total_reviews"],
+            got_it_count=row["got_it_count"],
+            forgot_count=row["forgot_count"],
+        )
+        for row in rows
+    ]
+    return OverallStats(
+        days=days,
+        total_reviews=sum(d.total_reviews for d in days),
+        got_it_count=sum(d.got_it_count for d in days),
+        forgot_count=sum(d.forgot_count for d in days),
+        streak=_compute_streak({row["review_day"] for row in rows}, today, window_days),
+        completed_count=completed,
+    )
 
 
 def _compute_streak(day_set: set[date], today: date, window_days: int) -> int:

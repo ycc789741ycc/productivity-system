@@ -19,6 +19,8 @@ const BOARD_LIMIT = 100;
 
 interface Props {
   query: Omit<ListQuery, "limit" | "cursor">;
+  /** Shown as a "+" on the Open column; new tickets always start Open. */
+  onAddTicket?: () => void;
 }
 
 function isTicketStatus(value: unknown): value is TicketStatus {
@@ -55,7 +57,7 @@ function swallowNextClick(): void {
   window.setTimeout(remove, 250);
 }
 
-export function KanbanBoard({ query }: Props) {
+export function KanbanBoard({ query, onAddTicket }: Props) {
   const fullQuery: ListQuery = { ...query, limit: BOARD_LIMIT };
   const tickets = useTicketList(fullQuery);
   const transition = useBoardTransitionTicket(fullQuery);
@@ -166,6 +168,7 @@ export function KanbanBoard({ query }: Props) {
                   dropAllowed={dropAllowed}
                   parentTitles={hierarchy.parentTitles}
                   subtasks={hierarchy.subtasks}
+                  onAdd={status === "Open" ? onAddTicket : undefined}
                 />
               );
             })}

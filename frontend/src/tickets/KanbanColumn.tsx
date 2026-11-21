@@ -1,5 +1,6 @@
 import { useDroppable } from "@dnd-kit/core";
 
+import { Icon } from "../Icon";
 import { DraggableTicketCard } from "./DraggableTicketCard";
 import type { SubtaskProgress } from "./TicketCard";
 import type { Ticket, TicketStatus } from "./types";
@@ -13,13 +14,21 @@ interface Props {
   dropAllowed: boolean | null;
   parentTitles: ReadonlyMap<string, string>;
   subtasks: ReadonlyMap<string, SubtaskProgress>;
+  onAdd?: () => void;
 }
 
 const HINTS: Partial<Record<TicketStatus, string>> = {
   Done: "Done tickets move to Archive after a week.",
 };
 
-export function KanbanColumn({ status, tickets, dropAllowed, parentTitles, subtasks }: Props) {
+export function KanbanColumn({
+  status,
+  tickets,
+  dropAllowed,
+  parentTitles,
+  subtasks,
+  onAdd,
+}: Props) {
   const { isOver, setNodeRef } = useDroppable({
     id: status,
     data: { status },
@@ -43,6 +52,17 @@ export function KanbanColumn({ status, tickets, dropAllowed, parentTitles, subta
         <span className={`status-dot status-dot-${status.toLowerCase()}`} aria-hidden="true" />
         <h2>{status}</h2>
         <span className="kanban-column-count">{tickets.length}</span>
+        {onAdd ? (
+          <button
+            type="button"
+            className="ghost icon-button kanban-column-add"
+            onClick={onAdd}
+            aria-label={`Add ticket to ${status}`}
+            title="New ticket"
+          >
+            <Icon name="plus" />
+          </button>
+        ) : null}
       </header>
       <ul ref={setNodeRef} className="kanban-column-body">
         {tickets.length === 0 ? (

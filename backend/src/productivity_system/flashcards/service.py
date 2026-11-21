@@ -20,6 +20,7 @@ from typing import Literal
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from productivity_system.flashcards.lifecycle import (
     DEFAULT_MAX_ITERATIONS,
@@ -66,6 +67,7 @@ def decode_cursor(token: str) -> tuple[datetime, uuid.UUID]:
 class FlashcardPage:
     items: list[Flashcard]
     next_cursor: str | None
+    total: int
 
 
 async def create_flashcard(
@@ -207,14 +209,27 @@ async def list_flashcards(
     archived: ArchiveFilter = "active",
     cursor: str | None = None,
     limit: int = DEFAULT_LIMIT,
+    tag: str | None = None,
+    query: str | None = None,
 ) -> FlashcardPage:
     limit = max(1, min(limit, MAX_LIMIT))
 
-    stmt = select(Flashcard).where(Flashcard.owner_id == owner_id)
+    filters: list[ColumnElement[bool]] = [Flashcard.owner_id == owner_id]
     if archived == "active":
-        stmt = stmt.where(Flashcard.archived_at.is_(None))
+        filters.append(Flashcard.archived_at.is_(None))
     elif archived == "archived":
-        stmt = stmt.where(Flashcard.archived_at.is_not(None))
+        filters.append(Flashcard.archived_at.is_not(None))
+    if tag:
+        filters.append(Flashcard.tags.contains([tag]))
+    if query:
+        # Front only: searching the back would surface answers outside review.
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filters.append(Flashcard.front.ilike(f"%{escaped}%", escape="\\"))
+
+    total = (
+        await db.execute(select(func.count()).select_from(Flashcard).where(*filters))
+    ).scalar_one()
+    stmt = select(Flashcard).where(*filters)
 
     if cursor is not None:
         cursor_ts, cursor_id = decode_cursor(cursor)
@@ -234,7 +249,7 @@ async def list_flashcards(
         last = rows[-1]
         next_cursor = encode_cursor(last.created_at, last.id)
 
-    return FlashcardPage(items=rows, next_cursor=next_cursor)
+    return FlashcardPage(items=rows, next_cursor=next_cursor, total=total)
 
 
 async def list_due_flashcards(

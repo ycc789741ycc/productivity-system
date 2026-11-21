@@ -29,3 +29,19 @@ export function isPastDue(dueAt: string | null, isResolved: boolean, now: Date):
   const due = Date.parse(dueAt);
   return !Number.isNaN(due) && due < now.getTime();
 }
+
+const DAY_MS = 86_400_000;
+
+/** Unresolved tickets due within the next `days` days, overdue ones included. */
+export function countDueWithin(
+  tickets: readonly { due_at: string | null; resolved_at: string | null }[],
+  days: number,
+  now: Date,
+): number {
+  const limit = now.getTime() + days * DAY_MS;
+  return tickets.filter((t) => {
+    if (!t.due_at || t.resolved_at) return false;
+    const due = Date.parse(t.due_at);
+    return !Number.isNaN(due) && due <= limit;
+  }).length;
+}

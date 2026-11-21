@@ -5,11 +5,13 @@ import { TICKET_STATUSES, type TicketListFilters } from "./types";
 
 interface Props {
   filters: TicketListFilters;
+  pxPerDay?: number;
+  todayRequest?: number;
 }
 
 const GANTT_LIMIT = 100;
 
-export function GanttView({ filters }: Props) {
+export function GanttView({ filters, pxPerDay, todayRequest }: Props) {
   const tickets = useTicketList({ ...filters, limit: GANTT_LIMIT });
 
   if (tickets.isPending) return <p className="loading">Loading…</p>;
@@ -23,7 +25,7 @@ export function GanttView({ filters }: Props) {
 
   return (
     <>
-      <GanttChart tickets={tickets.data.items} />
+      <GanttChart tickets={tickets.data.items} pxPerDay={pxPerDay} todayRequest={todayRequest} />
       <div className="legend" aria-label="Legend">
         {TICKET_STATUSES.map((s) => (
           <span key={s} className="legend-item">

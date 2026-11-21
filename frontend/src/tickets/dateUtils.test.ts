@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatShortDate, fromDateInputValue, isPastDue, toDateInputValue } from "./dateUtils";
+import {
+  countDueWithin,
+  formatShortDate,
+  fromDateInputValue,
+  isPastDue,
+  toDateInputValue,
+} from "./dateUtils";
 
 const NOW = new Date("2026-11-21T12:00:00Z");
 
@@ -28,5 +34,18 @@ describe("date input round trip", () => {
     expect(fromDateInputValue("2026-11-28")).toBe("2026-11-28T00:00:00Z");
     expect(toDateInputValue("2026-11-28T00:00:00Z")).toBe("2026-11-28");
     expect(fromDateInputValue("")).toBeNull();
+  });
+});
+
+describe("countDueWithin", () => {
+  it("counts unresolved tickets due in the window, overdue included", () => {
+    const tickets = [
+      { due_at: "2026-11-19T00:00:00Z", resolved_at: null }, // overdue
+      { due_at: "2026-11-27T00:00:00Z", resolved_at: null }, // in 6 days
+      { due_at: "2026-12-05T00:00:00Z", resolved_at: null }, // too far
+      { due_at: "2026-11-22T00:00:00Z", resolved_at: "2026-11-21T00:00:00Z" }, // resolved
+      { due_at: null, resolved_at: null },
+    ];
+    expect(countDueWithin(tickets, 7, NOW)).toBe(2);
   });
 });

@@ -6,6 +6,7 @@ import {
   useFlashcardTags,
   useUpdateFlashcard,
 } from "./queries";
+import { RowMenu } from "../RowMenu";
 import { getOverdueLabel } from "./overdue";
 import { TagInput } from "./TagInput";
 import type { Flashcard } from "./types";
@@ -190,20 +191,18 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
         {isArchived ? "—" : next.label}
       </span>
       <div className="library-actions">
-        <button type="button" className="ghost" onClick={startEditing}>
-          Edit
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => archive.mutate({ id: card.id, archived: !isArchived })}
-          disabled={archive.isPending}
-        >
-          {isArchived ? "Reopen" : "Archive"}
-        </button>
-        <button type="button" className="ghost" onClick={onDelete} disabled={del.isPending}>
-          Delete
-        </button>
+        <RowMenu
+          label={`Actions for ${card.front}`}
+          items={[
+            { label: "Edit", onSelect: startEditing },
+            {
+              label: isArchived ? "Reopen" : "Archive",
+              onSelect: () => archive.mutate({ id: card.id, archived: !isArchived }),
+              disabled: archive.isPending,
+            },
+            { label: "Delete", onSelect: onDelete, disabled: del.isPending, isDanger: true },
+          ]}
+        />
       </div>
     </article>
   );

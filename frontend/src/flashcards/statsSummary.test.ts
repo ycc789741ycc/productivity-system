@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getGotItRate, getTagDisplayName, getTagHighlights, UNTAGGED } from "./statsSummary";
-import type { TagStats } from "./types";
-
-function tag(name: string, total: number, gotIt: number, streak: number): TagStats {
-  return { tag: name, days: [], total_reviews: total, got_it_count: gotIt, streak };
-}
+import { getDailySeries, getGotItRate, getTagDisplayName, UNTAGGED } from "./statsSummary";
 
 describe("getGotItRate", () => {
   it("rounds to a whole percent and is 0 without reviews", () => {
@@ -21,25 +16,14 @@ describe("getTagDisplayName", () => {
   });
 });
 
-describe("getTagHighlights", () => {
-  it("picks the longest streak, busiest and weakest topic", () => {
-    const h = getTagHighlights([
-      tag("postgres", 58, 51, 9),
-      tag("japanese", 51, 38, 6),
-      tag(UNTAGGED, 4, 4, 0),
-    ]);
-    expect(h.topicCount).toBe(3);
-    expect(h.longestStreak).toEqual({ tag: "postgres", streak: 9 });
-    expect(h.busiest).toEqual({ tag: "postgres", reviews: 58 });
-    expect(h.weakest).toEqual({ tag: "japanese", rate: 75 });
-  });
-
-  it("returns empty highlights when nothing was reviewed", () => {
-    expect(getTagHighlights([tag("react", 0, 0, 0)])).toEqual({
-      topicCount: 0,
-      longestStreak: null,
-      busiest: null,
-      weakest: null,
-    });
+describe("getDailySeries", () => {
+  it("zero-fills the window in UTC, oldest first", () => {
+    const series = getDailySeries(
+      [{ date: "2026-11-20", total_reviews: 5, got_it_count: 4, forgot_count: 1 }],
+      3,
+      new Date("2026-11-21T23:30:00Z"),
+    );
+    expect(series.map((d) => d.date)).toEqual(["2026-11-19", "2026-11-20", "2026-11-21"]);
+    expect(series.map((d) => d.total_reviews)).toEqual([0, 5, 0]);
   });
 });

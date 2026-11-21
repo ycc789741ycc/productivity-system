@@ -113,6 +113,8 @@ class FlashcardRead(BaseModel):
 class FlashcardListResponse(BaseModel):
     items: list[FlashcardRead]
     next_cursor: str | None
+    # Count of all cards matching the filters, not just this page.
+    total: int
 
 
 class FlashcardBatchResponse(BaseModel):
@@ -152,8 +154,28 @@ class TagStats(BaseModel):
     streak: int
 
 
+class DailyStats(BaseModel):
+    date: str
+    total_reviews: int
+    got_it_count: int
+    forgot_count: int
+
+
+class OverallStats(BaseModel):
+    """Every review in the window counted once, whatever the card's tags."""
+
+    days: list[DailyStats]
+    total_reviews: int
+    got_it_count: int
+    forgot_count: int
+    streak: int
+    # Cards that reached their last step (auto-archived) inside the window.
+    completed_count: int
+
+
 class FlashcardStatsResponse(BaseModel):
     tags: list[TagStats]
+    overall: OverallStats
     window_days: int = 7
 
 

@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { formatShortDate, isPastDue } from "./dateUtils";
-import { PriorityBadge } from "./PriorityBadge";
+import { describeTicketEvent } from "./history";
 import { StatusActions } from "./StatusActions";
 import { StatusBadge } from "./StatusBadge";
 import { TicketCreateForm } from "./TicketCreateForm";
 import { TicketEditForm } from "./TicketEditForm";
-import { useArchiveTicket, useDeleteTicket, useTicket, useTicketList } from "./queries";
+import { TicketProperties } from "./TicketProperties";
+import {
+  useArchiveTicket,
+  useDeleteTicket,
+  useTicket,
+  useTicketEvents,
+  useTicketList,
+} from "./queries";
 import { isTerminal } from "./types";
 
 function formatDateTime(iso: string): string {
@@ -27,6 +33,7 @@ export function TicketDetailPage() {
   // limit covers the kanban's working set; older items just won't show up
   // here. Trade-off accepted for the MVP.
   const all = useTicketList({ limit: 100, archived: "all" });
+  const events = useTicketEvents(id);
   const del = useDeleteTicket();
   const archive = useArchiveTicket();
   const [editing, setEditing] = useState(false);
@@ -51,7 +58,8 @@ export function TicketDetailPage() {
   const parent = t.parent_id ? (all.data?.items.find((x) => x.id === t.parent_id) ?? null) : null;
   const children = all.data?.items.filter((x) => x.parent_id === t.id) ?? [];
   const childrenDone = children.filter((c) => isTerminal(c.status)).length;
-  const overdue = isPastDue(t.due_at, isTerminal(t.status), new Date());
+  const titles = new Map((all.data?.items ?? []).map((x) => [x.id, x.title]));
+  const history = events.data?.items ?? [];
 
   const onDelete = () => {
     if (!id) return;
@@ -152,34 +160,38 @@ export function TicketDetailPage() {
                 </p>
               )}
             </section>
+
+            <section className="ticket-detail-section" aria-labelledby="history-heading">
+              <h2 id="history-heading" className="section-label">
+                History
+              </h2>
+              {events.error ? (
+                <p role="alert" className="error">
+                  {events.error.detail ?? "Could not load history."}
+                </p>
+              ) : (
+                <ol className="history">
+                  {history.map((e) => (
+                    <li key={e.id}>
+                      {describeTicketEvent(e, titles)}
+                      <time dateTime={e.created_at}> · {formatDateTime(e.created_at)}</time>
+                    </li>
+                  ))}
+                  {/* Tickets created before history existed have no
+                      "created" event; show the creation time instead. */}
+                  {events.data && !history.some((e) => e.kind === "created") ? (
+                    <li>
+                      Created
+                      <time dateTime={t.created_at}> · {formatDateTime(t.created_at)}</time>
+                    </li>
+                  ) : null}
+                </ol>
+              )}
+            </section>
           </article>
 
           <aside className="ticket-detail-side" aria-label="Properties">
-            <div className="card">
-              <dl className="props">
-                <dt>Priority</dt>
-                <dd>
-                  <PriorityBadge priority={t.priority} />
-                </dd>
-                <dt>Parent</dt>
-                <dd>
-                  {parent ? <Link to={`/tickets/${parent.id}`}>{parent.title}</Link> : "None"}
-                </dd>
-                <dt>Start</dt>
-                <dd>{formatShortDate(t.start_at)}</dd>
-                <dt>Due</dt>
-                <dd className={overdue ? "is-overdue" : undefined}>
-                  {t.due_at ? formatShortDate(t.due_at) : "—"}
-                  {overdue ? " · overdue" : ""}
-                </dd>
-                <dt>Created</dt>
-                <dd>{formatDateTime(t.created_at)}</dd>
-                <dt>Updated</dt>
-                <dd>{formatDateTime(t.updated_at)}</dd>
-                <dt>Resolved</dt>
-                <dd>{t.resolved_at ? formatDateTime(t.resolved_at) : "—"}</dd>
-              </dl>
-            </div>
+            <TicketProperties ticket={t} parentCandidates={all.data?.items ?? []} />
 
             <div className="side-actions">
               <button type="button" className="secondary" onClick={() => setEditing(true)}>
