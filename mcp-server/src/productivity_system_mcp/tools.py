@@ -1,5 +1,6 @@
-"""The server ChatGPT sees: two flashcard tools here, and the ticket tools
-in ``ticket_tools`` (ADR 0007). Nothing else.
+"""The server ChatGPT sees: two flashcard tools here, the ticket tools in
+``ticket_tools`` (ADR 0007), the sprint tools in ``sprint_tools`` (ADR 0008)
+and the learning-map tools in ``learning_tools`` (ADR 0009). Nothing else.
 
 - ``create_flashcards``: a write. ChatGPT asks the user to confirm before
   calling it, because it is not marked read-only.
@@ -32,6 +33,7 @@ from productivity_system_mcp.backend_client import (
     BackendUnavailableError,
 )
 from productivity_system_mcp.config import Settings
+from productivity_system_mcp.learning_tools import LEARNING_INSTRUCTIONS, create_learning_tools
 from productivity_system_mcp.sprint_tools import SPRINT_INSTRUCTIONS, create_sprint_tools
 from productivity_system_mcp.ticket_tools import TICKET_INSTRUCTIONS, create_ticket_tools
 
@@ -50,11 +52,13 @@ new and reports the cards from the first export.
 """
 
 INSTRUCTIONS = (
-    "Works with the user's productivity-system account: their tickets and "
-    "their flashcards.\n\n"
+    "Works with the user's productivity-system account: their tickets, "
+    "their learning maps and their flashcards.\n\n"
     + TICKET_INSTRUCTIONS
     + "\n"
     + SPRINT_INSTRUCTIONS
+    + "\n"
+    + LEARNING_INSTRUCTIONS
     + "\n"
     + FLASHCARD_INSTRUCTIONS
 )
@@ -217,6 +221,7 @@ def create_server(
 
     create_ticket_tools(server, backend)
     create_sprint_tools(server, backend)
+    create_learning_tools(server, backend)
 
     # The SDK leaves custom_route unannotated.
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)  # type: ignore[untyped-decorator]

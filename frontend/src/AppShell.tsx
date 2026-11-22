@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
 import { useDueFlashcards } from "./flashcards";
+import { useEvaluations } from "./learning";
 import { AppMark } from "./AppMark";
 import { Icon, type IconName } from "./Icon";
 
@@ -13,6 +14,8 @@ interface NavItem {
   end?: boolean;
   /** Badge count; hidden when zero. */
   count?: number;
+  /** What the count counts, for screen readers. */
+  countLabel?: string;
 }
 
 function navClass({ isActive }: { isActive: boolean }): string {
@@ -28,7 +31,7 @@ function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
           <Icon name={item.icon} />
           <span className="app-nav-link-label">{item.label}</span>
           {item.count ? (
-            <span className="nav-count" aria-label={`${item.count} due`}>
+            <span className="nav-count" aria-label={`${item.count} ${item.countLabel ?? "due"}`}>
               {item.count}
             </span>
           ) : null}
@@ -46,6 +49,9 @@ export function AppShell() {
   // requiring the user to visit the page first.
   const due = useDueFlashcards({ enabled: isAuthenticated });
   const dueCount = due.data?.total ?? 0;
+  // Open answers waiting for a score or for the user to confirm ChatGPT's.
+  const evaluations = useEvaluations({ enabled: isAuthenticated });
+  const evaluateCount = evaluations.data?.items.length ?? 0;
 
   if (!session.data) {
     return (
@@ -67,6 +73,14 @@ export function AppShell() {
     { to: "/tickets/archive", label: "Archive", icon: "archive" },
   ];
   const learn: NavItem[] = [
+    { to: "/learn", label: "Goals", icon: "goal", end: true },
+    {
+      to: "/learn/evaluate",
+      label: "Evaluate",
+      icon: "evaluate",
+      count: evaluateCount,
+      countLabel: "to evaluate",
+    },
     { to: "/flashcards/review", label: "Review", icon: "review", count: dueCount },
     { to: "/flashcards", label: "Library", icon: "library", end: true },
     { to: "/flashcards/stats", label: "Stats", icon: "stats" },
