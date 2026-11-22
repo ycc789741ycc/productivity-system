@@ -45,6 +45,7 @@ const PATHS = {
   ),
   logout: <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  comment: <path d="M4 5h16v11H10l-4 4v-4H4z" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

@@ -6,11 +6,11 @@ import type { Ticket } from "./types";
 
 interface Props {
   ticket: Ticket;
-  parentTitle?: string | null;
+  lineage?: readonly string[] | null;
   subtasks?: SubtaskProgress | null;
 }
 
-export function DraggableTicketCard({ ticket, parentTitle, subtasks }: Props) {
+export function DraggableTicketCard({ ticket, lineage, subtasks }: Props) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: ticket.id,
     data: { ticket },
@@ -32,7 +32,7 @@ export function DraggableTicketCard({ ticket, parentTitle, subtasks }: Props) {
       className="draggable-card"
       aria-roledescription="draggable ticket"
     >
-      <TicketCard ticket={ticket} parentTitle={parentTitle} subtasks={subtasks} />
+      <TicketCard ticket={ticket} lineage={lineage} subtasks={subtasks} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ Ticket system — a lightweight, Jira-like issue tracker where each user capture
 - **Sprint / backlog** — a timebox (one week by default, 1–4 in Settings) the user pulls tickets into from one ranked backlog. At most one Planned and one Active sprint; closing moves unfinished tickets straight into the next sprint. Its forecast is the median Done hours of the last 3 closed sprints (ADR 0008).
 - **User** — an account in the system. Created either via open self-service registration or via the env-var bootstrap (see Authentication). Users are equal; there is no admin role.
 - **Learning goal / skill** — a goal's map of skills (a DAG of prerequisites), each with a short test. A skill's status (Locked, Available, Awaiting evaluation, Completed) is derived from its latest attempt and its prerequisites, never stored (ADR 0009).
-- **Comment / note** _(optional, future)_ — free-form notes appended to a ticket over time.
+- **Comment** — a plain-text note the owner leaves on a ticket; editable and deletable, deleted with its ticket, shown with history in the detail page's Activity stream. Cookie-only: no API token or ChatGPT tool reaches comments (ADR 0010).
 
 ### Ticket lifecycle (status)
 
@@ -61,7 +61,7 @@ Rules:
 1. Register / log in / log out.
 2. Create a ticket (optionally under a parent and with `start_at` / `due_at`).
 3. List the current user's tickets, with filtering by status and priority.
-4. View a single ticket's details (only if you own it), including parent link and child list.
+4. View a single ticket's details (only if you own it), including its full lineage (`ancestors`, root first, on `GET /api/v1/tickets/{id}`) and child list, and leave comments on it (`/api/v1/tickets/{id}/comments`, ADR 0010).
 5. Update a ticket's editable fields (title, description, priority, parent_id, start_at, due_at).
 6. Transition a ticket's status, validated against the lifecycle rules above.
 7. Delete a ticket (with confirmation); children are promoted to root via FK `ON DELETE SET NULL`.
@@ -160,7 +160,7 @@ ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in
 - Both run on production. On `local` they sit behind the `chatgpt` compose profile: `COMPOSE_PROFILES=chatgpt make start-app`.
 - `make start-mcp` / `stop-mcp` / `restart-mcp` act on just `mcp-server` + `tunnel-client`, on the app's network, beside a backend that `start-app` already started (they never start it). `restart-mcp` recreates them, so it picks up changed tunnel/token values in `.env`.
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
-- Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007).
+- Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007). Ticket comments stay cookie-only too: don't add a scope or tool for them without a new ADR (ADR 0010).
 - Sprint tools (`mcp-server/src/productivity_system_mcp/sprint_tools.py`): `get_sprint_planning` (`tickets:read`) and `propose_sprint_plan` (`tickets:write`). A proposal changes nothing until the user applies it in the app; starting/closing sprints, membership, order and applying a proposal stay cookie-only (ADR 0008).
 - Learning tools (`mcp-server/src/productivity_system_mcp/learning_tools.py`) use `learn:read` / `learn:write` / `learn:evaluate`. ChatGPT saves maps as Drafts, rewrites tests and scores open answers by rubric ticks; accepting or deleting a goal, taking a test, switching an attempt from ChatGPT to self-review, self-grading and confirming/overriding a score stay cookie-only, and the ChatGPT score route is token-only (`require_token_scope`) (ADR 0009).
 

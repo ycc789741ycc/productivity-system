@@ -14,16 +14,46 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    select,
 )
 from sqlalchemy import (
     Enum as SAEnum,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from productivity_system.db import Base
 from productivity_system.tickets.estimate import ESTIMATE_MINUTES
 from productivity_system.tickets.lifecycle import TicketPriority, TicketStatus
+
+
+class TicketComment(Base):
+    """A note the owner leaves on a ticket. Cascades with its ticket.
+
+    Declared before ``Ticket`` so the ticket's ``comment_count`` can count
+    these rows in the same SELECT that loads the ticket."""
+
+    __tablename__ = "ticket_comments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_ticket_comments_ticket_created", "ticket_id", "created_at"),
+        CheckConstraint("length(btrim(body)) > 0", name="ck_ticket_comments_body_not_blank"),
+    )
 
 
 class Ticket(Base):
@@ -111,6 +141,15 @@ class Ticket(Base):
     # Position in the user's one ranked list: the backlog and each sprint
     # show their tickets in this order. Lower is higher priority.
     rank: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+    # Read-only: counted in the SELECT that loads the ticket, so the board
+    # can show it without a query per card.
+    comment_count: Mapped[int] = column_property(
+        select(func.count(TicketComment.id))
+        .where(TicketComment.ticket_id == id)
+        .correlate_except(TicketComment)
+        .scalar_subquery()
+    )
 
     __table_args__ = (
         Index("ix_tickets_owner_rank", "owner_id", "rank"),

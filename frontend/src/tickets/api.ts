@@ -1,7 +1,10 @@
 import { apiRequest } from "../api/client";
 import type {
   Ticket,
+  TicketComment,
+  TicketCommentListResponse,
   TicketCreateInput,
+  TicketDetail,
   TicketEventListResponse,
   TicketListFilters,
   TicketListResponse,
@@ -34,8 +37,40 @@ export async function listTickets(
   });
 }
 
-export async function getTicket(id: string, signal?: AbortSignal): Promise<Ticket> {
-  return apiRequest<Ticket>(`${BASE}/${id}`, { signal });
+export async function getTicket(id: string, signal?: AbortSignal): Promise<TicketDetail> {
+  return apiRequest<TicketDetail>(`${BASE}/${id}`, { signal });
+}
+
+export async function listTicketComments(
+  ticketId: string,
+  signal?: AbortSignal,
+): Promise<TicketCommentListResponse> {
+  return apiRequest<TicketCommentListResponse>(`${BASE}/${ticketId}/comments`, { signal });
+}
+
+export async function createTicketComment(ticketId: string, body: string): Promise<TicketComment> {
+  return apiRequest<TicketComment>(`${BASE}/${ticketId}/comments`, {
+    method: "POST",
+    body: { body },
+  });
+}
+
+export async function updateTicketComment(
+  ticketId: string,
+  ticketCommentId: string,
+  body: string,
+): Promise<TicketComment> {
+  return apiRequest<TicketComment>(`${BASE}/${ticketId}/comments/${ticketCommentId}`, {
+    method: "PATCH",
+    body: { body },
+  });
+}
+
+export async function deleteTicketComment(
+  ticketId: string,
+  ticketCommentId: string,
+): Promise<void> {
+  await apiRequest<void>(`${BASE}/${ticketId}/comments/${ticketCommentId}`, { method: "DELETE" });
 }
 
 export async function listTicketEvents(

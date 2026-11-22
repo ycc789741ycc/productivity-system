@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, case, func, not_, or_, select
+from sqlalchemy import and_, case, func, literal, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from productivity_system.tickets.events import TRACKED_FIELDS, TicketEventKind, get_field_changes
@@ -303,6 +304,42 @@ async def create_ticket(
 async def get_ticket(db: AsyncSession, owner_id: uuid.UUID, ticket_id: uuid.UUID) -> Ticket | None:
     stmt = select(Ticket).where(Ticket.id == ticket_id, Ticket.owner_id == owner_id)
     return (await db.execute(stmt)).scalar_one_or_none()
+
+
+# Deeper than any real plan; stops the walk if a cycle ever slipped in.
+MAX_ANCESTOR_DEPTH = 64
+
+
+@dataclass(frozen=True)
+class TicketAncestor:
+    id: uuid.UUID
+    title: str
+    status: TicketStatus
+
+
+async def get_ticket_ancestors(db: AsyncSession, ticket: Ticket) -> list[TicketAncestor]:
+    """The ticket's parents, root first and the direct parent last, in one
+    recursive query. Only the owner's tickets are followed."""
+    if ticket.parent_id is None:
+        return []
+    chain = (
+        select(Ticket.id, Ticket.parent_id, literal(1).label("depth"))
+        .where(Ticket.id == ticket.parent_id, Ticket.owner_id == ticket.owner_id)
+        .cte("ancestor_chain", recursive=True)
+    )
+    up = aliased(Ticket)
+    chain = chain.union_all(
+        select(up.id, up.parent_id, chain.c.depth + 1)
+        .join(chain, up.id == chain.c.parent_id)
+        .where(up.owner_id == ticket.owner_id, chain.c.depth < MAX_ANCESTOR_DEPTH)
+    )
+    stmt = (
+        select(Ticket.id, Ticket.title, Ticket.status)
+        .join(chain, Ticket.id == chain.c.id)
+        .order_by(chain.c.depth.desc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [TicketAncestor(id=r.id, title=r.title, status=r.status) for r in rows]
 
 
 async def update_ticket(

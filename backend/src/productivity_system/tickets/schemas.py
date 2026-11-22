@@ -86,6 +86,58 @@ class TicketRead(BaseModel):
     sprint_id: uuid.UUID | None
     # Order in the backlog and in a sprint; lower comes first.
     rank: int
+    comment_count: int
+
+
+class TicketAncestorRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    title: str
+    status: TicketStatus
+
+
+class TicketDetailRead(TicketRead):
+    # The chain of parents, root first and the direct parent last; empty
+    # for a root ticket.
+    ancestors: list[TicketAncestorRead]
+
+
+COMMENT_BODY_MAX_LENGTH = 10_000
+
+
+def _check_comment_body(value: str) -> str:
+    # Surrounding blank lines are dropped; inner line breaks are kept.
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("body must not be blank")
+    return stripped
+
+
+class TicketCommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str = Field(min_length=1, max_length=COMMENT_BODY_MAX_LENGTH)
+
+    _validate_body = field_validator("body")(_check_comment_body)
+
+
+class TicketCommentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str = Field(min_length=1, max_length=COMMENT_BODY_MAX_LENGTH)
+
+    _validate_body = field_validator("body")(_check_comment_body)
+
+
+class TicketCommentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    ticket_id: uuid.UUID
+    body: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class TicketCommentListResponse(BaseModel):
+    items: list[TicketCommentRead]
 
 
 class TicketListResponse(BaseModel):
