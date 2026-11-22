@@ -17,6 +17,8 @@ export interface UserSettings {
   default_models: Partial<Record<CatalogProvider, string>>;
   /** Estimated hours per normal week; null = not set. */
   weekly_capacity_hours: number | null;
+  /** Weeks each new sprint lasts; null = not set, which means one. */
+  sprint_length_weeks: number | null;
   updated_at: string | null;
 }
 
@@ -27,6 +29,7 @@ export interface UserSettingsUpdate {
   news_ai_base_url?: string | null;
   api_key?: string;
   weekly_capacity_hours?: number | null;
+  sprint_length_weeks?: number | null;
 }
 
 export interface ProviderModelsRequest {

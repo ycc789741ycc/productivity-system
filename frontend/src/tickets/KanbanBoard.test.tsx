@@ -35,6 +35,8 @@ function ticket(overrides: Partial<Ticket> & Pick<Ticket, "id" | "title" | "stat
     resolved_at: null,
     archived_at: null,
     estimate_minutes: null,
+    sprint_id: null,
+    rank: 0,
     ...overrides,
   };
 }

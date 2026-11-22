@@ -16,6 +16,8 @@ function ticket(o: Partial<Ticket> & Pick<Ticket, "id" | "title">): Ticket {
     resolved_at: null,
     archived_at: null,
     estimate_minutes: null,
+    sprint_id: null,
+    rank: 0,
     ...o,
   };
 }

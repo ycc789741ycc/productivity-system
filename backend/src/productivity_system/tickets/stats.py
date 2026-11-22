@@ -9,6 +9,8 @@ is unit-tested without a database. The rules (ADR 0006):
   ``start_at`` when it has no due date. Its whole estimate lands there.
 - Hours are estimated hours: only estimated tickets add to them.
 - Periods are half-open, ``[start, end)``.
+- For a sprint (ADR 0008) the plan is the sprint's tickets instead: a
+  ticket is planned when it is in the sprint, whatever its dates.
 """
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ class TicketFacts:
     # First and latest time the ticket entered Doing, from its history.
     first_doing_at: datetime | None = None
     last_doing_at: datetime | None = None
+    sprint_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -195,8 +198,11 @@ def get_leaves(tickets: Sequence[TicketFacts]) -> list[TicketFacts]:
     return [t for t in tickets if t.ticket_id not in parent_ids]
 
 
-def is_planned(ticket: TicketFacts, period: Period) -> bool:
-    """Scheduled in the period and not already resolved before it began."""
+def is_planned(ticket: TicketFacts, period: Period, sprint_id: uuid.UUID | None = None) -> bool:
+    """Scheduled in the period (or in the sprint, when given) and not already
+    resolved before it began."""
+    if sprint_id is not None:
+        return ticket.sprint_id == sprint_id
     if not period.is_containing(get_anchor(ticket)):
         return False
     return ticket.resolved_at is None or ticket.resolved_at >= period.start
@@ -229,14 +235,18 @@ def get_median_cycle_hours(tickets: Iterable[TicketFacts]) -> float | None:
     return statistics.median(cycles) if cycles else None
 
 
-def get_period_summary(leaves: Sequence[TicketFacts], period: Period) -> PeriodSummary:
+def get_period_summary(
+    leaves: Sequence[TicketFacts], period: Period, sprint_id: uuid.UUID | None = None
+) -> PeriodSummary:
     done = [t for t in leaves if is_resolved_in(t, period, TicketStatus.DONE)]
     failed = [t for t in leaves if is_resolved_in(t, period, TicketStatus.FAILED)]
     resolved_count = len(done) + len(failed)
     due = [
         t
         for t in leaves
-        if is_planned(t, period) and t.due_at is not None and period.is_containing(t.due_at)
+        if is_planned(t, period, sprint_id)
+        and t.due_at is not None
+        and period.is_containing(t.due_at)
     ]
     return PeriodSummary(
         done_count=len(done),
@@ -250,8 +260,10 @@ def get_period_summary(leaves: Sequence[TicketFacts], period: Period) -> PeriodS
     )
 
 
-def get_plan_breakdown(leaves: Sequence[TicketFacts], period: Period) -> PlanBreakdown:
-    planned = [t for t in leaves if is_planned(t, period)]
+def get_plan_breakdown(
+    leaves: Sequence[TicketFacts], period: Period, sprint_id: uuid.UUID | None = None
+) -> PlanBreakdown:
+    planned = [t for t in leaves if is_planned(t, period, sprint_id)]
     planned_ids = {t.ticket_id for t in planned}
     done = [t for t in planned if is_resolved_in(t, period, TicketStatus.DONE)]
     failed = [t for t in planned if is_resolved_in(t, period, TicketStatus.FAILED)]
@@ -278,11 +290,11 @@ def get_plan_breakdown(leaves: Sequence[TicketFacts], period: Period) -> PlanBre
 
 
 def get_priority_breakdown(
-    leaves: Sequence[TicketFacts], period: Period
+    leaves: Sequence[TicketFacts], period: Period, sprint_id: uuid.UUID | None = None
 ) -> list[PriorityBreakdown]:
     rows: list[PriorityBreakdown] = []
     for priority in _PRIORITY_ORDER:
-        planned = [t for t in leaves if t.priority == priority and is_planned(t, period)]
+        planned = [t for t in leaves if t.priority == priority and is_planned(t, period, sprint_id)]
         done = [t for t in planned if is_resolved_in(t, period, TicketStatus.DONE)]
         rows.append(
             PriorityBreakdown(
@@ -382,7 +394,9 @@ def _get_attention_item(
     )
 
 
-def get_goals(tickets: Sequence[TicketFacts], period: Period) -> list[GoalProgress]:
+def get_goals(
+    tickets: Sequence[TicketFacts], period: Period, sprint_id: uuid.UUID | None = None
+) -> list[GoalProgress]:
     """Parent tickets whose children were scheduled or resolved in the period."""
     children_by_parent: dict[uuid.UUID, list[TicketFacts]] = {}
     for t in tickets:
@@ -395,7 +409,8 @@ def get_goals(tickets: Sequence[TicketFacts], period: Period) -> list[GoalProgre
         if not children or parent.is_archived:
             continue
         is_active = any(
-            is_planned(c, period) or (c.status in _TERMINAL and period.is_containing(c.resolved_at))
+            is_planned(c, period, sprint_id)
+            or (c.status in _TERMINAL and period.is_containing(c.resolved_at))
             for c in children
         )
         if not is_active:
@@ -424,7 +439,10 @@ def get_ticket_stats(
     *,
     now: datetime,
     weekly_capacity_hours: int | None,
+    sprint_id: uuid.UUID | None = None,
 ) -> TicketStats:
+    """``sprint_id`` makes the plan that sprint's tickets (ADR 0008); the
+    previous period and the weekly history keep the date rule."""
     leaves = get_leaves(tickets)
     weeks = get_week_buckets(leaves, period.end, now)
     return TicketStats(
@@ -435,13 +453,13 @@ def get_ticket_stats(
             if weekly_capacity_hours is not None
             else None
         ),
-        current=get_period_summary(leaves, period),
+        current=get_period_summary(leaves, period, sprint_id),
         previous=get_period_summary(leaves, period.get_previous()),
-        plan=get_plan_breakdown(leaves, period),
-        by_priority=get_priority_breakdown(leaves, period),
+        plan=get_plan_breakdown(leaves, period, sprint_id),
+        by_priority=get_priority_breakdown(leaves, period, sprint_id),
         days=get_day_buckets(leaves, period),
         weeks=weeks,
         velocity_hours=get_velocity_hours(weeks),
         attention=get_attention(leaves, now),
-        goals=get_goals(tickets, period),
+        goals=get_goals(tickets, period, sprint_id),
     )

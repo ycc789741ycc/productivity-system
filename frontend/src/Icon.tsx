@@ -23,6 +23,18 @@ const PATHS = {
   stats: <path d="M5 20V10M12 20V4M19 20v-7" />,
   progress: <path d="M4 20V11M10 20V5M16 20v-6M22 20H2" />,
   chevronLeft: <path d="M15 6l-6 6 6 6" />,
+  chevronUp: <path d="M6 15l6-6 6 6" />,
+  chevronDown: <path d="M6 9l6 6 6-6" />,
+  chevronsUp: <path d="M7 12l5-5 5 5M7 18l5-5 5 5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  backlog: <path d="M4 6h16M4 12h16M4 18h9M17 16l2 2 3-4" />,
+  sprint: (
+    <>
+      <path d="M21 12a9 9 0 1 1-3-6.7" />
+      <path d="M21 4v5h-5" />
+    </>
+  ),
+  sparkle: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
   settings: (
     <>

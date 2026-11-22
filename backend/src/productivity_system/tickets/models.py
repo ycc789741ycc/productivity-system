@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     SmallInteger,
     String,
     Text,
@@ -99,7 +100,20 @@ class Ticket(Base):
     # estimated, which the progress metrics keep apart from zero.
     estimate_minutes: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
+    # The sprint the ticket is planned into; NULL = in the backlog. A closed
+    # sprint keeps its tickets so its history stays countable (ADR 0008).
+    sprint_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("sprints.id", ondelete="SET NULL", name="fk_tickets_sprint_id"),
+        nullable=True,
+        index=True,
+    )
+    # Position in the user's one ranked list: the backlog and each sprint
+    # show their tickets in this order. Lower is higher priority.
+    rank: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
     __table_args__ = (
+        Index("ix_tickets_owner_rank", "owner_id", "rank"),
         Index("ix_tickets_owner_created", "owner_id", "created_at", "id"),
         CheckConstraint(
             f"estimate_minutes IN ({', '.join(str(m) for m in ESTIMATE_MINUTES)})",

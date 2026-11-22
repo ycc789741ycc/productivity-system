@@ -22,6 +22,8 @@ function describeChange(
       return change.to
         ? `Estimate set to ${formatEstimate(Number(change.to))}`
         : "Estimate cleared";
+    case "sprint_id":
+      return change.to ? "Planned into a sprint" : "Moved back to the backlog";
     case "parent_id":
       return change.to
         ? `Moved under ${titles.get(change.to) ?? "another ticket"}`

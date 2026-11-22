@@ -71,7 +71,10 @@ async def test_tool_set_has_no_delete_and_honest_hints() -> None:
     async with Client(server) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
 
-    assert set(tools) == {"create_flashcards", "list_flashcard_tags"} | READ_TOOLS | WRITE_TOOLS
+    sprint_tools = {"get_sprint_planning", "propose_sprint_plan"}
+    assert set(tools) == (
+        {"create_flashcards", "list_flashcard_tags"} | READ_TOOLS | WRITE_TOOLS | sprint_tools
+    )
     assert not any("delete" in name for name in tools)
     for name in READ_TOOLS:
         annotations = tools[name].annotations

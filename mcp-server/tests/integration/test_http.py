@@ -142,6 +142,8 @@ async def test_tools_over_streamable_http(stack: tuple[str, StandInBackend]) -> 
         "update_ticket",
         "change_ticket_status",
         "set_ticket_archived",
+        "get_sprint_planning",
+        "propose_sprint_plan",
     }
     assert tags.structured_content == {"tags": ["geography"], "is_truncated": False}
     assert created.is_error is False

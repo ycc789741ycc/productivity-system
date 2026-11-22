@@ -19,6 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # Bounds for the weekly capacity, in estimated hours (one week holds 168).
 MIN_WEEKLY_CAPACITY_HOURS = 1
 MAX_WEEKLY_CAPACITY_HOURS = 168
+# Bounds for the sprint length, in weeks (ADR 0008). Unset means one week.
+MIN_SPRINT_LENGTH_WEEKS = 1
+MAX_SPRINT_LENGTH_WEEKS = 4
 
 ProviderChoice = Literal["claude", "openai", "vllm", "none"]
 EffectiveProvider = Literal["claude", "openai", "vllm", "none"]
@@ -55,6 +58,8 @@ class UserSettingsRead(BaseModel):
     default_models: dict[str, str]
     # Estimated hours per normal week; None = not set.
     weekly_capacity_hours: int | None
+    # Weeks each new sprint lasts; None = not set, which means one.
+    sprint_length_weeks: int | None
     updated_at: datetime | None
 
 
@@ -72,6 +77,11 @@ class UserSettingsUpdate(BaseModel):
     # None clears it back to "not set".
     weekly_capacity_hours: int | None = Field(
         default=None, ge=MIN_WEEKLY_CAPACITY_HOURS, le=MAX_WEEKLY_CAPACITY_HOURS
+    )
+    # None clears it back to the one-week default. Sprints already planned
+    # keep their length.
+    sprint_length_weeks: int | None = Field(
+        default=None, ge=MIN_SPRINT_LENGTH_WEEKS, le=MAX_SPRINT_LENGTH_WEEKS
     )
 
     @field_validator("news_ai_base_url")

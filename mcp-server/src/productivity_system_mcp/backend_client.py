@@ -11,6 +11,8 @@ import httpx
 from productivity_system_mcp.config import Settings
 
 TICKETS_PATH = "/api/v1/tickets"
+SPRINTS_PATH = "/api/v1/sprints"
+BACKLOG_PATH = "/api/v1/backlog"
 
 
 class BackendError(Exception):
@@ -125,6 +127,27 @@ class BackendClient:
             f"{TICKETS_PATH}/{ticket_id}/archive",
             request_id=request_id,
             json={"archived": is_archived},
+        )
+
+    # Sprints and the backlog (ADR 0008): reads, and storing a proposal.
+    # Applying a proposal is cookie-only on the backend.
+
+    async def get_sprint_overview(self, *, request_id: str) -> Any:
+        return await self._request("GET", f"{SPRINTS_PATH}/overview", request_id=request_id)
+
+    async def get_backlog(self, *, request_id: str) -> Any:
+        return await self._request("GET", BACKLOG_PATH, request_id=request_id)
+
+    async def list_sprint_tickets(self, sprint_id: str, *, request_id: str) -> Any:
+        return await self._request(
+            "GET", f"{SPRINTS_PATH}/{sprint_id}/tickets", request_id=request_id
+        )
+
+    async def create_sprint_proposal(
+        self, sprint_id: str, proposal: dict[str, Any], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "POST", f"{SPRINTS_PATH}/{sprint_id}/proposals", request_id=request_id, json=proposal
         )
 
     async def _request(

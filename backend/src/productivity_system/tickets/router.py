@@ -3,12 +3,14 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.api_tokens import ApiTokenScope, require_scope
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.db import get_session
+from productivity_system.sprints.models import Sprint
 from productivity_system.tickets.lifecycle import (
     InvalidTransitionError,
     TicketPriority,
@@ -115,9 +117,11 @@ async def get_ticket_stats_endpoint(
     current_user: TicketReaderDep,
     start: Annotated[datetime, Query()],
     end: Annotated[datetime, Query()],
+    sprint_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> TicketStatsResponse:
     """Progress over ``[start, end)``. Both need a UTC offset, so the
-    caller's local day and week boundaries survive the trip."""
+    caller's local day and week boundaries survive the trip. With
+    ``sprint_id`` the plan is that sprint's tickets (ADR 0008)."""
     if start.tzinfo is None or end.tzinfo is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -132,7 +136,15 @@ async def get_ticket_stats_endpoint(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"period must be at most {MAX_STATS_PERIOD.days} days",
         )
-    stats = await get_stats(db, current_user.id, start=start, end=end)
+    if sprint_id is not None:
+        owned = (
+            await db.execute(
+                select(Sprint.id).where(Sprint.id == sprint_id, Sprint.owner_id == current_user.id)
+            )
+        ).scalar_one_or_none()
+        if owned is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sprint not found")
+    stats = await get_stats(db, current_user.id, start=start, end=end, sprint_id=sprint_id)
     return TicketStatsResponse.model_validate(stats)
 
 

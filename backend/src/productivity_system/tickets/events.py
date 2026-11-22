@@ -18,6 +18,7 @@ TRACKED_FIELDS = (
     "start_at",
     "due_at",
     "estimate_minutes",
+    "sprint_id",
 )
 _CONTENT_FIELDS = frozenset({"title", "description"})
 
