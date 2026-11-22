@@ -199,7 +199,7 @@ RETRY_CREATE = (
 )
 
 
-async def _execute_call[T](
+async def execute_call[T](
     tool: str,
     if_unavailable: str,
     call: Callable[[ToolCallAudit], Awaitable[T]],
@@ -214,7 +214,7 @@ async def _execute_call[T](
             raise _get_tool_error(exc, if_unavailable=if_unavailable) from exc
 
 
-def _get_annotations(
+def get_annotations(
     title: str, *, is_read_only: bool, is_destructive: bool = False, is_idempotent: bool = True
 ) -> ToolAnnotations:
     return ToolAnnotations(
@@ -235,7 +235,7 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
     @server.tool(
         name="list_tickets",
         title="List tickets",
-        annotations=_get_annotations("List tickets", is_read_only=True),
+        annotations=get_annotations("List tickets", is_read_only=True),
     )
     async def list_tickets(
         status: Status | None = None,
@@ -260,12 +260,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.item_count = len(tickets)
             return TicketList(tickets=tickets, total=body["total"], next_cursor=body["next_cursor"])
 
-        return await _execute_call("list_tickets", RETRY_READ, call)
+        return await execute_call("list_tickets", RETRY_READ, call)
 
     @server.tool(
         name="get_ticket",
         title="Get a ticket",
-        annotations=_get_annotations("Get a ticket", is_read_only=True),
+        annotations=get_annotations("Get a ticket", is_read_only=True),
     )
     async def get_ticket(ticket_id: TicketId) -> TicketDetail:
         """One ticket in full, with its history of status changes and edits."""
@@ -281,12 +281,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
                 is_history_truncated=len(items) > MAX_EVENTS_RETURNED,
             )
 
-        return await _execute_call("get_ticket", RETRY_READ, call)
+        return await execute_call("get_ticket", RETRY_READ, call)
 
     @server.tool(
         name="get_ticket_stats",
         title="Get progress stats",
-        annotations=_get_annotations("Get progress stats", is_read_only=True),
+        annotations=get_annotations("Get progress stats", is_read_only=True),
     )
     async def get_ticket_stats(
         start: Annotated[AwareDatetime, Field(description="Period start, with UTC offset.")],
@@ -302,12 +302,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             )
             return body
 
-        return await _execute_call("get_ticket_stats", RETRY_READ, call)
+        return await execute_call("get_ticket_stats", RETRY_READ, call)
 
     @server.tool(
         name="create_ticket",
         title="Create a ticket",
-        annotations=_get_annotations("Create a ticket", is_read_only=False, is_idempotent=False),
+        annotations=get_annotations("Create a ticket", is_read_only=False, is_idempotent=False),
     )
     async def create_ticket(ticket: NewTicket) -> Ticket:
         """Create a ticket in Open status. Only call after the user agreed to it."""
@@ -318,12 +318,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.item_count = 1
             return Ticket.model_validate(body)
 
-        return await _execute_call("create_ticket", RETRY_CREATE, call)
+        return await execute_call("create_ticket", RETRY_CREATE, call)
 
     @server.tool(
         name="update_ticket",
         title="Edit a ticket",
-        annotations=_get_annotations("Edit a ticket", is_read_only=False, is_destructive=True),
+        annotations=get_annotations("Edit a ticket", is_read_only=False, is_destructive=True),
     )
     async def update_ticket(ticket_id: TicketId, changes: TicketChanges) -> Ticket:
         """Change a ticket's fields; the ones not given stay as they are. Use
@@ -336,12 +336,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.extra["fields"] = sorted(payload)
             return Ticket.model_validate(body)
 
-        return await _execute_call("update_ticket", RETRY_WRITE, call)
+        return await execute_call("update_ticket", RETRY_WRITE, call)
 
     @server.tool(
         name="change_ticket_status",
         title="Change a ticket's status",
-        annotations=_get_annotations(
+        annotations=get_annotations(
             "Change a ticket's status", is_read_only=False, is_idempotent=False
         ),
     )
@@ -358,12 +358,12 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.extra["to_status"] = status
             return Ticket.model_validate(body)
 
-        return await _execute_call("change_ticket_status", RETRY_WRITE, call)
+        return await execute_call("change_ticket_status", RETRY_WRITE, call)
 
     @server.tool(
         name="set_ticket_archived",
         title="Archive or unarchive a ticket",
-        annotations=_get_annotations("Archive or unarchive a ticket", is_read_only=False),
+        annotations=get_annotations("Archive or unarchive a ticket", is_read_only=False),
     )
     async def set_ticket_archived(
         ticket_id: TicketId,
@@ -380,7 +380,7 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.extra["is_archived"] = is_archived
             return Ticket.model_validate(body)
 
-        return await _execute_call("set_ticket_archived", RETRY_WRITE, call)
+        return await execute_call("set_ticket_archived", RETRY_WRITE, call)
 
 
 def _get_iso(value: datetime) -> str:

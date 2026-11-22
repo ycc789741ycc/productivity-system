@@ -19,6 +19,10 @@ export interface Ticket {
   archived_at: string | null;
   /** One of ESTIMATE_MINUTES, or null when not estimated. */
   estimate_minutes: number | null;
+  /** The sprint it is planned into; null = in the backlog (ADR 0008). */
+  sprint_id: string | null;
+  /** Order in the backlog and in a sprint; lower comes first. */
+  rank: number;
 }
 
 export interface TicketListResponse {

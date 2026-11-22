@@ -60,6 +60,8 @@ export function AppShell() {
   const username = session.data.user.username;
   const work: NavItem[] = [
     { to: "/tickets", label: "Board", icon: "board", end: true },
+    { to: "/backlog", label: "Backlog", icon: "backlog" },
+    { to: "/sprint", label: "Sprint", icon: "sprint" },
     { to: "/tickets/timeline", label: "Timeline", icon: "timeline" },
     { to: "/progress", label: "Progress", icon: "progress" },
     { to: "/tickets/archive", label: "Archive", icon: "archive" },

@@ -57,6 +57,8 @@ class UserSettings(Base):
     # Estimated hours the user expects to finish in a normal week. NULL =
     # not set; the progress page then shows no load or capacity figures.
     weekly_capacity_hours: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Length of each new sprint in weeks. NULL = the default, one week.
+    sprint_length_weeks: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -72,5 +74,9 @@ class UserSettings(Base):
         CheckConstraint(
             "weekly_capacity_hours BETWEEN 1 AND 168",
             name="ck_user_settings_weekly_capacity_hours",
+        ),
+        CheckConstraint(
+            "sprint_length_weeks BETWEEN 1 AND 4",
+            name="ck_user_settings_sprint_length_weeks",
         ),
     )

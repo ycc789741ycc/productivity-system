@@ -61,6 +61,11 @@ class InvalidParentError(ValueError):
     cycle constraints."""
 
 
+class InvalidOrderError(ValueError):
+    """Raised when a new order names a ticket that is not one of the user's
+    open (Open or Doing, unarchived) tickets."""
+
+
 def encode_cursor(created_at: datetime, ticket_id: uuid.UUID) -> str:
     raw = f"{created_at.isoformat()}|{ticket_id}".encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
@@ -235,8 +240,13 @@ async def create_ticket(
     if parent_id is not None:
         await _validate_owned_parent(db, owner_id, parent_id)
 
+    # New tickets go to the bottom of the user's ranked list (ADR 0008).
+    last_rank = (
+        await db.execute(select(func.max(Ticket.rank)).where(Ticket.owner_id == owner_id))
+    ).scalar_one()
     kwargs: dict[str, object] = {
         "owner_id": owner_id,
+        "rank": (last_rank or 0) + 1,
         "title": title,
         "description": description,
         "priority": priority,
@@ -369,3 +379,55 @@ async def set_archived(db: AsyncSession, ticket: Ticket, archived: bool) -> Tick
     await db.flush()
     await db.refresh(ticket)
     return ticket
+
+
+async def set_ticket_sprint(
+    db: AsyncSession, ticket: Ticket, sprint_id: uuid.UUID | None
+) -> Ticket:
+    """Move a ticket into a sprint, or back to the backlog with None. The
+    caller has checked the sprint belongs to the ticket's owner and is open."""
+    if ticket.sprint_id == sprint_id:
+        return ticket
+    before = _tracked_values(ticket)
+    ticket.sprint_id = sprint_id
+    _record_event(
+        db,
+        ticket,
+        TicketEventKind.UPDATED,
+        changes=get_field_changes(before, _tracked_values(ticket)),
+    )
+    await db.flush()
+    await db.refresh(ticket)
+    return ticket
+
+
+def get_open_predicate() -> ColumnElement[bool]:
+    """Open or Doing and not archived: the tickets that can be ranked."""
+    return and_(
+        Ticket.status.in_((TicketStatus.OPEN, TicketStatus.DOING)),
+        Ticket.archived_at.is_(None),
+    )
+
+
+async def set_ticket_order(
+    db: AsyncSession, owner_id: uuid.UUID, ticket_ids: list[uuid.UUID]
+) -> None:
+    """Rank ``ticket_ids`` first, in that order, and every other open ticket
+    after them in its existing order. Only open tickets are renumbered."""
+    stmt = (
+        select(Ticket)
+        .where(Ticket.owner_id == owner_id, get_open_predicate())
+        .order_by(Ticket.rank, Ticket.created_at, Ticket.id)
+    )
+    tickets = list((await db.execute(stmt)).scalars().all())
+    by_id = {t.id: t for t in tickets}
+    unknown = [str(i) for i in ticket_ids if i not in by_id]
+    if unknown:
+        raise InvalidOrderError(
+            "Only open, unarchived tickets of yours can be ordered: " + ", ".join(unknown[:5])
+        )
+    listed = set(ticket_ids)
+    ordered = [by_id[i] for i in ticket_ids] + [t for t in tickets if t.id not in listed]
+    for position, ticket in enumerate(ordered, start=1):
+        ticket.rank = position
+    await db.flush()

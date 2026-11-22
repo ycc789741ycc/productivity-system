@@ -32,6 +32,7 @@ from productivity_system_mcp.backend_client import (
     BackendUnavailableError,
 )
 from productivity_system_mcp.config import Settings
+from productivity_system_mcp.sprint_tools import SPRINT_INSTRUCTIONS, create_sprint_tools
 from productivity_system_mcp.ticket_tools import TICKET_INSTRUCTIONS, create_ticket_tools
 
 MAX_CARDS_PER_CALL = 50
@@ -50,7 +51,12 @@ new and reports the cards from the first export.
 
 INSTRUCTIONS = (
     "Works with the user's productivity-system account: their tickets and "
-    "their flashcards.\n\n" + TICKET_INSTRUCTIONS + "\n" + FLASHCARD_INSTRUCTIONS
+    "their flashcards.\n\n"
+    + TICKET_INSTRUCTIONS
+    + "\n"
+    + SPRINT_INSTRUCTIONS
+    + "\n"
+    + FLASHCARD_INSTRUCTIONS
 )
 
 
@@ -210,6 +216,7 @@ def create_server(
         return TagList(tags=tags[:MAX_TAGS_RETURNED], is_truncated=len(tags) > MAX_TAGS_RETURNED)
 
     create_ticket_tools(server, backend)
+    create_sprint_tools(server, backend)
 
     # The SDK leaves custom_route unannotated.
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)  # type: ignore[untyped-decorator]

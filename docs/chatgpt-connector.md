@@ -15,7 +15,7 @@ ChatGPT ──► OpenAI ◄══ outbound HTTPS only ══ tunnel-client ─�
                                    backend ──► Postgres
 ```
 
-Nothing here publishes a port or a public URL. ChatGPT sees nine tools:
+Nothing here publishes a port or a public URL. ChatGPT sees eleven tools:
 
 | Tool | What it does | Confirmation |
 |---|---|---|
@@ -26,12 +26,22 @@ Nothing here publishes a port or a public URL. ChatGPT sees nine tools:
 | `update_ticket` | Changes the given fields only; `null` clears description, parent, due date or estimate | Yes, ChatGPT asks first |
 | `change_ticket_status` | Moves a ticket along Open → Doing → Done/Failed, or reopens it | Yes, ChatGPT asks first |
 | `set_ticket_archived` | Archives or unarchives a ticket | Yes, ChatGPT asks first |
+| `get_sprint_planning` | The active and planned sprint with their tickets, the ranked backlog, past sprints and the forecast (ADR 0008) | No (read-only) |
+| `propose_sprint_plan` | Sends a proposed sprint plan (an optional one-sprint capacity adjustment and an ordered ticket list) for you to review under Backlog; changes nothing by itself | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
 
 ChatGPT cannot delete a ticket: there is no tool for it, and the backend
 refuses a token on its delete route. Archive instead, or delete in the web
 app.
+
+ChatGPT cannot commit you to a sprint either. A proposal waits under
+Backlog → ChatGPT proposal until you apply the lines you want; starting,
+closing and reordering sprints accept only a signed-in browser. To plan with
+your calendar or email, enable those connectors in ChatGPT too and ask, for
+example, "Plan my next sprint; check my calendar and Gmail for anything I owe
+people." ChatGPT reads them on its side; only the hours adjustment and short
+reasons reach this server.
 
 ## Before you start
 

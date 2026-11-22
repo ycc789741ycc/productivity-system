@@ -29,9 +29,16 @@ function serve(stats: TicketStats) {
   });
 }
 
+/** The `call`-th request for stats; the page also asks for the sprint overview. */
 function requestedPeriod(call: number): { start: string | null; end: string | null } {
-  const url = new URL(fetchMock.mock.calls[call]?.[0] as string, "http://x");
-  return { start: url.searchParams.get("start"), end: url.searchParams.get("end") };
+  const urls = fetchMock.mock.calls
+    .map((args) => new URL(args[0] as string, "http://x"))
+    .filter((url) => url.pathname === "/api/v1/tickets/stats");
+  const url = urls[call];
+  return {
+    start: url?.searchParams.get("start") ?? null,
+    end: url?.searchParams.get("end") ?? null,
+  };
 }
 
 const BUSY_WEEK = makeTicketStats({
@@ -141,12 +148,12 @@ describe("ProgressPage", () => {
     await screen.findByText("+3 vs 9 the period before");
 
     await userEvent.click(screen.getByRole("button", { name: "Previous week" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(requestedPeriod(1).start).not.toBeNull());
     expect(requestedPeriod(1).start).toBe(new Date(2026, 10, 9).toISOString());
     expect(screen.getByText(/Last week/)).toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "Month" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(requestedPeriod(2).start).not.toBeNull());
     expect(requestedPeriod(2)).toEqual({
       start: new Date(2026, 10, 1).toISOString(),
       end: new Date(2026, 11, 1).toISOString(),

@@ -12,6 +12,7 @@ Ticket system — a lightweight, Jira-like issue tracker where each user capture
 
 - **Ticket** — the unit of work. Has an id, title, description, status, priority, scheduled `start_at` / optional `due_at`, optional `parent_id`, and timestamps (created, updated, optional resolved). Owned by the user that created it; only the owner can read or modify it.
 - **Hierarchy** — tickets form a forest via `parent_id`. A child belongs to its parent (containment) and depends on it (sequencing). Cycles are rejected on the server; deleting a parent promotes its children to roots (`ON DELETE SET NULL`).
+- **Sprint / backlog** — a timebox (one week by default, 1–4 in Settings) the user pulls tickets into from one ranked backlog. At most one Planned and one Active sprint; closing moves unfinished tickets straight into the next sprint. Its forecast is the median Done hours of the last 3 closed sprints (ADR 0008).
 - **User** — an account in the system. Created either via open self-service registration or via the env-var bootstrap (see Authentication). Users are equal; there is no admin role.
 - **Comment / note** _(optional, future)_ — free-form notes appended to a ticket over time.
 
@@ -40,6 +41,7 @@ Rules:
 - `parent_id` (nullable; null = root). Owner must match; cycles rejected.
 - `start_at` (required, defaults to `now()` server-side); `due_at` (nullable). Drives the Gantt timeline; independent of the status lifecycle.
 - `estimate_minutes` (nullable; one of 30, 60, 120, 240, 480, 960, shown as ½–16 hours). Feeds the Progress page with the user's `weekly_capacity_hours` (ADR 0006).
+- `sprint_id` (nullable; null = in the backlog) and `rank` (order in the backlog and in a sprint; new tickets go last) (ADR 0008).
 - `created_at`, `updated_at` (server-managed)
 - `resolved_at` (nullable; set when entering `Done`/`Failed`, cleared on reopen)
 
@@ -63,11 +65,12 @@ Rules:
 6. Transition a ticket's status, validated against the lifecycle rules above.
 7. Delete a ticket (with confirmation); children are promoted to root via FK `ON DELETE SET NULL`.
 8. Visualize the same data two ways: a Kanban board grouped by status (drag-and-drop transitions) and a Gantt chart with parent → child dependency arrows.
-9. Review a week or month on the Progress page (`GET /api/v1/tickets/stats`), in ticket counts and estimated hours against a weekly capacity.
+9. Review a week, month or sprint on the Progress page (`GET /api/v1/tickets/stats`, `sprint_id` for a sprint), in ticket counts and estimated hours against a weekly capacity.
+10. Plan sprints from the ranked backlog (`/backlog`, `/sprints`) against a forecast from sprint history; review ChatGPT's sprint plan proposals and apply the parts you want (ADR 0008).
 
 ### Out of scope for the initial version
 
-Multi-user accounts, sharing, assignees/reporters, roles & permissions, sprints, epics, custom workflows, attachments, notifications, SLAs, search relevance ranking, and external integrations. Add these only if the system ever needs to grow beyond a single owner.
+Multi-user accounts, sharing, assignees/reporters, roles & permissions, epics, custom workflows, attachments, notifications, SLAs, search relevance ranking, and external integrations. Add these only if the system ever needs to grow beyond a single owner.
 
 
 ## Tech stack
@@ -156,6 +159,7 @@ ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in
 - `make start-mcp` / `stop-mcp` / `restart-mcp` act on just `mcp-server` + `tunnel-client`, on the app's network, beside a backend that `start-app` already started (they never start it). `restart-mcp` recreates them, so it picks up changed tunnel/token values in `.env`.
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
 - Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007).
+- Sprint tools (`mcp-server/src/productivity_system_mcp/sprint_tools.py`): `get_sprint_planning` (`tickets:read`) and `propose_sprint_plan` (`tickets:write`). A proposal changes nothing until the user applies it in the app; starting/closing sprints, membership, order and applying a proposal stay cookie-only (ADR 0008).
 
 ## Development workflow
 

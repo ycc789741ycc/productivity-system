@@ -13,3 +13,4 @@ new record that supersedes the old one.
 | [0005](0005-remove-news-and-keep-the-ai-settings-names.md) | The news module is removed; its AI plumbing moves to ai/ under the old news_ai_* names | Accepted |
 | [0006](0006-measure-progress-in-tickets-and-estimated-hours.md) | Progress is measured in tickets and fixed-size hour estimates, counted on leaf tickets in their due period | Accepted |
 | [0007](0007-chatgpt-manages-tickets-through-the-mcp-server.md) | ChatGPT reads and edits tickets through the same MCP server, and can never delete one | Accepted |
+| [0008](0008-plan-weekly-sprints-from-a-ranked-backlog.md) | Work is planned in sprints pulled from one ranked backlog, sized by sprint history; ChatGPT only proposes plans | Accepted |

@@ -21,6 +21,8 @@ const ticket: Ticket = {
   resolved_at: null,
   archived_at: null,
   estimate_minutes: null,
+  sprint_id: null,
+  rank: 0,
 };
 
 describe("TicketCard", () => {

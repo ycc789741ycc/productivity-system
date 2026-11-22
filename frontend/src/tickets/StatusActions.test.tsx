@@ -20,6 +20,8 @@ function ticket(status: Ticket["status"]): Ticket {
     resolved_at: status === "Done" || status === "Failed" ? "2026-05-02T00:00:00Z" : null,
     archived_at: null,
     estimate_minutes: null,
+    sprint_id: null,
+    rank: 0,
   };
 }
 

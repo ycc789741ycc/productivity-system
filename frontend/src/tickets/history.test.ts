@@ -61,3 +61,19 @@ describe("describeTicketEvent", () => {
     ).toBe("Moved under another ticket");
   });
 });
+
+describe("sprint moves", () => {
+  it("reads as planning or returning to the backlog", () => {
+    const event = (to: string | null) =>
+      ({
+        id: "e",
+        kind: "updated",
+        from_status: null,
+        to_status: null,
+        changes: { sprint_id: { from: to ? null : "s1", to } },
+        created_at: "2026-11-22T00:00:00Z",
+      }) as const;
+    expect(describeTicketEvent(event("s1"), new Map())).toBe("Planned into a sprint");
+    expect(describeTicketEvent(event(null), new Map())).toBe("Moved back to the backlog");
+  });
+});

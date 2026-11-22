@@ -41,6 +41,7 @@ async def get_ticket_facts(db: AsyncSession, owner_id: uuid.UUID) -> list[Ticket
             Ticket.resolved_at,
             Ticket.estimate_minutes,
             Ticket.archived_at,
+            Ticket.sprint_id,
             doing.c.first_doing_at,
             doing.c.last_doing_at,
         )
@@ -62,6 +63,7 @@ async def get_ticket_facts(db: AsyncSession, owner_id: uuid.UUID) -> list[Ticket
             is_archived=row.archived_at is not None,
             first_doing_at=row.first_doing_at,
             last_doing_at=row.last_doing_at,
+            sprint_id=row.sprint_id,
         )
         for row in rows
     ]
@@ -74,6 +76,7 @@ async def get_stats(
     start: datetime,
     end: datetime,
     now: datetime | None = None,
+    sprint_id: uuid.UUID | None = None,
 ) -> TicketStats:
     facts = await get_ticket_facts(db, owner_id)
     user_settings = await get_user_settings_row(db, owner_id)
@@ -82,4 +85,5 @@ async def get_stats(
         Period(start=start, end=end),
         now=now or datetime.now(UTC),
         weekly_capacity_hours=user_settings.weekly_capacity_hours if user_settings else None,
+        sprint_id=sprint_id,
     )

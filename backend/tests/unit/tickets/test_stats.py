@@ -258,3 +258,35 @@ def test_days_cover_the_period() -> None:
     assert len(stats.days) == 7
     assert [d.done_count for d in stats.days] == [0, 0, 0, 1, 0, 0, 0]
     assert stats.previous.done_count == 0
+
+
+def test_sprint_plan_is_its_tickets_whatever_their_dates() -> None:
+    sprint_id = uuid.uuid4()
+    in_sprint_undated = replace(make(start_at=day(1), estimate_minutes=120), sprint_id=sprint_id)
+    in_sprint_done = replace(
+        make(
+            status=TicketStatus.DONE,
+            start_at=day(10),
+            resolved_at=day(11),
+            estimate_minutes=60,
+        ),
+        sprint_id=sprint_id,
+    )
+    # Due inside the week but in no sprint: not part of the sprint's plan.
+    elsewhere = make(start_at=day(10), due_at=day(12), estimate_minutes=480)
+
+    assert is_planned(in_sprint_undated, WEEK, sprint_id)
+    assert not is_planned(elsewhere, WEEK, sprint_id)
+
+    plan = get_plan_breakdown([in_sprint_undated, in_sprint_done, elsewhere], WEEK, sprint_id)
+    assert (plan.planned_count, plan.planned_hours) == (2, 3)
+    assert (plan.done_count, plan.carried_count) == (1, 1)
+
+    stats = get_ticket_stats(
+        [in_sprint_undated, in_sprint_done, elsewhere],
+        WEEK,
+        now=NOW,
+        weekly_capacity_hours=None,
+        sprint_id=sprint_id,
+    )
+    assert stats.plan.planned_count == 2

@@ -13,6 +13,7 @@ from productivity_system.db import get_session_factory
 from productivity_system.flashcards import router as flashcards_router
 from productivity_system.health import router as health_router
 from productivity_system.logging_config import configure_logging, resolve_level
+from productivity_system.sprints import backlog_router, proposals_router, sprints_router
 from productivity_system.tickets import router as tickets_router
 from productivity_system.user_settings import router as user_settings_router
 
@@ -66,6 +67,9 @@ def create_app() -> FastAPI:
     v1.include_router(user_settings_router)
     v1.include_router(flashcards_router)
     v1.include_router(api_tokens_router)
+    v1.include_router(sprints_router)
+    v1.include_router(backlog_router)
+    v1.include_router(proposals_router)
 
     app.include_router(v1)
     app.include_router(health_router)

@@ -157,6 +157,7 @@ async def get_settings_view(
         available_models=available_models,
         default_models=dict(DEFAULT_MODEL_BY_PROVIDER),
         weekly_capacity_hours=row.weekly_capacity_hours if row else None,
+        sprint_length_weeks=row.sprint_length_weeks if row else None,
         updated_at=row.updated_at if row else None,
     )
 
@@ -263,6 +264,10 @@ async def upsert_settings(
         capacity = payload["weekly_capacity_hours"]
         # Bounds are checked by the schema; None clears it.
         row.weekly_capacity_hours = capacity if isinstance(capacity, int) else None
+
+    if "sprint_length_weeks" in payload:
+        weeks = payload["sprint_length_weeks"]
+        row.sprint_length_weeks = weeks if isinstance(weeks, int) else None
 
     if "api_key" in payload:
         raw = payload["api_key"]

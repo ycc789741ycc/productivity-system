@@ -82,6 +82,10 @@ class TicketRead(BaseModel):
     resolved_at: datetime | None
     archived_at: datetime | None
     estimate_minutes: int | None
+    # NULL = in the backlog (ADR 0008).
+    sprint_id: uuid.UUID | None
+    # Order in the backlog and in a sprint; lower comes first.
+    rank: int
 
 
 class TicketListResponse(BaseModel):
