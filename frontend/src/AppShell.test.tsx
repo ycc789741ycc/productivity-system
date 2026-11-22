@@ -64,6 +64,23 @@ describe("AppShell", () => {
     expect(screen.getByText("casey")).toBeInTheDocument();
   });
 
+  it("badges open answers waiting to be evaluated", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/sessions/current")
+          ? jsonResponse(SESSION)
+          : url.includes("/learning-evaluations")
+            ? jsonResponse({ items: [{}, {}] })
+            : jsonResponse({ items: [], total: 0 }),
+      ),
+    );
+
+    renderShell("/learn");
+
+    expect(await screen.findByLabelText("2 to evaluate")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Goals/ })).toHaveAttribute("aria-current", "page");
+  });
+
   it("marks only the current view's link as active", async () => {
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(

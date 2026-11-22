@@ -13,6 +13,10 @@ from productivity_system_mcp.config import Settings
 TICKETS_PATH = "/api/v1/tickets"
 SPRINTS_PATH = "/api/v1/sprints"
 BACKLOG_PATH = "/api/v1/backlog"
+GOALS_PATH = "/api/v1/learning-goals"
+SKILLS_PATH = "/api/v1/learning-skills"
+EVALUATIONS_PATH = "/api/v1/learning-evaluations"
+ANSWERS_PATH = "/api/v1/learning-answers"
 
 
 class BackendError(Exception):
@@ -148,6 +152,48 @@ class BackendClient:
     ) -> Any:
         return await self._request(
             "POST", f"{SPRINTS_PATH}/{sprint_id}/proposals", request_id=request_id, json=proposal
+        )
+
+    # Learning maps (ADR 0009): plan maps and tests, read progress, score open
+    # answers. Accepting a map and taking tests are cookie-only on the backend.
+
+    async def list_learning_goals(self, *, request_id: str) -> Any:
+        return await self._request("GET", GOALS_PATH, request_id=request_id)
+
+    async def get_learning_goal(self, goal_id: str, *, request_id: str) -> Any:
+        return await self._request("GET", f"{GOALS_PATH}/{goal_id}", request_id=request_id)
+
+    async def create_learning_goal(self, goal: dict[str, Any], *, request_id: str) -> Any:
+        return await self._request("POST", GOALS_PATH, request_id=request_id, json=goal)
+
+    async def update_learning_map(
+        self, goal_id: str, skills: list[dict[str, Any]], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "PUT", f"{GOALS_PATH}/{goal_id}/map", request_id=request_id, json={"skills": skills}
+        )
+
+    async def update_skill_questions(
+        self, skill_id: str, questions: list[dict[str, Any]], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "PUT",
+            f"{SKILLS_PATH}/{skill_id}/questions",
+            request_id=request_id,
+            json={"questions": questions},
+        )
+
+    async def list_learning_evaluations(self, params: dict[str, Any], *, request_id: str) -> Any:
+        return await self._request("GET", EVALUATIONS_PATH, request_id=request_id, params=params)
+
+    async def create_chatgpt_evaluation(
+        self, answer_id: str, evaluation: dict[str, Any], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "POST",
+            f"{ANSWERS_PATH}/{answer_id}/chatgpt-evaluation",
+            request_id=request_id,
+            json=evaluation,
         )
 
     async def _request(

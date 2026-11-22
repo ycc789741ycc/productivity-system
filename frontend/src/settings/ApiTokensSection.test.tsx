@@ -94,6 +94,9 @@ describe("ApiTokensSection", () => {
     await user.click(screen.getByRole("checkbox", { name: /Read flashcard tags/ }));
     await user.click(screen.getByRole("checkbox", { name: /Read tickets/ }));
     await user.click(screen.getByRole("checkbox", { name: /Create and edit tickets/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Read learning goals/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Save learning maps/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Score open answers/ }));
     await user.click(screen.getByRole("button", { name: "Create token" }));
 
     const notice = await screen.findByRole("status", { name: "New API token" });
@@ -120,6 +123,9 @@ describe("ApiTokensSection", () => {
     expect(screen.getByRole("checkbox", { name: /Read tickets/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Create and edit tickets/ })).toBeChecked();
     expect(screen.queryByRole("checkbox", { name: /delete/i })).not.toBeInTheDocument();
+    for (const name of [/Read learning goals/, /Save learning maps/, /Score open answers/]) {
+      expect(screen.getByRole("checkbox", { name })).toBeInTheDocument();
+    }
   });
 
   it("cannot submit without a name or without any scope", async () => {

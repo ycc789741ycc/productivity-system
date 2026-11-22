@@ -10,6 +10,10 @@ const SCOPE_LABEL: Record<ApiTokenScope, string> = {
   "tickets:read": "Read tickets",
   // Never delete: deleting a ticket needs a signed-in browser (ADR 0007).
   "tickets:write": "Create and edit tickets",
+  "learn:read": "Read learning goals and test results",
+  // Drafts only: accepting a map and taking tests need a signed-in browser (ADR 0009).
+  "learn:write": "Save learning maps and skill tests",
+  "learn:evaluate": "Score open answers",
 };
 
 const SCOPE_OPTIONS: { value: ApiTokenScope; label: string }[] = (

@@ -179,8 +179,9 @@ def _get_tool_error(error: Exception, *, if_unavailable: str) -> ToolError:
     if isinstance(error, BackendAuthError):
         return ToolError(
             "productivity-system refused this connector's API token. The owner needs a token "
-            "with the tickets:read and tickets:write scopes (Settings -> API tokens) in the "
-            "MCP server's configuration."
+            "with the scopes this tool uses (tickets:read and tickets:write for tickets and "
+            "sprints; learn:read, learn:write and learn:evaluate for learning maps), set in "
+            "Settings -> API tokens and in the MCP server's configuration."
         )
     if isinstance(error, BackendRejectedError):
         return ToolError(get_ticket_rejection_message(error))

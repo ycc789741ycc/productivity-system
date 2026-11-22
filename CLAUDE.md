@@ -14,6 +14,7 @@ Ticket system — a lightweight, Jira-like issue tracker where each user capture
 - **Hierarchy** — tickets form a forest via `parent_id`. A child belongs to its parent (containment) and depends on it (sequencing). Cycles are rejected on the server; deleting a parent promotes its children to roots (`ON DELETE SET NULL`).
 - **Sprint / backlog** — a timebox (one week by default, 1–4 in Settings) the user pulls tickets into from one ranked backlog. At most one Planned and one Active sprint; closing moves unfinished tickets straight into the next sprint. Its forecast is the median Done hours of the last 3 closed sprints (ADR 0008).
 - **User** — an account in the system. Created either via open self-service registration or via the env-var bootstrap (see Authentication). Users are equal; there is no admin role.
+- **Learning goal / skill** — a goal's map of skills (a DAG of prerequisites), each with a short test. A skill's status (Locked, Available, Awaiting evaluation, Completed) is derived from its latest attempt and its prerequisites, never stored (ADR 0009).
 - **Comment / note** _(optional, future)_ — free-form notes appended to a ticket over time.
 
 ### Ticket lifecycle (status)
@@ -67,6 +68,7 @@ Rules:
 8. Visualize the same data two ways: a Kanban board grouped by status (drag-and-drop transitions; sorted newest first, or by due date with `GET /api/v1/tickets?sort=due`, which puts open work overdue → soonest → no due date and keeps Done/Failed newest first, one page only) and a Gantt chart with parent → child dependency arrows.
 9. Review a week, month or sprint on the Progress page (`GET /api/v1/tickets/stats`, `sprint_id` for a sprint), in ticket counts and estimated hours against a weekly capacity, including due-date slip: how many days past the end of the due day Done tickets finished (Failed ones don't count).
 10. Plan sprints from the ranked backlog (`/backlog`, `/sprints`) against a forecast from sprint history; review ChatGPT's sprint plan proposals and apply the parts you want (ADR 0008).
+11. Learn by skill tree (`/learn`): ChatGPT turns a discussed goal into a Draft map of skills with prerequisites and a test per skill; the user accepts it, takes each test (`/learn/skills/:id/test`), and open answers are scored by rubric ticks, by the user or by ChatGPT, in Evaluate (`/learn/evaluate`). A skill unlocks when all its prerequisites have passed at 70% (ADR 0009).
 
 ### Out of scope for the initial version
 
@@ -160,6 +162,7 @@ ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
 - Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007).
 - Sprint tools (`mcp-server/src/productivity_system_mcp/sprint_tools.py`): `get_sprint_planning` (`tickets:read`) and `propose_sprint_plan` (`tickets:write`). A proposal changes nothing until the user applies it in the app; starting/closing sprints, membership, order and applying a proposal stay cookie-only (ADR 0008).
+- Learning tools (`mcp-server/src/productivity_system_mcp/learning_tools.py`) use `learn:read` / `learn:write` / `learn:evaluate`. ChatGPT saves maps as Drafts, rewrites tests and scores open answers by rubric ticks; accepting or deleting a goal, taking a test, self-grading and confirming/overriding a score stay cookie-only, and the ChatGPT score route is token-only (`require_token_scope`) (ADR 0009).
 
 ## Development workflow
 

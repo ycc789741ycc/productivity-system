@@ -53,7 +53,10 @@ export type ApiTokenScope =
   | "flashcards:create"
   | "flashcards:tags:read"
   | "tickets:read"
-  | "tickets:write";
+  | "tickets:write"
+  | "learn:read"
+  | "learn:write"
+  | "learn:evaluate";
 
 export interface ApiToken {
   id: string;

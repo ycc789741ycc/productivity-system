@@ -2,20 +2,22 @@
 
 ChatGPT can work with your productivity-system account from a conversation:
 look up and review your tickets, create and edit them, and save flashcards it
-writes. Why it is built this way: ADR 0003 (API tokens), ADR 0004 (the
-tunnel) and ADR 0007 (tickets).
+writes, and plan learning maps and grade the open answers you ask it to.
+Why it is built this way: ADR 0003 (API tokens), ADR 0004 (the tunnel),
+ADR 0007 (tickets), ADR 0008 (sprints) and ADR 0009 (learning maps).
 
 ```text
 ChatGPT ──► OpenAI ◄══ outbound HTTPS only ══ tunnel-client ─┐
                                                               │ compose network
                                   mcp-server ◄────────────────┘
                                       │ Bearer token: tickets:read, tickets:write,
+                                      │               learn:read, learn:write, learn:evaluate,
                                       │               flashcards:create, flashcards:tags:read
                                       ▼
                                    backend ──► Postgres
 ```
 
-Nothing here publishes a port or a public URL. ChatGPT sees eleven tools:
+Nothing here publishes a port or a public URL. ChatGPT sees eighteen tools:
 
 | Tool | What it does | Confirmation |
 |---|---|---|
@@ -28,6 +30,13 @@ Nothing here publishes a port or a public URL. ChatGPT sees eleven tools:
 | `set_ticket_archived` | Archives or unarchives a ticket | Yes, ChatGPT asks first |
 | `get_sprint_planning` | The active and planned sprint with their tickets, the ranked backlog, past sprints and the forecast (ADR 0008) | No (read-only) |
 | `propose_sprint_plan` | Sends a proposed sprint plan (an optional one-sprint capacity adjustment and an ordered ticket list) for you to review under Backlog; changes nothing by itself | Yes, ChatGPT asks first |
+| `list_learning_goals` | Your learning goals, with how many skills are completed, awaiting evaluation or available (ADR 0009) | No (read-only) |
+| `get_learning_goal` | One goal's skill map: each skill's status, prerequisites, test size, attempts and best score | No (read-only) |
+| `create_learning_map` | Saves a goal with its skills, prerequisites and tests as a Draft for you to accept under Learn > Goals | Yes, ChatGPT asks first |
+| `revise_learning_map` | Replaces a Draft's whole map; refused once you accepted it | Yes, ChatGPT asks first |
+| `replace_skill_questions` | Writes a new test for one skill, e.g. for a retake; old attempts keep their questions | Yes, ChatGPT asks first |
+| `list_pending_evaluations` | Open answers you asked ChatGPT to grade that nobody has scored yet | No (read-only) |
+| `submit_evaluation` | Scores one open answer by ticking its rubric, with feedback; you can confirm or override it in Evaluate | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
 
@@ -60,10 +69,11 @@ Each machine gets its own tunnel and token. Below is production
 (`compute-m5pro-48gb`); for `local`, see the end.
 
 1. **Create an API token.** In productivity-system, open Settings → API tokens.
-   Name it (for example "ChatGPT"), keep all four scopes ticked, and create
+   Name it (for example "ChatGPT"), keep every scope ticked, and create
    it. Copy the token; it is shown once. Untick the ticket scopes for a
-   flashcard-only connector, or "Create and edit tickets" for a read-only one;
-   the tools a token lacks the scope for fail with a message saying so.
+   flashcard-only connector, "Create and edit tickets" for a read-only one,
+   or the learning scopes to keep ChatGPT out of learning maps; the tools a
+   token lacks the scope for fail with a message saying so.
 2. **Create the tunnel.** At
    <https://platform.openai.com/settings/organization/tunnels>, create a
    tunnel and link it to your ChatGPT workspace. Note its id (`tunnel_…`).
@@ -91,6 +101,15 @@ Each machine gets its own tunnel and token. Below is production
    show what it will create and ask to confirm. For flashcards, ask for a few
    on a topic and to export them; it lists your tags, shows the cards, asks,
    then reports how many were created.
+
+### Adding learning maps to an existing connector
+
+A token made before learning maps holds no `learn:*` scope, so the seven
+learning tools answer that the token was refused. Create a new token with
+every scope, put it in `MCP_BACKEND_API_TOKEN`, run `make restart-mcp`,
+revoke the old token, and refresh the connector in ChatGPT. Then try:
+"Help me plan learning Postgres internals", and once you've taken a test
+with ChatGPT as the grader, "Evaluate my pending Learn answers".
 
 ### Upgrading from the flashcard-only connector
 

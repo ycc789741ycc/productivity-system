@@ -13,6 +13,7 @@ from productivity_system.auth import models as _auth_models  # noqa: F401
 from productivity_system.config import get_settings
 from productivity_system.db import Base
 from productivity_system.flashcards import models as _flashcard_models  # noqa: F401
+from productivity_system.learning import models as _learning_models  # noqa: F401
 from productivity_system.sprints import models as _sprint_models  # noqa: F401
 from productivity_system.tickets import models as _ticket_models  # noqa: F401
 from productivity_system.user_settings import models as _user_settings_models  # noqa: F401

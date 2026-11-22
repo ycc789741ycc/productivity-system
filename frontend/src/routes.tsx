@@ -3,6 +3,7 @@ import { Navigate, type RouteObject } from "react-router-dom";
 import { AppShell } from "./AppShell";
 import { LoginPage, ProtectedRoute, RegisterPage } from "./auth";
 import { FlashcardListPage, FlashcardReviewPage, FlashcardStatsPage } from "./flashcards";
+import { EvaluatePage, GoalPage, GoalsPage, SkillTestPage } from "./learning";
 import { ProgressPage } from "./progress";
 import { SettingsPage } from "./settings";
 import { BacklogPage, ProposalPage, SprintPage } from "./sprints";
@@ -27,6 +28,10 @@ export const routes: RouteObject[] = [
           { path: "backlog/proposal", element: <ProposalPage /> },
           { path: "sprint", element: <SprintPage /> },
           { path: "progress", element: <ProgressPage /> },
+          { path: "learn", element: <GoalsPage /> },
+          { path: "learn/goals/:id", element: <GoalPage /> },
+          { path: "learn/skills/:id/test", element: <SkillTestPage /> },
+          { path: "learn/evaluate", element: <EvaluatePage /> },
           { path: "flashcards", element: <FlashcardListPage /> },
           { path: "flashcards/review", element: <FlashcardReviewPage /> },
           { path: "flashcards/stats", element: <FlashcardStatsPage /> },

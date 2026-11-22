@@ -79,3 +79,20 @@ def require_scope(scope: ApiTokenScope) -> Callable[..., Awaitable[User]]:
         return owner
 
     return dependency
+
+
+def require_token_scope(scope: ApiTokenScope) -> Callable[..., Awaitable[User]]:
+    """Like ``require_scope``, but a session cookie is not enough: the caller
+    must send a token holding ``scope``. For acts that record who did them,
+    such as ChatGPT scoring an answer (ADR 0009)."""
+    accept = require_scope(scope)
+
+    async def dependency(request: Request, db: DbDep, settings: SettingsDep) -> User:
+        if request.headers.get("authorization") is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Only an API token with the {scope.value} scope can do this",
+            )
+        return await accept(request, db, settings)
+
+    return dependency

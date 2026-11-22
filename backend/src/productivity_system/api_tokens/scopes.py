@@ -17,3 +17,10 @@ class ApiTokenScope(StrEnum):
     # Create, edit, change the status of and archive tickets. Never delete:
     # DELETE /tickets/{id} stays cookie-only (ADR 0007).
     TICKETS_WRITE = "tickets:write"
+    # Read learning goals, their skill maps, tests and attempts (ADR 0009).
+    LEARN_READ = "learn:read"
+    # Create learning maps as Drafts, revise a Draft's map and replace a
+    # skill's questions. Accepting a map or taking a test stays cookie-only.
+    LEARN_WRITE = "learn:write"
+    # Read the evaluation queue and score open answers by rubric ticks.
+    LEARN_EVALUATE = "learn:evaluate"
