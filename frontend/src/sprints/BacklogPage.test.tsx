@@ -116,6 +116,7 @@ describe("BacklogPage", () => {
         "GET /api/v1/backlog": BACKLOG,
         "GET /api/v1/sprints/overview": makeOverview({ active, history: [active] }),
         "POST /api/v1/sprints": makeSprint(),
+        "PUT /api/v1/sprints/s14/tickets/tax": undefined,
       }),
     );
     renderWithProviders(<BacklogPage now={NOW} />);
@@ -127,6 +128,49 @@ describe("BacklogPage", () => {
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
       start_at: new Date(2026, 10, 23).toISOString(),
     });
-    expect(screen.queryByRole("button", { name: /Pull/ })).toBeNull();
+  });
+
+  it("pulls a ticket into the active sprint when none is planned", async () => {
+    const active = makeSprint({ id: "s14", number: 14, status: "Active" });
+    fetchMock.mockImplementation(
+      routeFetch({
+        "GET /api/v1/backlog": BACKLOG,
+        "GET /api/v1/sprints/overview": makeOverview({ active, history: [active] }),
+        "PUT /api/v1/sprints/s14/tickets/tax": undefined,
+      }),
+    );
+    renderWithProviders(<BacklogPage now={NOW} />);
+
+    const pull = await screen.findByRole("button", {
+      name: "Pull Quarterly tax filing into Sprint 14",
+    });
+    expect(pull).toHaveTextContent("Pull →");
+    await userEvent.click(pull);
+
+    await waitFor(() => expect(requests("PUT", "/api/v1/sprints/s14/tickets/tax")).toHaveLength(1));
+  });
+
+  it("offers both sprints when one is active and the next is planned", async () => {
+    const active = makeSprint({ id: "s14", number: 14, status: "Active" });
+    fetchMock.mockImplementation(
+      routeFetch({
+        "GET /api/v1/backlog": BACKLOG,
+        "GET /api/v1/sprints/overview": makeOverview({
+          active,
+          planned: makeSprint(),
+          history: [active],
+        }),
+        "GET /api/v1/sprints/s15/tickets": { items: [] },
+        "GET /api/v1/sprints/s15/proposals/pending": null,
+      }),
+    );
+    renderWithProviders(<BacklogPage now={NOW} />);
+
+    expect(
+      await screen.findByRole("button", { name: "Pull Backlog API into Sprint 14" }),
+    ).toHaveTextContent("Now →");
+    expect(
+      screen.getByRole("button", { name: "Pull Backlog API into Sprint 15" }),
+    ).toHaveTextContent("Next →");
   });
 });

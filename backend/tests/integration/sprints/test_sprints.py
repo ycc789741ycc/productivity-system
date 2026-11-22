@@ -188,6 +188,21 @@ async def test_start_snapshots_and_close_carries_unfinished_into_next(
     assert closed_edit.status_code == 409
 
 
+async def test_tickets_can_join_an_active_sprint(authed_client: AsyncClient) -> None:
+    sprint = await _sprint(authed_client)
+    first = await _ticket(authed_client, "Planned work", estimate_minutes=120)
+    await _add(authed_client, sprint["id"], first)
+    started = (await authed_client.post(f"{API}/sprints/{sprint['id']}/start")).json()
+    assert started["committed_hours"] == 2
+
+    late = await _ticket(authed_client, "Late addition", estimate_minutes=60)
+    await _add(authed_client, sprint["id"], late)
+
+    read = (await authed_client.get(f"{API}/sprints/{sprint['id']}")).json()
+    assert (read["ticket_count"], read["scope_hours"], read["committed_hours"]) == (2, 3, 2)
+    assert await _backlog_titles(authed_client) == []
+
+
 async def test_close_uses_an_already_planned_next_sprint(authed_client: AsyncClient) -> None:
     current = await _sprint(authed_client)
     await authed_client.post(f"{API}/sprints/{current['id']}/start")

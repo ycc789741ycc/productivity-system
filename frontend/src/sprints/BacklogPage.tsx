@@ -53,7 +53,13 @@ export function BacklogPage({ now: nowProp }: Props) {
   const items = useMemo(() => backlog.data?.items ?? [], [backlog.data]);
   const ids = useMemo(() => items.map((t) => t.id), [items]);
   const shown = items.filter((t) => isShown(t, filter));
+  const active = overview.data?.active ?? null;
   const planned = overview.data?.planned ?? null;
+  // Both open sprints take tickets; with both, the buttons say which is which.
+  const pullTargets = [
+    ...(active ? [{ sprint: active, text: planned ? "Now →" : "Pull →" }] : []),
+    ...(planned ? [{ sprint: planned, text: active ? "Next →" : "Pull →" }] : []),
+  ];
   const error = membership.error ?? reorder.error;
 
   function move(id: string, by: number | "top") {
@@ -188,23 +194,25 @@ export function BacklogPage({ now: nowProp }: Props) {
                       >
                         <Icon name="chevronDown" />
                       </button>
-                      {planned ? (
+                      {pullTargets.map(({ sprint, text }) => (
                         <button
+                          key={sprint.id}
                           type="button"
                           className="secondary backlog-pull"
-                          aria-label={`Pull ${t.title} into Sprint ${planned.number}`}
+                          aria-label={`Pull ${t.title} into Sprint ${sprint.number}`}
+                          title={`Sprint ${sprint.number} (${sprint.status})`}
                           disabled={membership.isPending}
                           onClick={() =>
                             membership.mutate({
-                              sprintId: planned.id,
+                              sprintId: sprint.id,
                               ticketId: t.id,
                               isInSprint: true,
                             })
                           }
                         >
-                          Pull →
+                          {text}
                         </button>
-                      ) : null}
+                      ))}
                     </div>
                   </li>
                 );
