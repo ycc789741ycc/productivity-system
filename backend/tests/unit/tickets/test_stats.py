@@ -16,6 +16,9 @@ from productivity_system.tickets.stats import (
     get_leaves,
     get_period_summary,
     get_plan_breakdown,
+    get_slip_bucket_key,
+    get_slip_days,
+    get_slip_summary,
     get_ticket_stats,
     get_velocity_hours,
     get_week_buckets,
@@ -290,3 +293,87 @@ def test_sprint_plan_is_its_tickets_whatever_their_dates() -> None:
         sprint_id=sprint_id,
     )
     assert stats.plan.planned_count == 2
+
+
+class TestSlip:
+    """Days past the end of the due day, for Done tickets with a due date."""
+
+    def test_slip_is_days_past_the_end_of_the_due_day(self) -> None:
+        assert get_slip_days(day(10), day(10, 23)) == 0
+        assert get_slip_days(day(10), day(11)) == 0
+        assert get_slip_days(day(10), day(12, 12)) == 1.5
+
+    def test_bucket_by_how_late(self) -> None:
+        assert get_slip_bucket_key(done(day(10, 20), due_at=day(10))) == "on_time"
+        assert get_slip_bucket_key(done(day(11, 12), due_at=day(10))) == "under_1_day"
+        assert get_slip_bucket_key(done(day(13), due_at=day(10))) == "1_to_3_days"
+        assert get_slip_bucket_key(done(day(17), due_at=day(10))) == "3_to_7_days"
+        assert get_slip_bucket_key(done(day(19), due_at=day(10))) == "over_7_days"
+
+    def test_summary_over_the_period_finishes(self) -> None:
+        on_time = done(day(10, 9), due_at=day(10), estimate_minutes=60)
+        half_day = done(day(11, 12), due_at=day(10), estimate_minutes=120, title="half")
+        three_days = done(day(14), due_at=day(10), estimate_minutes=240, title="three")
+        no_due = done(day(12))
+        failed = make(status=TicketStatus.FAILED, resolved_at=day(12), due_at=day(9))
+        outside = done(day(20), due_at=day(10))
+        open_late = make(due_at=day(15))
+
+        slip = get_slip_summary(
+            [on_time, half_day, three_days, no_due, failed, outside, open_late], WEEK, NOW
+        )
+
+        assert slip.finished_count == 3
+        assert slip.finished_hours == 7
+        assert slip.late_count == 2
+        assert slip.late_hours == 6
+        assert slip.median_slip_days == 1.75
+        assert slip.average_slip_days == 1.75
+        assert slip.max_slip_days == 3
+        assert {b.key: b.count for b in slip.buckets} == {
+            "on_time": 1,
+            "under_1_day": 1,
+            "1_to_3_days": 0,
+            "3_to_7_days": 1,
+            "over_7_days": 0,
+        }
+        assert [t.title for t in slip.tickets] == ["three", "half"]
+        assert slip.open_late_count == 1
+        assert slip.open_max_slip_days == 5.5
+
+    def test_nothing_late_has_no_slip_figures(self) -> None:
+        slip = get_slip_summary([done(day(10, 9), due_at=day(10))], WEEK, NOW)
+        assert slip.late_count == 0
+        assert slip.median_slip_days is None
+        assert slip.max_slip_days is None
+        assert slip.tickets == []
+        assert slip.open_max_slip_days is None
+
+    def test_parents_and_archived_open_work_are_left_out(self) -> None:
+        parent = done(day(14), due_at=day(10))
+        child = done(day(10, 5), due_at=day(10), parent_id=parent.ticket_id)
+        archived = make(due_at=day(2), is_archived=True)
+        stats = get_ticket_stats(
+            [parent, child, archived], WEEK, now=NOW, weekly_capacity_hours=None
+        )
+        assert stats.slip.finished_count == 1
+        assert stats.slip.late_count == 0
+        assert stats.slip.open_late_count == 0
+
+    def test_previous_period_and_weekly_trend(self) -> None:
+        before = done(day(5), due_at=day(2))
+        now_late = done(day(13), due_at=day(10))
+        slip = get_slip_summary([before, now_late], WEEK, NOW)
+        assert slip.previous_median_slip_days == 2
+        assert len(slip.weeks) == 8
+        assert slip.weeks[-1].median_slip_days == 2
+        assert slip.weeks[-1].late_count == 1
+        assert slip.weeks[-2].median_slip_days == 2
+        assert slip.weeks[0].median_slip_days is None
+        assert slip.weeks[-1].is_complete
+
+    def test_lists_the_latest_late_finishes(self) -> None:
+        late = [done(day(11, h), due_at=day(1), title=str(h)) for h in range(1, 8)]
+        slip = get_slip_summary(late, WEEK, NOW)
+        # The five latest finishes, worst slip first.
+        assert [t.title for t in slip.tickets] == ["7", "6", "5", "4", "3"]

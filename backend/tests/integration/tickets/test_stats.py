@@ -131,3 +131,23 @@ async def test_period_is_validated(authed_client: AsyncClient) -> None:
     too_long = {"start": START.isoformat(), "end": (START + timedelta(days=120)).isoformat()}
     for params in (naive, backwards, too_long, {"start": START.isoformat()}):
         assert (await authed_client.get(url, params=params)).status_code == 422, params
+
+
+async def test_reports_due_date_slip(authed_client: AsyncClient, _sql: SqlFn) -> None:
+    due = START + timedelta(days=1)
+    on_time = await _create(authed_client, title="On time", due_at=due.isoformat())
+    late = await _create(authed_client, title="Late", due_at=due.isoformat(), estimate_minutes=120)
+    await _finish(authed_client, on_time, _sql, due + timedelta(hours=8))
+    await _finish(authed_client, late, _sql, due + timedelta(days=3, hours=12))
+
+    slip = (await authed_client.get(f"{API}/tickets/stats", params=PARAMS)).json()["slip"]
+
+    assert slip["finished_count"] == 2
+    assert slip["late_count"] == 1
+    assert slip["late_hours"] == 2
+    assert slip["median_slip_days"] == 2.5
+    assert [b["count"] for b in slip["buckets"]] == [1, 0, 1, 0, 0]
+    assert [t["ticket_id"] for t in slip["tickets"]] == [late]
+    assert slip["tickets"][0]["slip_days"] == 2.5
+    assert len(slip["weeks"]) == 8
+    assert slip["weeks"][-1]["late_count"] == 1

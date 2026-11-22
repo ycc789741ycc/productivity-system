@@ -3296,3 +3296,96 @@ a.priority-row-text {
   margin: 0;
   font-size: 12px;
 }
+
+/* Due-date slip card (Progress) */
+
+.slip-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px;
+  margin: 4px 0 18px;
+}
+
+.slip-figures dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.slip-figures dd {
+  margin: 0;
+}
+
+.slip-figure-value {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.slip-figures .is-warning .slip-figure-value {
+  color: var(--warn);
+}
+
+.slip-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+}
+
+.slip-subheading {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.slip-buckets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slip-bucket {
+  display: grid;
+  grid-template-columns: 72px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.slip-bucket-value {
+  text-align: right;
+  color: var(--text-2);
+}
+
+.progress-fill.is-late {
+  background: var(--warn);
+}
+
+.slip-dates {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.slip-trend {
+  margin-top: 20px;
+}
+
+.slip-trend-bars {
+  height: 140px;
+}
+
+.bar-slip {
+  background: var(--warn);
+  border-radius: 4px 4px 0 0;
+  opacity: 0.6;
+}
+
+.bar-slip.is-running {
+  opacity: 0.3;
+}
+
+@media (max-width: 560px) {
+  .slip-dates {
+    display: none;
+  }
+}

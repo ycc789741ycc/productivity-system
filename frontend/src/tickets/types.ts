@@ -75,12 +75,16 @@ export interface TicketUpdateInput {
 
 export type ArchiveFilter = "active" | "archived" | "all";
 
+/** "due": open work by due date, then Done/Failed newest first (one page). */
+export type TicketSort = "newest" | "due";
+
 export interface TicketListFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
   archived?: ArchiveFilter;
   /** Case-insensitive match on title or description. */
   q?: string;
+  sort?: TicketSort;
 }
 
 const TERMINAL: ReadonlySet<TicketStatus> = new Set<TicketStatus>(["Done", "Failed"]);

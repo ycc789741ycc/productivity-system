@@ -56,6 +56,29 @@ export function makeTicketStats(overrides: Partial<TicketStats> = {}): TicketSta
     velocity_hours: null,
     attention: [],
     goals: [],
+    slip: {
+      finished_count: 0,
+      finished_hours: 0,
+      late_count: 0,
+      late_hours: 0,
+      median_slip_days: null,
+      average_slip_days: null,
+      max_slip_days: null,
+      previous_median_slip_days: null,
+      buckets: (
+        ["on_time", "under_1_day", "1_to_3_days", "3_to_7_days", "over_7_days"] as const
+      ).map((key) => ({ key, count: 0, hours: 0 })),
+      tickets: [],
+      open_late_count: 0,
+      open_max_slip_days: null,
+      weeks: Array.from({ length: 8 }, (_, i) => ({
+        start: new Date(start.getTime() - (7 - i) * 7 * 86_400_000).toISOString(),
+        finished_count: 0,
+        late_count: 0,
+        median_slip_days: null,
+        is_complete: true,
+      })),
+    },
     ...overrides,
   };
 }

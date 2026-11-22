@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy import and_, case, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -26,6 +26,14 @@ DEFAULT_LIMIT = 50
 ARCHIVE_AFTER = timedelta(days=7)
 
 ArchiveFilter = Literal["active", "archived", "all"]
+# "newest": newest first, paged by cursor. "due": open work by due date
+# (soonest, so most overdue, first; no due date last; High before Low on
+# ties), then Done/Failed newest first. "due" is one page only.
+TicketSort = Literal["newest", "due"]
+
+
+class CursorNotSupportedError(ValueError):
+    """A cursor was sent with a sort that has only one page."""
 
 
 _TERMINAL_STATUSES = (TicketStatus.DONE, TicketStatus.FAILED)
@@ -98,8 +106,11 @@ async def list_tickets(
     limit: int = DEFAULT_LIMIT,
     archived: ArchiveFilter = "active",
     query: str | None = None,
+    sort: TicketSort = "newest",
 ) -> TicketPage:
     limit = max(1, min(limit, MAX_LIMIT))
+    if sort == "due" and cursor is not None:
+        raise CursorNotSupportedError("cursor is not supported with sort=due")
 
     filters: list[ColumnElement[bool]] = [Ticket.owner_id == owner_id]
     if status is not None:
@@ -133,6 +144,23 @@ async def list_tickets(
                 and_(Ticket.created_at == cursor_ts, Ticket.id < cursor_id),
             )
         )
+
+    if sort == "due":
+        is_terminal = Ticket.status.in_(_TERMINAL_STATUSES)
+        stmt = stmt.order_by(
+            case((is_terminal, 1), else_=0),
+            case((is_terminal, None), else_=Ticket.due_at).asc().nulls_last(),
+            case(
+                (is_terminal, 0),
+                (Ticket.priority == TicketPriority.HIGH, 0),
+                (Ticket.priority == TicketPriority.MEDIUM, 1),
+                else_=2,
+            ),
+            Ticket.created_at.desc(),
+            Ticket.id.desc(),
+        ).limit(limit)
+        rows = list((await db.execute(stmt)).scalars().all())
+        return TicketPage(items=rows, next_cursor=None, total=total)
 
     stmt = stmt.order_by(Ticket.created_at.desc(), Ticket.id.desc()).limit(limit + 1)
     rows = list((await db.execute(stmt)).scalars().all())

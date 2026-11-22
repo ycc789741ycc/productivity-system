@@ -42,6 +42,8 @@ _STUCK_FLOOR = timedelta(days=1)
 _STUCK_FALLBACK = timedelta(days=3)
 ATTENTION_LIMIT = 6
 GOALS_LIMIT = 6
+# How many of the period's latest finishes the slip card lists.
+SLIP_TICKETS_LIMIT = 5
 
 _TERMINAL = frozenset({TicketStatus.DONE, TicketStatus.FAILED})
 _PRIORITY_ORDER = (TicketPriority.HIGH, TicketPriority.MEDIUM, TicketPriority.LOW)
@@ -166,6 +168,70 @@ class GoalProgress:
     done_in_period_count: int
 
 
+SlipBucketKey = Literal["on_time", "under_1_day", "1_to_3_days", "3_to_7_days", "over_7_days"]
+# Upper bounds in days, exclusive; the last bucket is open-ended.
+_SLIP_BUCKETS: tuple[tuple[SlipBucketKey, float], ...] = (
+    ("under_1_day", 1),
+    ("1_to_3_days", 3),
+    ("3_to_7_days", 7),
+    ("over_7_days", math.inf),
+)
+
+
+@dataclass(frozen=True)
+class SlipBucket:
+    key: SlipBucketKey
+    count: int
+    hours: float
+
+
+@dataclass(frozen=True)
+class SlipTicket:
+    ticket_id: uuid.UUID
+    title: str
+    priority: TicketPriority
+    estimate_minutes: int | None
+    due_at: datetime
+    resolved_at: datetime
+    slip_days: float
+
+
+@dataclass(frozen=True)
+class SlipWeek:
+    start: datetime
+    finished_count: int
+    late_count: int
+    # Median slip of the week's late finishes; None when none were late.
+    median_slip_days: float | None
+    is_complete: bool
+
+
+@dataclass(frozen=True)
+class SlipSummary:
+    """How far past their due date tickets finished.
+
+    Counts Done leaf tickets with a due date resolved in the period. Slip
+    is days past the end of the due day; on time is a slip of nothing.
+    The median, average and worst are over the late finishes only.
+    """
+
+    finished_count: int
+    finished_hours: float
+    late_count: int
+    late_hours: float
+    median_slip_days: float | None
+    average_slip_days: float | None
+    max_slip_days: float | None
+    previous_median_slip_days: float | None
+    buckets: list[SlipBucket]
+    # Late tickets that finished last, worst slip first.
+    tickets: list[SlipTicket]
+    # Open work already past its due day, as of now.
+    open_late_count: int
+    open_max_slip_days: float | None
+    weeks: list[SlipWeek]
+
+
 @dataclass(frozen=True)
 class TicketStats:
     period: Period
@@ -181,6 +247,7 @@ class TicketStats:
     velocity_hours: float | None
     attention: list[AttentionItem]
     goals: list[GoalProgress]
+    slip: SlipSummary
 
 
 def get_hours(tickets: Iterable[TicketFacts]) -> float:
@@ -218,6 +285,110 @@ def is_on_time(ticket: TicketFacts) -> bool:
         and ticket.due_at is not None
         and ticket.resolved_at is not None
         and ticket.resolved_at < ticket.due_at + _DUE_GRACE
+    )
+
+
+def get_slip_days(due_at: datetime, finished_at: datetime) -> float:
+    """Days past the end of the due day; zero when finished on time."""
+    return max((finished_at - (due_at + _DUE_GRACE)) / timedelta(days=1), 0.0)
+
+
+def is_finished_with_due_in(ticket: TicketFacts, period: Period) -> bool:
+    return ticket.due_at is not None and is_resolved_in(ticket, period, TicketStatus.DONE)
+
+
+def _get_late_slips(finished: Iterable[TicketFacts]) -> list[float]:
+    return [
+        get_slip_days(t.due_at, t.resolved_at)
+        for t in finished
+        if t.due_at is not None and t.resolved_at is not None and not is_on_time(t)
+    ]
+
+
+def _get_median_slip_days(leaves: Sequence[TicketFacts], period: Period) -> float | None:
+    slips = _get_late_slips(t for t in leaves if is_finished_with_due_in(t, period))
+    return statistics.median(slips) if slips else None
+
+
+def get_slip_bucket_key(ticket: TicketFacts) -> SlipBucketKey:
+    if is_on_time(ticket) or ticket.due_at is None or ticket.resolved_at is None:
+        return "on_time"
+    slip = get_slip_days(ticket.due_at, ticket.resolved_at)
+    return next(key for key, bound in _SLIP_BUCKETS if slip < bound)
+
+
+def get_slip_weeks(leaves: Sequence[TicketFacts], end: datetime, now: datetime) -> list[SlipWeek]:
+    """Slip over the HISTORY_WEEKS seven-day windows that end at ``end``."""
+    weeks: list[SlipWeek] = []
+    for index in range(HISTORY_WEEKS, 0, -1):
+        week = Period(start=end - timedelta(weeks=index), end=end - timedelta(weeks=index - 1))
+        finished = [t for t in leaves if is_finished_with_due_in(t, week)]
+        slips = _get_late_slips(finished)
+        weeks.append(
+            SlipWeek(
+                start=week.start,
+                finished_count=len(finished),
+                late_count=len(slips),
+                median_slip_days=statistics.median(slips) if slips else None,
+                is_complete=week.end <= now,
+            )
+        )
+    return weeks
+
+
+def get_slip_summary(leaves: Sequence[TicketFacts], period: Period, now: datetime) -> SlipSummary:
+    finished = [t for t in leaves if is_finished_with_due_in(t, period)]
+    late = [t for t in finished if not is_on_time(t)]
+    slips = _get_late_slips(late)
+    keys = [get_slip_bucket_key(t) for t in finished]
+    buckets = [
+        SlipBucket(
+            key=key,
+            count=keys.count(key),
+            hours=get_hours(t for t, k in zip(finished, keys, strict=True) if k == key),
+        )
+        for key in ("on_time", *(k for k, _ in _SLIP_BUCKETS))
+    ]
+    late_tickets = sorted(
+        (
+            SlipTicket(
+                ticket_id=t.ticket_id,
+                title=t.title,
+                priority=t.priority,
+                estimate_minutes=t.estimate_minutes,
+                due_at=t.due_at,
+                resolved_at=t.resolved_at,
+                slip_days=get_slip_days(t.due_at, t.resolved_at),
+            )
+            for t in late
+            if t.due_at is not None and t.resolved_at is not None
+        ),
+        key=lambda item: item.resolved_at,
+        reverse=True,
+    )[:SLIP_TICKETS_LIMIT]
+    late_tickets.sort(key=lambda item: -item.slip_days)
+    open_slips = [
+        get_slip_days(t.due_at, now)
+        for t in leaves
+        if t.status not in _TERMINAL
+        and not t.is_archived
+        and t.due_at is not None
+        and t.due_at + _DUE_GRACE <= now
+    ]
+    return SlipSummary(
+        finished_count=len(finished),
+        finished_hours=get_hours(finished),
+        late_count=len(late),
+        late_hours=get_hours(late),
+        median_slip_days=statistics.median(slips) if slips else None,
+        average_slip_days=statistics.fmean(slips) if slips else None,
+        max_slip_days=max(slips) if slips else None,
+        previous_median_slip_days=_get_median_slip_days(leaves, period.get_previous()),
+        buckets=buckets,
+        tickets=late_tickets,
+        open_late_count=len(open_slips),
+        open_max_slip_days=max(open_slips) if open_slips else None,
+        weeks=get_slip_weeks(leaves, period.end, now),
     )
 
 
@@ -462,4 +633,5 @@ def get_ticket_stats(
         velocity_hours=get_velocity_hours(weeks),
         attention=get_attention(leaves, now),
         goals=get_goals(tickets, period, sprint_id),
+        slip=get_slip_summary(leaves, period, now),
     )

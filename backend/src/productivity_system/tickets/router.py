@@ -30,7 +30,9 @@ from productivity_system.tickets.schemas import (
 from productivity_system.tickets.service import (
     ArchiveFilter,
     CursorDecodeError,
+    CursorNotSupportedError,
     InvalidParentError,
+    TicketSort,
     create_ticket,
     delete_ticket,
     get_ticket,
@@ -88,6 +90,7 @@ async def list_tickets_endpoint(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     archived: Annotated[ArchiveFilter, Query()] = "active",
     q: Annotated[str | None, Query(max_length=200)] = None,
+    sort: Annotated[TicketSort, Query()] = "newest",
 ) -> TicketListResponse:
     try:
         page = await list_tickets(
@@ -99,8 +102,9 @@ async def list_tickets_endpoint(
             limit=limit,
             archived=archived,
             query=q.strip() if q else None,
+            sort=sort,
         )
-    except CursorDecodeError as exc:
+    except (CursorDecodeError, CursorNotSupportedError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     return TicketListResponse(

@@ -70,6 +70,55 @@ export interface GoalProgress {
   done_in_period_count: number;
 }
 
+export type SlipBucketKey =
+  | "on_time"
+  | "under_1_day"
+  | "1_to_3_days"
+  | "3_to_7_days"
+  | "over_7_days";
+
+export interface SlipBucket {
+  key: SlipBucketKey;
+  count: number;
+  hours: number;
+}
+
+export interface SlipTicket {
+  ticket_id: string;
+  title: string;
+  priority: TicketPriority;
+  estimate_minutes: number | null;
+  due_at: string;
+  resolved_at: string;
+  slip_days: number;
+}
+
+export interface SlipWeek {
+  start: string;
+  finished_count: number;
+  late_count: number;
+  median_slip_days: number | null;
+  is_complete: boolean;
+}
+
+/** Done tickets with a due date resolved in the period. Slip is days past
+ * the end of the due day; median, average and max cover the late ones. */
+export interface SlipSummary {
+  finished_count: number;
+  finished_hours: number;
+  late_count: number;
+  late_hours: number;
+  median_slip_days: number | null;
+  average_slip_days: number | null;
+  max_slip_days: number | null;
+  previous_median_slip_days: number | null;
+  buckets: SlipBucket[];
+  tickets: SlipTicket[];
+  open_late_count: number;
+  open_max_slip_days: number | null;
+  weeks: SlipWeek[];
+}
+
 export interface TicketStats {
   period: { start: string; end: string };
   weekly_capacity_hours: number | null;
@@ -83,6 +132,7 @@ export interface TicketStats {
   velocity_hours: number | null;
   attention: AttentionItem[];
   goals: GoalProgress[];
+  slip: SlipSummary;
 }
 
 export type ProgressUnit = "tickets" | "hours";

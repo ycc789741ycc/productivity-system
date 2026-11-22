@@ -28,6 +28,7 @@ export async function listTickets(
       limit: params.limit,
       archived: params.archived,
       q: params.q || undefined,
+      sort: params.sort === "due" ? "due" : undefined,
     },
     signal,
   });

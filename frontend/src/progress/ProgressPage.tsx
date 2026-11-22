@@ -15,6 +15,7 @@ import {
   VelocityCard,
 } from "./ProgressCards";
 import { useTicketStats } from "./queries";
+import { SlipCard } from "./SlipCard";
 import { SprintForecastCard, SprintVelocityCard } from "./SprintCards";
 import type { PeriodKind, ProgressUnit } from "./types";
 
@@ -207,6 +208,7 @@ export function ProgressPage({ now: nowProp }: Props) {
               }
               now={now}
             />
+            <SlipCard slip={stats.data.slip} unit={unit} />
             <GoalsCard goals={stats.data.goals} unit={unit} />
             {unit === "hours" ? <DailyCard days={stats.data.days} unit={unit} /> : null}
           </div>
