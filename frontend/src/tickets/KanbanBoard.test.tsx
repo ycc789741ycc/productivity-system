@@ -87,4 +87,27 @@ describe("KanbanBoard", () => {
     expect(url).toContain("priority=High");
     expect(url).toContain("limit=100");
   });
+  it("says when more tickets exist than the board shows", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        items: [ticket({ id: "1", title: "only", status: "Open" })],
+        next_cursor: null,
+        total: 150,
+      }),
+    );
+    renderWithProviders(<KanbanBoard query={{ sort: "due" }} />);
+    expect(await screen.findByText(/100 most urgent tickets/)).toBeInTheDocument();
+  });
+
+  it("keeps the newest-first wording without a sort", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        items: [ticket({ id: "1", title: "only", status: "Open" })],
+        next_cursor: "abc",
+        total: 150,
+      }),
+    );
+    renderWithProviders(<KanbanBoard query={{}} />);
+    expect(await screen.findByText(/100 most recent tickets/)).toBeInTheDocument();
+  });
 });

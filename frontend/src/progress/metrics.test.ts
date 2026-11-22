@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeSlipChange,
   formatCycle,
+  formatSlipDays,
   formatDelta,
   formatPercent,
   getBarWidth,
@@ -60,5 +62,25 @@ describe("metrics", () => {
     expect(getBarWidth(20, 40)).toBe("50%");
     expect(getBarWidth(50, 40)).toBe("100%");
     expect(getBarWidth(5, 0)).toBe("0%");
+  });
+});
+
+describe("formatSlipDays", () => {
+  it("shows days late with one decimal at most", () => {
+    expect(formatSlipDays(null)).toBe("—");
+    expect(formatSlipDays(0)).toBe("+0 d");
+    expect(formatSlipDays(1.5)).toBe("+1.5 d");
+    expect(formatSlipDays(2.25)).toBe("+2.3 d");
+    expect(formatSlipDays(3)).toBe("+3 d");
+  });
+});
+
+describe("describeSlipChange", () => {
+  it("compares the median with the period before", () => {
+    expect(describeSlipChange(2, 1)).toBe("vs +1 d the period before (later)");
+    expect(describeSlipChange(1, 2)).toBe("vs +2 d the period before (sooner)");
+    expect(describeSlipChange(1, 1)).toBe("vs +1 d the period before (same)");
+    expect(describeSlipChange(null, 1)).toBe("vs +1 d the period before");
+    expect(describeSlipChange(1, null)).toBe("nothing late the period before");
   });
 });

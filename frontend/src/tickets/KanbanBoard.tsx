@@ -175,9 +175,11 @@ export function KanbanBoard({ query, onAddTicket }: Props) {
           </div>
         </div>
       </DndContext>
-      {tickets.data?.next_cursor ? (
+      {tickets.data && tickets.data.total > tickets.data.items.length ? (
         <p className="muted kanban-truncated">
-          Showing the {BOARD_LIMIT} most recent tickets. Older tickets are not displayed.
+          {query.sort === "due"
+            ? `Showing the ${BOARD_LIMIT} most urgent tickets. Later ones are not displayed.`
+            : `Showing the ${BOARD_LIMIT} most recent tickets. Older tickets are not displayed.`}
         </p>
       ) : null}
     </>

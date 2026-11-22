@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
 import { useDebouncedValue } from "../useDebouncedValue";
+import { useBoardSort } from "./boardSort";
 import { countDueWithin, formatShortDate } from "./dateUtils";
 import { getTimelineRange } from "./ganttLayout";
 import { GanttView } from "./GanttView";
@@ -16,6 +17,7 @@ import {
   type TicketListFilters,
   type TicketListResponse,
   type TicketPriority,
+  type TicketSort,
 } from "./types";
 
 export type TicketView = "board" | "timeline" | "archive";
@@ -91,6 +93,41 @@ function PriorityFilter({
   );
 }
 
+const SORTS: { value: TicketSort; label: string; title: string }[] = [
+  { value: "newest", label: "Newest", title: "Newest tickets first" },
+  {
+    value: "due",
+    label: "Due date",
+    title: "Overdue first, then soonest due; no due date last. Done and Failed stay newest first.",
+  },
+];
+
+function SortControl({
+  value,
+  onChange,
+}: {
+  value: TicketSort;
+  onChange: (value: TicketSort) => void;
+}) {
+  return (
+    <div className="pill-group" role="group" aria-label="Sort tickets">
+      <span className="pill-group-label">Sort</span>
+      {SORTS.map((s) => (
+        <button
+          key={s.value}
+          type="button"
+          className="pill"
+          aria-pressed={value === s.value}
+          title={s.title}
+          onClick={() => onChange(s.value)}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 type Zoom = "week" | "month" | "quarter";
 
 const ZOOM_PX_PER_DAY: Record<Zoom, number> = { week: 48, month: 26, quarter: 10 };
@@ -125,15 +162,20 @@ export function TicketListPage({ view }: { view: TicketView }) {
   const [showForm, setShowForm] = useState(false);
   const [zoom, setZoom] = useState<Zoom>("month");
   const [todayRequest, setTodayRequest] = useState(0);
+  const [sort, setSort] = useBoardSort();
   const q = useDebouncedValue(search.trim(), 250);
 
   const filters: TicketListFilters = {
     ...(priority ? { priority } : {}),
     ...(q ? { q } : {}),
   };
+  const boardFilters: TicketListFilters = sort === "due" ? { ...filters, sort } : filters;
   const canCreate = view !== "archive";
   // Same key as the board/timeline query, so React Query shares one request.
-  const list = useTicketList({ ...filters, limit: LIST_LIMIT });
+  const list = useTicketList({
+    ...(view === "board" ? boardFilters : filters),
+    limit: LIST_LIMIT,
+  });
 
   const openForm = () => {
     setShowForm(true);
@@ -204,13 +246,16 @@ export function TicketListPage({ view }: { view: TicketView }) {
         <div className="toolbar">
           <PriorityFilter value={priority} onChange={setPriority} />
           {view === "board" ? (
-            <span className="toolbar-hint">Drag a card to change its status</span>
+            <>
+              <SortControl value={sort} onChange={setSort} />
+              <span className="toolbar-hint">Drag a card to change its status</span>
+            </>
           ) : null}
         </div>
       ) : null}
 
       {view === "board" ? (
-        <KanbanBoard query={filters} onAddTicket={openForm} />
+        <KanbanBoard query={boardFilters} onAddTicket={openForm} />
       ) : view === "timeline" ? (
         <GanttView filters={filters} pxPerDay={ZOOM_PX_PER_DAY[zoom]} todayRequest={todayRequest} />
       ) : (

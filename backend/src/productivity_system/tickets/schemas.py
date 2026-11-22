@@ -198,6 +198,54 @@ class GoalProgressRead(BaseModel):
     done_in_period_count: int
 
 
+class SlipBucketRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    key: Literal["on_time", "under_1_day", "1_to_3_days", "3_to_7_days", "over_7_days"]
+    count: int
+    hours: float
+
+
+class SlipTicketRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    ticket_id: uuid.UUID
+    title: str
+    priority: TicketPriority
+    estimate_minutes: int | None
+    due_at: datetime
+    resolved_at: datetime
+    slip_days: float
+
+
+class SlipWeekRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    start: datetime
+    finished_count: int
+    late_count: int
+    median_slip_days: float | None
+    is_complete: bool
+
+
+class SlipSummaryRead(BaseModel):
+    """Done leaf tickets with a due date resolved in the period. Slip is
+    days past the end of the due day; median, average and max are over
+    the late ones only. ``open_*`` is open work already past due, now."""
+
+    model_config = ConfigDict(from_attributes=True)
+    finished_count: int
+    finished_hours: float
+    late_count: int
+    late_hours: float
+    median_slip_days: float | None
+    average_slip_days: float | None
+    max_slip_days: float | None
+    previous_median_slip_days: float | None
+    buckets: list[SlipBucketRead]
+    tickets: list[SlipTicketRead]
+    open_late_count: int
+    open_max_slip_days: float | None
+    weeks: list[SlipWeekRead]
+
+
 class TicketStatsResponse(BaseModel):
     """Progress for ``period`` in ticket counts and estimated hours.
 
@@ -219,3 +267,4 @@ class TicketStatsResponse(BaseModel):
     velocity_hours: float | None
     attention: list[AttentionItemRead]
     goals: list[GoalProgressRead]
+    slip: SlipSummaryRead

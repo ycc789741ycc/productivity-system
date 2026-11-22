@@ -64,8 +64,8 @@ Rules:
 5. Update a ticket's editable fields (title, description, priority, parent_id, start_at, due_at).
 6. Transition a ticket's status, validated against the lifecycle rules above.
 7. Delete a ticket (with confirmation); children are promoted to root via FK `ON DELETE SET NULL`.
-8. Visualize the same data two ways: a Kanban board grouped by status (drag-and-drop transitions) and a Gantt chart with parent → child dependency arrows.
-9. Review a week, month or sprint on the Progress page (`GET /api/v1/tickets/stats`, `sprint_id` for a sprint), in ticket counts and estimated hours against a weekly capacity.
+8. Visualize the same data two ways: a Kanban board grouped by status (drag-and-drop transitions; sorted newest first, or by due date with `GET /api/v1/tickets?sort=due`, which puts open work overdue → soonest → no due date and keeps Done/Failed newest first, one page only) and a Gantt chart with parent → child dependency arrows.
+9. Review a week, month or sprint on the Progress page (`GET /api/v1/tickets/stats`, `sprint_id` for a sprint), in ticket counts and estimated hours against a weekly capacity, including due-date slip: how many days past the end of the due day Done tickets finished (Failed ones don't count).
 10. Plan sprints from the ranked backlog (`/backlog`, `/sprints`) against a forecast from sprint history; review ChatGPT's sprint plan proposals and apply the parts you want (ADR 0008).
 
 ### Out of scope for the initial version

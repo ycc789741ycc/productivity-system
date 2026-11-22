@@ -64,3 +64,19 @@ export function getBarWidth(value: number, scale: number): string {
   if (scale <= 0) return "0%";
   return `${Math.min(100, (value / scale) * 100)}%`;
 }
+
+/** Days late: "+0.5 d", "+3 d", "—" when there is nothing to show. */
+export function formatSlipDays(days: number | null): string {
+  if (days === null) return "—";
+  const rounded = Math.round(days * 10) / 10;
+  return `+${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} d`;
+}
+
+/** The median slip against the period before, for the figure's subline. */
+export function describeSlipChange(current: number | null, previous: number | null): string {
+  if (previous === null) return "nothing late the period before";
+  if (current === null) return `vs ${formatSlipDays(previous)} the period before`;
+  const diff = Math.round((current - previous) * 10) / 10;
+  const trend = diff > 0 ? "later" : diff < 0 ? "sooner" : "same";
+  return `vs ${formatSlipDays(previous)} the period before (${trend})`;
+}
