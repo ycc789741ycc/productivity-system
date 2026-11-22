@@ -33,6 +33,7 @@ const ticket: Ticket = {
   estimate_minutes: null,
   sprint_id: null,
   rank: 0,
+  comment_count: 0,
 };
 
 const parent: Ticket = { ...ticket, id: "p1", title: "Flashcard v2", due_at: null };

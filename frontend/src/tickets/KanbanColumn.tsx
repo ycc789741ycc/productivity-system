@@ -13,7 +13,7 @@ interface Props {
    * `false`, the column dims to indicate the lifecycle disallows that move.
    * `null` means no active drag. */
   dropAllowed: boolean | null;
-  parentTitles: ReadonlyMap<string, string>;
+  lineages: ReadonlyMap<string, readonly string[]>;
   subtasks: ReadonlyMap<string, SubtaskProgress>;
   onAdd?: () => void;
 }
@@ -22,14 +22,7 @@ const HINTS: Partial<Record<TicketStatus, string>> = {
   Done: "Done tickets move to Archive after a week.",
 };
 
-export function KanbanColumn({
-  status,
-  tickets,
-  dropAllowed,
-  parentTitles,
-  subtasks,
-  onAdd,
-}: Props) {
+export function KanbanColumn({ status, tickets, dropAllowed, lineages, subtasks, onAdd }: Props) {
   const { isOver, setNodeRef } = useDroppable({
     id: status,
     data: { status },
@@ -79,7 +72,7 @@ export function KanbanColumn({
             <DraggableTicketCard
               key={t.id}
               ticket={t}
-              parentTitle={t.parent_id ? parentTitles.get(t.parent_id) : null}
+              lineage={lineages.get(t.id)}
               subtasks={subtasks.get(t.id)}
             />
           ))

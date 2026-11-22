@@ -23,6 +23,7 @@ const ticket: Ticket = {
   estimate_minutes: null,
   sprint_id: null,
   rank: 0,
+  comment_count: 0,
 };
 
 describe("TicketCard", () => {
@@ -69,7 +70,7 @@ describe("TicketCard", () => {
     renderWithProviders(
       <TicketCard
         ticket={ticket}
-        parentTitle="Flashcard v2"
+        lineage={["Flashcard v2"]}
         subtasks={{ done: 2, total: 5 }}
         now={NOW}
       />,
@@ -85,5 +86,22 @@ describe("TicketCard", () => {
     expect(screen.getByTitle("Estimate")).toHaveTextContent("½ h");
     rerender(<TicketCard ticket={ticket} now={NOW} />);
     expect(screen.queryByTitle("Estimate")).toBeNull();
+  });
+
+  it("shows a long lineage with the middle elided and the full chain on hover", () => {
+    renderWithProviders(
+      <TicketCard ticket={ticket} lineage={["Q4 launch", "Docs", "Release notes"]} now={NOW} />,
+    );
+    const lineage = screen.getByTitle("Q4 launch › Docs › Release notes");
+    expect(lineage).toHaveTextContent("↳ Q4 launch › … › Release notes");
+  });
+
+  it("shows the comment count only when there are comments", () => {
+    const { rerender } = renderWithProviders(
+      <TicketCard ticket={{ ...ticket, comment_count: 3 }} now={NOW} />,
+    );
+    expect(screen.getByLabelText("3 comments")).toHaveTextContent("3");
+    rerender(<TicketCard ticket={ticket} now={NOW} />);
+    expect(screen.queryByLabelText(/comment/)).toBeNull();
   });
 });

@@ -11,14 +11,28 @@ from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.db import get_session
 from productivity_system.sprints.models import Sprint
+from productivity_system.tickets.comment_service import (
+    create_ticket_comment,
+    delete_ticket_comment,
+    get_ticket_comment,
+    list_ticket_comments,
+    update_ticket_comment,
+)
 from productivity_system.tickets.lifecycle import (
     InvalidTransitionError,
     TicketPriority,
     TicketStatus,
 )
+from productivity_system.tickets.models import Ticket, TicketComment
 from productivity_system.tickets.schemas import (
+    TicketAncestorRead,
     TicketArchiveUpdate,
+    TicketCommentCreate,
+    TicketCommentListResponse,
+    TicketCommentRead,
+    TicketCommentUpdate,
     TicketCreate,
+    TicketDetailRead,
     TicketEventListResponse,
     TicketEventRead,
     TicketListResponse,
@@ -36,6 +50,7 @@ from productivity_system.tickets.service import (
     create_ticket,
     delete_ticket,
     get_ticket,
+    get_ticket_ancestors,
     list_ticket_events,
     list_tickets,
     set_archived,
@@ -152,14 +167,18 @@ async def get_ticket_stats_endpoint(
     return TicketStatsResponse.model_validate(stats)
 
 
-@router.get("/{ticket_id}", response_model=TicketRead)
+@router.get("/{ticket_id}", response_model=TicketDetailRead)
 async def get_ticket_endpoint(
     ticket_id: uuid.UUID, db: DbDep, current_user: TicketReaderDep
-) -> TicketRead:
+) -> TicketDetailRead:
     ticket = await get_ticket(db, current_user.id, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
-    return TicketRead.model_validate(ticket)
+    ancestors = await get_ticket_ancestors(db, ticket)
+    return TicketDetailRead(
+        **TicketRead.model_validate(ticket).model_dump(),
+        ancestors=[TicketAncestorRead.model_validate(a) for a in ancestors],
+    )
 
 
 @router.get("/{ticket_id}/events", response_model=TicketEventListResponse)
@@ -253,3 +272,68 @@ async def transition_status(
             detail=str(exc),
         ) from exc
     return TicketRead.model_validate(ticket)
+
+
+# Comments are cookie-only: no token scope reaches them, so ChatGPT can
+# neither read nor write them (ADR 0010).
+
+
+async def _get_owned_ticket(db: AsyncSession, user: User, ticket_id: uuid.UUID) -> Ticket:
+    ticket = await get_ticket(db, user.id, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    return ticket
+
+
+async def _get_owned_comment(
+    db: AsyncSession, user: User, ticket_id: uuid.UUID, ticket_comment_id: uuid.UUID
+) -> TicketComment:
+    ticket = await _get_owned_ticket(db, user, ticket_id)
+    comment = await get_ticket_comment(db, ticket, ticket_comment_id)
+    if comment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+    return comment
+
+
+@router.get("/{ticket_id}/comments", response_model=TicketCommentListResponse)
+async def list_ticket_comments_endpoint(
+    ticket_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> TicketCommentListResponse:
+    ticket = await _get_owned_ticket(db, current_user, ticket_id)
+    comments = await list_ticket_comments(db, ticket)
+    return TicketCommentListResponse(items=[TicketCommentRead.model_validate(c) for c in comments])
+
+
+@router.post(
+    "/{ticket_id}/comments",
+    status_code=status.HTTP_201_CREATED,
+    response_model=TicketCommentRead,
+)
+async def create_ticket_comment_endpoint(
+    ticket_id: uuid.UUID, payload: TicketCommentCreate, db: DbDep, current_user: UserDep
+) -> TicketCommentRead:
+    ticket = await _get_owned_ticket(db, current_user, ticket_id)
+    comment = await create_ticket_comment(db, ticket, payload.body)
+    return TicketCommentRead.model_validate(comment)
+
+
+@router.patch("/{ticket_id}/comments/{ticket_comment_id}", response_model=TicketCommentRead)
+async def update_ticket_comment_endpoint(
+    ticket_id: uuid.UUID,
+    ticket_comment_id: uuid.UUID,
+    payload: TicketCommentUpdate,
+    db: DbDep,
+    current_user: UserDep,
+) -> TicketCommentRead:
+    comment = await _get_owned_comment(db, current_user, ticket_id, ticket_comment_id)
+    comment = await update_ticket_comment(db, comment, payload.body)
+    return TicketCommentRead.model_validate(comment)
+
+
+@router.delete("/{ticket_id}/comments/{ticket_comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_ticket_comment_endpoint(
+    ticket_id: uuid.UUID, ticket_comment_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> Response:
+    comment = await _get_owned_comment(db, current_user, ticket_id, ticket_comment_id)
+    await delete_ticket_comment(db, comment)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

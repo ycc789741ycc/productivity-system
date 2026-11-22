@@ -1,40 +1,26 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { describeTicketEvent } from "./history";
 import { StatusActions } from "./StatusActions";
 import { StatusBadge } from "./StatusBadge";
+import { TicketActivity } from "./TicketActivity";
+import { TicketBreadcrumb } from "./TicketBreadcrumb";
 import { TicketCreateForm } from "./TicketCreateForm";
 import { TicketEditForm } from "./TicketEditForm";
+import { TicketLineage } from "./TicketLineage";
 import { TicketProperties } from "./TicketProperties";
-import {
-  useArchiveTicket,
-  useDeleteTicket,
-  useTicket,
-  useTicketEvents,
-  useTicketList,
-} from "./queries";
+import { useArchiveTicket, useDeleteTicket, useTicket, useTicketList } from "./queries";
 import { isTerminal } from "./types";
 import { formatHours, getEstimatedHours } from "./estimate";
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export function TicketDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const ticket = useTicket(id);
-  // Pull the user's tickets to resolve parent title and find children. The
-  // limit covers the kanban's working set; older items just won't show up
-  // here. Trade-off accepted for the MVP.
+  // Pull the user's tickets to find children and name parents in history.
+  // The limit covers the kanban's working set; older items just won't show
+  // up here. Trade-off accepted for the MVP. Ancestors come with the ticket.
   const all = useTicketList({ limit: 100, archived: "all" });
-  const events = useTicketEvents(id);
   const del = useDeleteTicket();
   const archive = useArchiveTicket();
   const [editing, setEditing] = useState(false);
@@ -56,13 +42,14 @@ export function TicketDetailPage() {
   }
 
   const t = ticket.data;
-  const parent = t.parent_id ? (all.data?.items.find((x) => x.id === t.parent_id) ?? null) : null;
   const children = all.data?.items.filter((x) => x.parent_id === t.id) ?? [];
   const childrenDone = children.filter((c) => isTerminal(c.status)).length;
   const childrenHours = getEstimatedHours(children);
   const childrenDoneHours = getEstimatedHours(children.filter((c) => c.status === "Done"));
-  const titles = new Map((all.data?.items ?? []).map((x) => [x.id, x.title]));
-  const history = events.data?.items ?? [];
+  const titles = new Map<string, string>([
+    ...(all.data?.items ?? []).map((x) => [x.id, x.title] as const),
+    ...t.ancestors.map((a) => [a.id, a.title] as const),
+  ]);
 
   const onDelete = () => {
     if (!id) return;
@@ -71,25 +58,19 @@ export function TicketDetailPage() {
 
   return (
     <div className="page ticket-detail">
-      <nav className="breadcrumb" aria-label="Breadcrumb">
-        <Link to={t.archived_at ? "/tickets/archive" : "/tickets"}>
-          {t.archived_at ? "Archive" : "Board"}
-        </Link>
-        <span aria-hidden="true">/</span>
-        {parent ? (
-          <>
-            <Link to={`/tickets/${parent.id}`}>{parent.title}</Link>
-            <span aria-hidden="true">/</span>
-          </>
-        ) : null}
-        <span aria-current="page">{t.title}</span>
-      </nav>
+      <TicketBreadcrumb
+        title={t.title}
+        isArchived={Boolean(t.archived_at)}
+        ancestors={t.ancestors}
+      />
 
       {editing ? (
         <TicketEditForm ticket={t} onDone={() => setEditing(false)} />
       ) : (
         <div className="ticket-detail-layout">
           <article className="card ticket-detail-main">
+            <TicketLineage ticket={t} ancestors={t.ancestors} children={children} />
+
             <header className="ticket-detail-header">
               <h1>{t.title}</h1>
               <div className="status-actions">
@@ -167,33 +148,7 @@ export function TicketDetailPage() {
               )}
             </section>
 
-            <section className="ticket-detail-section" aria-labelledby="history-heading">
-              <h2 id="history-heading" className="section-label">
-                History
-              </h2>
-              {events.error ? (
-                <p role="alert" className="error">
-                  {events.error.detail ?? "Could not load history."}
-                </p>
-              ) : (
-                <ol className="history">
-                  {history.map((e) => (
-                    <li key={e.id}>
-                      {describeTicketEvent(e, titles)}
-                      <time dateTime={e.created_at}> · {formatDateTime(e.created_at)}</time>
-                    </li>
-                  ))}
-                  {/* Tickets created before history existed have no
-                      "created" event; show the creation time instead. */}
-                  {events.data && !history.some((e) => e.kind === "created") ? (
-                    <li>
-                      Created
-                      <time dateTime={t.created_at}> · {formatDateTime(t.created_at)}</time>
-                    </li>
-                  ) : null}
-                </ol>
-              )}
-            </section>
+            <TicketActivity ticket={t} titles={titles} />
           </article>
 
           <aside className="ticket-detail-side" aria-label="Properties">

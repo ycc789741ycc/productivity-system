@@ -142,3 +142,36 @@ async def test_cannot_use_other_users_ticket_as_parent(
 
     resp = await client.post(f"{API}/tickets", json={"title": "bob_child", "parent_id": a_ticket})
     assert resp.status_code == 422
+
+
+async def test_detail_lists_the_whole_ancestor_chain_root_first(
+    authed_client: AsyncClient,
+) -> None:
+    root = (await authed_client.post("/api/v1/tickets", json={"title": "root"})).json()
+    mid = (
+        await authed_client.post("/api/v1/tickets", json={"title": "mid", "parent_id": root["id"]})
+    ).json()
+    leaf = (
+        await authed_client.post("/api/v1/tickets", json={"title": "leaf", "parent_id": mid["id"]})
+    ).json()
+    await authed_client.put(f"/api/v1/tickets/{root['id']}/status", json={"status": "Doing"})
+
+    detail = (await authed_client.get(f"/api/v1/tickets/{leaf['id']}")).json()
+    assert detail["ancestors"] == [
+        {"id": root["id"], "title": "root", "status": "Doing"},
+        {"id": mid["id"], "title": "mid", "status": "Open"},
+    ]
+    root_detail = (await authed_client.get(f"/api/v1/tickets/{root['id']}")).json()
+    assert root_detail["ancestors"] == []
+
+
+async def test_ancestor_chain_follows_a_reparent(authed_client: AsyncClient) -> None:
+    a = (await authed_client.post("/api/v1/tickets", json={"title": "a"})).json()
+    b = (await authed_client.post("/api/v1/tickets", json={"title": "b"})).json()
+    c = (
+        await authed_client.post("/api/v1/tickets", json={"title": "c", "parent_id": a["id"]})
+    ).json()
+    await authed_client.patch(f"/api/v1/tickets/{a['id']}", json={"parent_id": b["id"]})
+
+    detail = (await authed_client.get(f"/api/v1/tickets/{c['id']}")).json()
+    assert [x["title"] for x in detail["ancestors"]] == ["b", "a"]

@@ -22,6 +22,7 @@ function ticket(status: Ticket["status"]): Ticket {
     estimate_minutes: null,
     sprint_id: null,
     rank: 0,
+    comment_count: 0,
   };
 }
 

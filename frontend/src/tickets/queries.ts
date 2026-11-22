@@ -5,16 +5,23 @@ import type { ApiError } from "../api/client";
 import {
   archiveTicket,
   createTicket,
+  createTicketComment,
   deleteTicket,
+  deleteTicketComment,
   getTicket,
+  listTicketComments,
   listTicketEvents,
   listTickets,
   transitionTicket,
   updateTicket,
+  updateTicketComment,
 } from "./api";
 import type {
   Ticket,
+  TicketComment,
+  TicketCommentListResponse,
   TicketCreateInput,
+  TicketDetail,
   TicketEventListResponse,
   TicketListFilters,
   TicketListResponse,
@@ -44,8 +51,8 @@ export function useTicketList(query: ListQuery): UseQueryResult<TicketListRespon
   });
 }
 
-export function useTicket(id: string | undefined): UseQueryResult<Ticket, ApiError> {
-  return useQuery<Ticket, ApiError>({
+export function useTicket(id: string | undefined): UseQueryResult<TicketDetail, ApiError> {
+  return useQuery<TicketDetail, ApiError>({
     queryKey: ticketDetailKey(id ?? ""),
     queryFn: ({ signal }) => getTicket(id as string, signal),
     enabled: Boolean(id),
@@ -63,6 +70,58 @@ export function useTicketEvents(
   });
 }
 
+export function useTicketComments(
+  ticketId: string | undefined,
+): UseQueryResult<TicketCommentListResponse, ApiError> {
+  return useQuery<TicketCommentListResponse, ApiError>({
+    queryKey: [...TICKETS_KEY, "comments", ticketId ?? ""],
+    queryFn: ({ signal }) => listTicketComments(ticketId as string, signal),
+    enabled: Boolean(ticketId),
+  });
+}
+
+// Comment mutations refresh everything under the tickets key: the comment
+// list, and the comment_count the detail page and board cards show.
+export function useCreateTicketComment(ticketId: string) {
+  const qc = useQueryClient();
+  return useMutation<TicketComment, ApiError, string>({
+    mutationFn: (body) => createTicketComment(ticketId, body),
+    onSuccess: () => {
+      void invalidateLists(qc);
+    },
+  });
+}
+
+export function useUpdateTicketComment(ticketId: string) {
+  const qc = useQueryClient();
+  return useMutation<TicketComment, ApiError, { ticketCommentId: string; body: string }>({
+    mutationFn: ({ ticketCommentId, body }) => updateTicketComment(ticketId, ticketCommentId, body),
+    onSuccess: () => {
+      void invalidateLists(qc);
+    },
+  });
+}
+
+export function useDeleteTicketComment(ticketId: string) {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (ticketCommentId) => deleteTicketComment(ticketId, ticketCommentId),
+    onSuccess: () => {
+      void invalidateLists(qc);
+    },
+  });
+}
+
+/** Write a mutation's ticket into the detail cache. Mutations return the
+ * plain ticket, so the cached ancestors are kept until the refetch that
+ * `invalidateLists` triggers replaces them. */
+function setDetailFromTicket(qc: ReturnType<typeof useQueryClient>, ticket: Ticket) {
+  qc.setQueryData<TicketDetail>(ticketDetailKey(ticket.id), (previous) => ({
+    ancestors: previous?.ancestors ?? [],
+    ...ticket,
+  }));
+}
+
 function invalidateLists(qc: ReturnType<typeof useQueryClient>) {
   return qc.invalidateQueries({ queryKey: TICKETS_KEY });
 }
@@ -72,7 +131,7 @@ export function useCreateTicket() {
   return useMutation<Ticket, ApiError, TicketCreateInput>({
     mutationFn: createTicket,
     onSuccess: (ticket) => {
-      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      setDetailFromTicket(qc, ticket);
       void invalidateLists(qc);
     },
   });
@@ -83,7 +142,7 @@ export function useUpdateTicket(id: string) {
   return useMutation<Ticket, ApiError, TicketUpdateInput>({
     mutationFn: (input) => updateTicket(id, input),
     onSuccess: (ticket) => {
-      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      setDetailFromTicket(qc, ticket);
       void invalidateLists(qc);
     },
   });
@@ -94,7 +153,7 @@ export function useTransitionTicket(id: string) {
   return useMutation<Ticket, ApiError, TicketStatus>({
     mutationFn: (status) => transitionTicket(id, status),
     onSuccess: (ticket) => {
-      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      setDetailFromTicket(qc, ticket);
       void invalidateLists(qc);
     },
   });
@@ -159,7 +218,7 @@ export function useArchiveTicket() {
   return useMutation<Ticket, ApiError, ArchiveVars>({
     mutationFn: ({ id, archived }) => archiveTicket(id, archived),
     onSuccess: (ticket) => {
-      qc.setQueryData(ticketDetailKey(ticket.id), ticket);
+      setDetailFromTicket(qc, ticket);
       void invalidateLists(qc);
     },
   });

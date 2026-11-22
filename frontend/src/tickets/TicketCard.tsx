@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Icon } from "../Icon";
 import { formatShortDate, isPastDue } from "./dateUtils";
 import { formatEstimate } from "./estimate";
+import { formatLineage } from "./hierarchy";
 import { PriorityBadge } from "./PriorityBadge";
 import { isTerminal, type Ticket } from "./types";
 
@@ -13,18 +14,22 @@ export interface SubtaskProgress {
 
 interface Props {
   ticket: Ticket;
-  /** Title of the parent ticket, when it is in the loaded set. */
-  parentTitle?: string | null;
+  /** Ancestor titles, root first, for the part of the chain that is loaded. */
+  lineage?: readonly string[] | null;
   subtasks?: SubtaskProgress | null;
   now?: Date;
 }
 
-export function TicketCard({ ticket, parentTitle, subtasks, now = new Date() }: Props) {
+export function TicketCard({ ticket, lineage, subtasks, now = new Date() }: Props) {
   const overdue = isPastDue(ticket.due_at, isTerminal(ticket.status), now);
   return (
     <li className="ticket-card">
       <Link to={`/tickets/${ticket.id}`} className="ticket-card-link">
-        {parentTitle ? <span className="ticket-card-parent">↳ {parentTitle}</span> : null}
+        {lineage && lineage.length > 0 ? (
+          <span className="ticket-card-parent" title={lineage.join(" › ")}>
+            ↳ {formatLineage(lineage)}
+          </span>
+        ) : null}
         <h3 className="ticket-card-title">{ticket.title}</h3>
         {ticket.description ? <p className="ticket-card-desc">{ticket.description}</p> : null}
         <div className="ticket-card-meta">
@@ -39,6 +44,15 @@ export function TicketCard({ ticket, parentTitle, subtasks, now = new Date() }: 
           {ticket.estimate_minutes !== null ? (
             <span className="estimate-badge" title="Estimate">
               {formatEstimate(ticket.estimate_minutes)}
+            </span>
+          ) : null}
+          {ticket.comment_count > 0 ? (
+            <span
+              className="ticket-card-comments"
+              aria-label={`${ticket.comment_count} comment${ticket.comment_count === 1 ? "" : "s"}`}
+            >
+              <Icon name="comment" size={12} />
+              {ticket.comment_count}
             </span>
           ) : null}
           {subtasks && subtasks.total > 0 ? (

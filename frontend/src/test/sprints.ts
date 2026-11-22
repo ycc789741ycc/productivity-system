@@ -41,6 +41,7 @@ export function makeTicket(overrides: Partial<BacklogTicket> = {}): BacklogTicke
     estimate_minutes: null,
     sprint_id: null,
     rank: 1,
+    comment_count: 0,
     parent_title: null,
     is_carried_over: false,
     ...overrides,

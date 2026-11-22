@@ -166,7 +166,7 @@ export function KanbanBoard({ query, onAddTicket }: Props) {
                   status={status}
                   tickets={grouped[status]}
                   dropAllowed={dropAllowed}
-                  parentTitles={hierarchy.parentTitles}
+                  lineages={hierarchy.lineages}
                   subtasks={hierarchy.subtasks}
                   onAdd={status === "Open" ? onAddTicket : undefined}
                 />

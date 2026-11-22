@@ -23,6 +23,32 @@ export interface Ticket {
   sprint_id: string | null;
   /** Order in the backlog and in a sprint; lower comes first. */
   rank: number;
+  comment_count: number;
+}
+
+export interface TicketAncestor {
+  id: string;
+  title: string;
+  status: TicketStatus;
+}
+
+/** What `GET /tickets/{id}` returns: the ticket plus its parent chain. */
+export interface TicketDetail extends Ticket {
+  /** Root first, the direct parent last; empty for a root ticket. */
+  ancestors: TicketAncestor[];
+}
+
+export interface TicketComment {
+  id: string;
+  ticket_id: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TicketCommentListResponse {
+  /** Newest first. */
+  items: TicketComment[];
 }
 
 export interface TicketListResponse {

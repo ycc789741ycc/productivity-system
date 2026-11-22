@@ -3,6 +3,8 @@ from pydantic import ValidationError
 
 from productivity_system.tickets.lifecycle import TicketPriority
 from productivity_system.tickets.schemas import (
+    TicketCommentCreate,
+    TicketCommentUpdate,
     TicketCreate,
     TicketStatusUpdate,
     TicketUpdate,
@@ -71,3 +73,19 @@ def test_estimate_outside_the_sizes_is_rejected(minutes: int) -> None:
 def test_update_null_estimate_clears_it() -> None:
     u = TicketUpdate.model_validate({"estimate_minutes": None})
     assert u.model_dump(exclude_unset=True) == {"estimate_minutes": None}
+
+
+def test_comment_body_is_trimmed_but_keeps_inner_line_breaks() -> None:
+    comment = TicketCommentCreate(body="\n  line one\n\nline two  \n")
+    assert comment.body == "line one\n\nline two"
+
+
+@pytest.mark.parametrize("body", ["", "   ", "\n\t\n"])
+def test_comment_body_must_not_be_blank(body: str) -> None:
+    with pytest.raises(ValidationError):
+        TicketCommentCreate(body=body)
+
+
+def test_comment_update_rejects_unknown_field() -> None:
+    with pytest.raises(ValidationError):
+        TicketCommentUpdate.model_validate({"body": "x", "ticket_id": "y"})
