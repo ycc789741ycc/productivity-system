@@ -13,6 +13,7 @@ const GOALS = "/api/v1/learning-goals";
 const SKILLS = "/api/v1/learning-skills";
 const EVALUATIONS = "/api/v1/learning-evaluations";
 const ANSWERS = "/api/v1/learning-answers";
+const ATTEMPTS = "/api/v1/learning-attempts";
 
 export async function listGoals(signal?: AbortSignal): Promise<GoalListResponse> {
   return apiRequest<GoalListResponse>(GOALS, { signal });
@@ -69,4 +70,9 @@ export async function createOverride(
 
 export async function confirmEvaluation(answerId: string): Promise<Attempt> {
   return apiRequest<Attempt>(`${ANSWERS}/${answerId}/confirm`, { method: "POST" });
+}
+
+/** Moves an attempt queued for ChatGPT to the user's own review. */
+export async function switchToSelfReview(attemptId: string): Promise<Attempt> {
+  return apiRequest<Attempt>(`${ATTEMPTS}/${attemptId}/self-review`, { method: "POST" });
 }

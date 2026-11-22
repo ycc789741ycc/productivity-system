@@ -14,6 +14,7 @@ from productivity_system.flashcards import router as flashcards_router
 from productivity_system.health import router as health_router
 from productivity_system.learning import (
     answers_router,
+    attempts_router,
     evaluations_router,
     goals_router,
     skills_router,
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     v1.include_router(skills_router)
     v1.include_router(evaluations_router)
     v1.include_router(answers_router)
+    v1.include_router(attempts_router)
 
     app.include_router(v1)
     app.include_router(health_router)

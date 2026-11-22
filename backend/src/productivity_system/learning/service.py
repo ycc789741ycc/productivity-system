@@ -7,8 +7,10 @@ Rules beyond scoring.py:
   user's act and makes its starting skills available.
 - A test is taken on an Available skill, or retaken on a Completed one,
   never while an attempt awaits evaluation. Every question is answered once.
-- An open answer is scored by ticking its rubric: by ChatGPT when the
-  attempt chose ChatGPT, or by the user at any time while it waits. A
+- An open answer is scored by ticking its rubric, by whoever the attempt
+  names as grader. While ChatGPT is the grader the user can't tick it; they
+  first switch the attempt to self-review, which takes it out of ChatGPT's
+  queue (answers ChatGPT already scored keep their scores). A
   ChatGPT score counts at once; the user then confirms it or overrides it
   with other ticks and a reason, and ChatGPT's own ticks stay on record.
 """
@@ -669,6 +671,10 @@ async def execute_self_evaluation(
 ) -> AttemptRead:
     _check_ticks(context.answer, ticks)
     _check_pending(context)
+    if context.attempt.grader is not Grader.SELF:
+        raise LearningConflictError(
+            "This answer is queued for ChatGPT. Switch the attempt to self-review first"
+        )
     answer = context.answer
     answer.rubric_ticks = list(ticks)
     answer.evaluated_by = Grader.SELF
@@ -704,3 +710,30 @@ async def execute_confirm(db: AsyncSession, context: AnswerContext) -> AttemptRe
     _check_unconfirmed_chatgpt(context.answer)
     context.answer.confirmed_at = _now()
     return await _update_scored_attempt(db, context)
+
+
+async def get_attempt(
+    db: AsyncSession, owner_id: uuid.UUID, attempt_id: uuid.UUID
+) -> tuple[SkillAttempt, LearningSkill] | None:
+    stmt = (
+        select(SkillAttempt, LearningSkill)
+        .join(LearningSkill, LearningSkill.id == SkillAttempt.learning_skill_id)
+        .where(SkillAttempt.id == attempt_id, SkillAttempt.owner_id == owner_id)
+    )
+    row = (await db.execute(stmt)).one_or_none()
+    return (row[0], row[1]) if row else None
+
+
+async def update_attempt_self_review(
+    db: AsyncSession, attempt: SkillAttempt, skill: LearningSkill
+) -> AttemptRead:
+    """Moves an attempt's unscored open answers from ChatGPT to the user."""
+    if attempt.status is not AttemptStatus.AWAITING:
+        raise LearningConflictError("This attempt is no longer awaiting evaluation")
+    if attempt.grader is Grader.SELF:
+        raise LearningConflictError("This attempt is already in self-review")
+    attempt.grader = Grader.SELF
+    await db.flush()
+    await db.refresh(attempt)
+    answers = (await _get_answers(db, [attempt.id]))[attempt.id]
+    return _get_attempt_read(attempt, skill, answers)

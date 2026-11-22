@@ -297,20 +297,59 @@ async def test_override_needs_changed_ticks_and_a_reason(authed_client: AsyncCli
     assert answer["evaluated_by"] == "Self"
 
 
-async def test_user_can_grade_a_chatgpt_answer_themselves(authed_client: AsyncClient) -> None:
+async def test_chatgpt_answer_needs_switching_before_self_review(
+    authed_client: AsyncClient,
+) -> None:
     _goal, backend = await _unlock_backend(authed_client)
-    await _attempt(authed_client, backend, grader="ChatGPT")
+    attempt = await _attempt(authed_client, backend, grader="ChatGPT")
     answer_id = (await authed_client.get(f"{API}/learning-evaluations")).json()["items"][0][
         "answer"
     ]["id"]
+    ticks = {"rubric_ticks": [True, True, True, True]}
+
+    early = await authed_client.post(
+        f"{API}/learning-answers/{answer_id}/self-evaluation", json=ticks
+    )
+    assert early.status_code == 409
+    assert "self-review" in early.json()["detail"]
+
+    switched = await authed_client.post(f"{API}/learning-attempts/{attempt['id']}/self-review")
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["grader"] == "Self"
+    again = await authed_client.post(f"{API}/learning-attempts/{attempt['id']}/self-review")
+    assert again.status_code == 409
+
+    # Gone from ChatGPT's queue, and ChatGPT can no longer score it.
+    chatgpt = _fresh(authed_client)
+    headers = await _token(authed_client, ["learn:evaluate"])
+    queue = await chatgpt.get(
+        f"{API}/learning-evaluations", params={"grader": "ChatGPT"}, headers=headers
+    )
+    assert queue.json()["items"] == []
+    refused = await chatgpt.post(
+        f"{API}/learning-answers/{answer_id}/chatgpt-evaluation",
+        json={**ticks, "feedback": "Too late"},
+        headers=headers,
+    )
+    assert refused.status_code == 409
 
     graded = await authed_client.post(
-        f"{API}/learning-answers/{answer_id}/self-evaluation",
-        json={"rubric_ticks": [True, True, True, True]},
+        f"{API}/learning-answers/{answer_id}/self-evaluation", json=ticks
     )
     assert graded.status_code == 200
     assert graded.json()["status"] == "Passed"
     assert (await authed_client.get(f"{API}/learning-evaluations")).json()["items"] == []
+
+
+async def test_switching_to_self_review_is_cookie_only(authed_client: AsyncClient) -> None:
+    _goal, backend = await _unlock_backend(authed_client)
+    attempt = await _attempt(authed_client, backend, grader="ChatGPT")
+    chatgpt = _fresh(authed_client)
+    headers = await _token(authed_client, ALL_LEARN)
+    resp = await chatgpt.post(
+        f"{API}/learning-attempts/{attempt['id']}/self-review", headers=headers
+    )
+    assert resp.status_code == 401
 
 
 async def test_attempt_history_keeps_old_questions(authed_client: AsyncClient) -> None:

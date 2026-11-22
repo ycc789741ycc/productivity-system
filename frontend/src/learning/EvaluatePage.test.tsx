@@ -51,6 +51,34 @@ describe("EvaluatePage", () => {
     expect(sent).toEqual({ rubric_ticks: [true, true, false, false] });
   });
 
+  it("keeps an answer queued for ChatGPT read-only until it is switched", async () => {
+    let switched = false;
+    const queued = makeEvaluation({ grader: "ChatGPT" });
+    fetchMock.mockImplementation(
+      routeFetch({
+        "GET /api/v1/learning-evaluations": () => ({
+          items: [switched ? { ...queued, grader: "Self" } : queued],
+        }),
+        "POST /api/v1/learning-attempts/a2/self-review": () => {
+          switched = true;
+          return {};
+        },
+      }),
+    );
+    renderWithProviders(<EvaluatePage />);
+
+    const preview = await screen.findByRole("region", { name: "Queued for ChatGPT" });
+    expect(within(preview).getByText("Read pattern")).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save score/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Review it myself instead" }));
+
+    expect(switched).toBe(true);
+    expect(await screen.findByRole("checkbox", { name: "Read pattern" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save score · 0/4" })).toBeVisible();
+  });
+
   it("locks ChatGPT's ticks and confirms its score", async () => {
     let confirmed = false;
     fetchMock.mockImplementation(

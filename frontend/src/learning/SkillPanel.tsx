@@ -156,7 +156,7 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
             </Link>
             <p className="muted">
               {latest?.grader === "ChatGPT"
-                ? "ChatGPT scores it when you ask it to “evaluate my pending Learn answers”. You can also grade it yourself in Evaluate. Skills that depend on this one stay locked until then."
+                ? "ChatGPT scores it when you ask it to “evaluate my pending Learn answers”. To grade it yourself instead, switch it to self-review in Evaluate. Skills that depend on this one stay locked until then."
                 : "Score it against the rubric in Evaluate."}
             </p>
           </>

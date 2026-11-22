@@ -162,7 +162,7 @@ ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in
 - A backend route accepts an API token only if it depends on `require_scope(...)`; `get_current_user` stays cookie-only. Don't widen a token's reach by adding a scope to a broad route.
 - Ticket tools (`mcp-server/src/productivity_system_mcp/ticket_tools.py`) use `tickets:read` / `tickets:write`. `DELETE /tickets/{id}` stays cookie-only on purpose: never add a delete scope or tool (ADR 0007).
 - Sprint tools (`mcp-server/src/productivity_system_mcp/sprint_tools.py`): `get_sprint_planning` (`tickets:read`) and `propose_sprint_plan` (`tickets:write`). A proposal changes nothing until the user applies it in the app; starting/closing sprints, membership, order and applying a proposal stay cookie-only (ADR 0008).
-- Learning tools (`mcp-server/src/productivity_system_mcp/learning_tools.py`) use `learn:read` / `learn:write` / `learn:evaluate`. ChatGPT saves maps as Drafts, rewrites tests and scores open answers by rubric ticks; accepting or deleting a goal, taking a test, self-grading and confirming/overriding a score stay cookie-only, and the ChatGPT score route is token-only (`require_token_scope`) (ADR 0009).
+- Learning tools (`mcp-server/src/productivity_system_mcp/learning_tools.py`) use `learn:read` / `learn:write` / `learn:evaluate`. ChatGPT saves maps as Drafts, rewrites tests and scores open answers by rubric ticks; accepting or deleting a goal, taking a test, switching an attempt from ChatGPT to self-review, self-grading and confirming/overriding a score stay cookie-only, and the ChatGPT score route is token-only (`require_token_scope`) (ADR 0009).
 
 ## Development workflow
 

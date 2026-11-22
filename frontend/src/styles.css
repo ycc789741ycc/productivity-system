@@ -4398,3 +4398,18 @@ a.priority-row-text {
   color: var(--text);
   font-size: 14px;
 }
+
+.evaluation-queued {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evaluation-rubric-preview {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+}

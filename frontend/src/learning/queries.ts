@@ -14,6 +14,7 @@ import {
   listAttempts,
   listEvaluations,
   listGoals,
+  switchToSelfReview,
 } from "./api";
 import type {
   Attempt,
@@ -120,6 +121,14 @@ export function useConfirmEvaluation() {
   const invalidate = useInvalidateLearning();
   return useMutation<Attempt, ApiError, string>({
     mutationFn: confirmEvaluation,
+    onSuccess: invalidate,
+  });
+}
+
+export function useSelfReview() {
+  const invalidate = useInvalidateLearning();
+  return useMutation<Attempt, ApiError, string>({
+    mutationFn: switchToSelfReview,
     onSuccess: invalidate,
   });
 }

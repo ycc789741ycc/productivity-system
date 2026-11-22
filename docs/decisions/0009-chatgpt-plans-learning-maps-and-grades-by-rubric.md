@@ -45,14 +45,17 @@ concrete than a number typed in.
   score **counts at once**; the answer then waits in Evaluate until the
   owner confirms it or **overrides** it with different ticks and a required
   reason. ChatGPT's own ticks and feedback are kept unchanged beside the
-  override. The owner may also grade an answer queued for ChatGPT
-  themselves, so nothing gets stuck while they haven't asked ChatGPT.
+  override. While ChatGPT is the grader its answers' rubrics are read-only
+  to the owner; to grade them instead, the owner first switches the
+  attempt to self-review, which takes its unscored answers out of
+  ChatGPT's queue. Nothing gets stuck waiting on ChatGPT, and an answer
+  never has two graders at once.
 - **Token reach (ADR 0003), three new scopes:** `learn:read` (goals, a
   skill's test without answers, attempts), `learn:write` (create a Draft,
   replace a Draft's map, replace a skill's questions) and `learn:evaluate`
   (the evaluation queue, and posting a ChatGPT score). Accepting and
-  deleting a goal, taking a test, self-grading, confirming and overriding
-  are cookie-only. The ChatGPT score route is **token-only**
+  deleting a goal, taking a test, switching an attempt to self-review,
+  self-grading, confirming and overriding are cookie-only. The ChatGPT score route is **token-only**
   (`require_token_scope`): a signed-in browser can't post a score that
   claims to be ChatGPT's. Seven MCP tools expose exactly the token routes.
 - **The skill tree is drawn by the app itself,** from a small layered-layout
@@ -72,7 +75,8 @@ concrete than a number typed in.
   on it. The Evaluate badge exists to keep that window short.
 - **Harder.** ChatGPT only grades when the owner asks it to in a
   conversation; there is no push or scheduler. An answer queued for ChatGPT
-  waits indefinitely until then, which is why self-grading it is allowed.
+  waits indefinitely until then, which is why the owner can switch it to
+  self-review.
 - **Harder.** Retaking a Completed skill puts it back into evaluation while
   the new attempt waits, re-locking its dependents for that time.
 - **Harder.** The hand-written tree layout is simple: it doesn't minimise

@@ -3,7 +3,13 @@ import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
 import { formatDay } from "./format";
-import { useConfirmEvaluation, useEvaluations, useOverride, useSelfEvaluation } from "./queries";
+import {
+  useConfirmEvaluation,
+  useEvaluations,
+  useOverride,
+  useSelfEvaluation,
+  useSelfReview,
+} from "./queries";
 import type { EvaluationItem } from "./types";
 
 function getCount(ticks: boolean[]): number {
@@ -36,12 +42,16 @@ function EvaluationDetail({ item }: { item: EvaluationItem }) {
     chatgptTicks ? [...chatgptTicks] : rubric.map(() => false),
   );
   const [reason, setReason] = useState("");
+  // Queued for ChatGPT: read-only until the user moves it to self-review.
+  const isQueuedForChatGPT = item.state === "pending" && item.grader === "ChatGPT";
   const selfEvaluation = useSelfEvaluation();
+  const selfReview = useSelfReview();
   const override = useOverride();
   const confirm = useConfirmEvaluation();
-  const error = selfEvaluation.error ?? override.error ?? confirm.error;
-  const isBusy = selfEvaluation.isPending || override.isPending || confirm.isPending;
-  const isEditing = !isScoredByChatGPT || isOverriding;
+  const error = selfEvaluation.error ?? override.error ?? confirm.error ?? selfReview.error;
+  const isBusy =
+    selfEvaluation.isPending || override.isPending || confirm.isPending || selfReview.isPending;
+  const isEditing = (!isScoredByChatGPT && !isQueuedForChatGPT) || isOverriding;
   const shown = isEditing ? ticks : (chatgptTicks ?? []);
   const score = getCount(shown);
 
@@ -72,11 +82,19 @@ function EvaluationDetail({ item }: { item: EvaluationItem }) {
         <p className="evaluation-answer">{answer.text}</p>
       </div>
 
-      {item.state === "pending" && item.grader === "ChatGPT" ? (
-        <p className="evaluation-waiting">
-          Queued for ChatGPT. Ask it to “evaluate my pending Learn answers”, or tick the rubric
-          yourself now to grade it.
-        </p>
+      {isQueuedForChatGPT ? (
+        <section className="evaluation-queued" aria-label="Queued for ChatGPT">
+          <p className="evaluation-waiting">
+            Queued for ChatGPT. Ask it to “evaluate my pending Learn answers”. To grade it yourself
+            instead, switch this test to self-review.
+          </p>
+          <h3 className="evaluation-label">Rubric ChatGPT will score against</h3>
+          <ul className="evaluation-rubric-preview">
+            {rubric.map((text, i) => (
+              <li key={i}>{text}</li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       {isScoredByChatGPT && chatgptTicks ? (
@@ -133,11 +151,15 @@ function EvaluationDetail({ item }: { item: EvaluationItem }) {
       ) : null}
 
       <div className="evaluation-footer">
-        <ScoreMeter
-          score={score}
-          max={rubric.length}
-          note={isEditing ? "from your ticks" : "from ChatGPT’s ticks"}
-        />
+        {isQueuedForChatGPT ? (
+          <span className="muted">Not scored yet</span>
+        ) : (
+          <ScoreMeter
+            score={score}
+            max={rubric.length}
+            note={isEditing ? "from your ticks" : "from ChatGPT’s ticks"}
+          />
+        )}
         <div className="evaluation-actions">
           {isScoredByChatGPT && !isOverriding ? (
             <>
@@ -171,7 +193,17 @@ function EvaluationDetail({ item }: { item: EvaluationItem }) {
               </button>
             </>
           ) : null}
-          {!isScoredByChatGPT ? (
+          {isQueuedForChatGPT ? (
+            <button
+              type="button"
+              className="secondary"
+              disabled={isBusy}
+              onClick={() => selfReview.mutate(item.skill_attempt_id)}
+            >
+              Review it myself instead
+            </button>
+          ) : null}
+          {!isScoredByChatGPT && !isQueuedForChatGPT ? (
             <button
               type="button"
               disabled={isBusy}

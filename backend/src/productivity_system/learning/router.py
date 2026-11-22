@@ -8,8 +8,9 @@ Token access, so ChatGPT can plan and grade but never act as the learner:
 - ``learn:evaluate``: the evaluation queue, and scoring an open answer. The
   ChatGPT score route takes a token only, never the session cookie.
 
-Accepting or deleting a goal, taking a test, grading your own answer and
-confirming or overriding ChatGPT's score are cookie-only.
+Accepting or deleting a goal, taking a test, switching an attempt from
+ChatGPT to self-review, grading your own answer and confirming or
+overriding ChatGPT's score are cookie-only.
 """
 
 import uuid
@@ -51,6 +52,7 @@ from productivity_system.learning.service import (
     execute_override,
     execute_self_evaluation,
     get_answer_context,
+    get_attempt,
     get_goal,
     get_goal_read,
     get_skill,
@@ -58,6 +60,7 @@ from productivity_system.learning.service import (
     list_attempts,
     list_evaluations,
     list_goal_summaries,
+    update_attempt_self_review,
     update_goal_accepted,
     update_goal_map,
     update_skill_questions,
@@ -74,6 +77,7 @@ goals_router = APIRouter(prefix="/learning-goals", tags=["learning"])
 skills_router = APIRouter(prefix="/learning-skills", tags=["learning"])
 evaluations_router = APIRouter(prefix="/learning-evaluations", tags=["learning"])
 answers_router = APIRouter(prefix="/learning-answers", tags=["learning"])
+attempts_router = APIRouter(prefix="/learning-attempts", tags=["learning"])
 
 
 def _conflict(exc: LearningConflictError) -> HTTPException:
@@ -251,5 +255,18 @@ async def confirm_endpoint(answer_id: uuid.UUID, db: DbDep, current_user: UserDe
     context = await _require_answer_context(db, current_user, answer_id)
     try:
         return await execute_confirm(db, context)
+    except LearningConflictError as exc:
+        raise _conflict(exc) from exc
+
+
+@attempts_router.post("/{attempt_id}/self-review", response_model=AttemptRead)
+async def self_review_endpoint(
+    attempt_id: uuid.UUID, db: DbDep, current_user: UserDep
+) -> AttemptRead:
+    found = await get_attempt(db, current_user.id, attempt_id)
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attempt not found")
+    try:
+        return await update_attempt_self_review(db, *found)
     except LearningConflictError as exc:
         raise _conflict(exc) from exc
