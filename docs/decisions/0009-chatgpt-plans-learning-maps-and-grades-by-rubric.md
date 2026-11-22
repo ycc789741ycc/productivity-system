@@ -33,8 +33,10 @@ concrete than a number typed in.
   Choice question is worth 1 point. An Open question is worth 1 point per
   rubric item (1–6), and its score is always the number of items ticked,
   never a number entered on its own. An attempt passes at 70% of its points.
-  If full marks on every open answer still couldn't reach 70%, the attempt
-  fails at once and nothing is queued.
+  If, at submission, full marks on every open answer still couldn't reach
+  70%, the attempt fails at once and nothing is queued. Once answers are
+  queued, the attempt waits until every open answer is scored, even after a
+  low first score, so no queued answer is ever dropped unscored.
 - **A skill's status is derived, never stored:** its latest attempt Passed →
   Completed, awaiting evaluation → Awaiting; otherwise Available when every
   prerequisite is Completed, else Locked. A skill whose prerequisite is

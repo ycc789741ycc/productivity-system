@@ -392,3 +392,46 @@ async def test_other_users_goals_are_invisible(authed_client: AsyncClient) -> No
     assert (await other.get(f"{API}/learning-goals/{goal['id']}")).status_code == 404
     skill_id = goal["skills"][0]["id"]
     assert (await other.get(f"{API}/learning-skills/{skill_id}/test")).status_code == 404
+
+
+async def test_low_first_score_keeps_the_other_answers_queued(authed_client: AsyncClient) -> None:
+    """Regression: scoring one open answer low used to fail the attempt at once
+    and drop the attempt's other open answers from the queue, unscored."""
+    open_q = {"kind": "Open", "prompt": "Explain.", "rubric": ["One", "Two", "Three", "Four"]}
+    body = {
+        "title": "Two open questions",
+        "skills": [{"key": "only", "title": "Only", "questions": [open_q, open_q]}],
+    }
+    chatgpt = _fresh(authed_client)
+    headers = await _token(authed_client, ALL_LEARN)
+    goal = (await chatgpt.post(f"{API}/learning-goals", json=body, headers=headers)).json()
+    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
+    attempt = await _attempt(authed_client, goal["skills"][0]["id"], grader="ChatGPT")
+    assert attempt["status"] == "Awaiting evaluation"
+
+    first, second = [
+        i["answer"]["id"]
+        for i in (await chatgpt.get(f"{API}/learning-evaluations", headers=headers)).json()["items"]
+    ]
+    low = await chatgpt.post(
+        f"{API}/learning-answers/{first}/chatgpt-evaluation",
+        json={"rubric_ticks": [False, False, False, False], "feedback": "Off topic."},
+        headers=headers,
+    )
+    # 0 of 8 with 4 still open can't reach 70%, but the attempt keeps waiting.
+    assert low.json()["status"] == "Awaiting evaluation"
+    pending = (
+        await chatgpt.get(
+            f"{API}/learning-evaluations", params={"state": "pending"}, headers=headers
+        )
+    ).json()["items"]
+    assert [i["answer"]["id"] for i in pending] == [second]
+
+    last = await chatgpt.post(
+        f"{API}/learning-answers/{second}/chatgpt-evaluation",
+        json={"rubric_ticks": [True, True, True, True], "feedback": "Complete."},
+        headers=headers,
+    )
+    assert last.status_code == 200, last.text
+    assert last.json()["status"] == "Failed"
+    assert last.json()["points"] == 4

@@ -522,8 +522,12 @@ async def update_skill_questions(
     await db.flush()
 
 
-def _update_attempt_result(attempt: SkillAttempt, answers: Sequence[SkillAnswer]) -> None:
-    status, points, max_points = get_attempt_status(get_answer_score(a) for a in answers)
+def _update_attempt_result(
+    attempt: SkillAttempt, answers: Sequence[SkillAnswer], *, is_submission: bool
+) -> None:
+    status, points, max_points = get_attempt_status(
+        (get_answer_score(a) for a in answers), can_fail_early=is_submission
+    )
     attempt.status = status
     attempt.points = points
     attempt.max_points = max_points
@@ -591,7 +595,7 @@ async def create_attempt(
                 else None,
             )
         )
-    _update_attempt_result(attempt, answers)
+    _update_attempt_result(attempt, answers, is_submission=True)
     db.add(attempt)
     await db.flush()
     db.add_all(answers)
@@ -631,7 +635,7 @@ def _check_ticks(answer: SkillAnswer, ticks: Sequence[bool]) -> None:
 
 async def _update_scored_attempt(db: AsyncSession, context: AnswerContext) -> AttemptRead:
     answers = (await _get_answers(db, [context.attempt.id]))[context.attempt.id]
-    _update_attempt_result(context.attempt, answers)
+    _update_attempt_result(context.attempt, answers, is_submission=False)
     await db.flush()
     await db.refresh(context.attempt)
     return _get_attempt_read(context.attempt, context.skill, answers)

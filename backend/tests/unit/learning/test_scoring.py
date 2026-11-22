@@ -48,6 +48,14 @@ def test_attempt_fails_early_when_full_marks_cannot_reach_seventy_percent() -> N
     assert status == (AttemptStatus.FAILED, 0, 6)
 
 
+def test_attempt_under_evaluation_waits_for_every_open_answer() -> None:
+    # Once answers are queued, a low first score must not fail the attempt
+    # and drop the other answers from the queue unscored.
+    scores = [AnswerScore(0, 4), AnswerScore(None, 4), AnswerScore(None, 4)]
+    status = get_attempt_status(scores, can_fail_early=False)
+    assert status == (AttemptStatus.AWAITING, 0, 12)
+
+
 def test_attempt_resolves_once_every_open_answer_is_scored() -> None:
     assert get_attempt_status([AnswerScore(2, 2), AnswerScore(3, 4)])[0] is AttemptStatus.PASSED
     assert get_attempt_status([AnswerScore(2, 2), AnswerScore(1, 4)])[0] is AttemptStatus.FAILED

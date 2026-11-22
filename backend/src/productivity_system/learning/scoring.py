@@ -4,8 +4,10 @@
   correct one. An open question is worth one point per rubric item, and its
   score is the number of items ticked, never a number entered on its own.
 - An attempt passes at 70% of its maximum points.
-- When even full marks on every open answer cannot reach 70%, the attempt
-  fails at once and nothing is queued for evaluation.
+- When even full marks on every open answer cannot reach 70% at submission,
+  the attempt fails at once and nothing is queued for evaluation. Once
+  answers are queued, the attempt waits until every one is scored, so a low
+  first score never drops the others from the queue unscored.
 - A skill's status comes from its latest attempt: Passed means Completed and
   awaiting evaluation means Awaiting. Otherwise it is Available when every
   prerequisite is Completed, else Locked. A goal still in Draft has every
@@ -57,8 +59,14 @@ def get_tick_points(ticks: Sequence[bool]) -> int:
     return sum(1 for tick in ticks if tick)
 
 
-def get_attempt_status(scores: Iterable[AnswerScore]) -> tuple[AttemptStatus, int, int]:
-    """The attempt's status, earned points and maximum points."""
+def get_attempt_status(
+    scores: Iterable[AnswerScore], *, can_fail_early: bool = True
+) -> tuple[AttemptStatus, int, int]:
+    """The attempt's status, earned points and maximum points.
+
+    ``can_fail_early`` is for submission only: an attempt whose answers are
+    already queued must not resolve while any of them is unscored.
+    """
     scores = list(scores)
     max_points = sum(s.max_points for s in scores)
     earned = sum(s.points or 0 for s in scores)
@@ -66,7 +74,7 @@ def get_attempt_status(scores: Iterable[AnswerScore]) -> tuple[AttemptStatus, in
     if pending == 0:
         status = AttemptStatus.PASSED if is_passing(earned, max_points) else AttemptStatus.FAILED
         return status, earned, max_points
-    if not is_passing(earned + pending, max_points):
+    if can_fail_early and not is_passing(earned + pending, max_points):
         return AttemptStatus.FAILED, earned, max_points
     return AttemptStatus.AWAITING, earned, max_points
 
