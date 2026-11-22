@@ -54,7 +54,9 @@ function AttemptRow({ attempt, index }: { attempt: Attempt; index: number }) {
               ) : (
                 <span className="muted">
                   {answer.points === null
-                    ? "Open answer waiting for a score"
+                    ? attempt.status === "Awaiting evaluation"
+                      ? "Open answer waiting for a score"
+                      : "Not scored: the auto-graded questions had already failed the test"
                     : `Open answer ${answer.points}/${answer.max_points}, scored by ${answer.evaluated_by === "ChatGPT" ? "ChatGPT" : "you"}`}
                   {answer.override_reason ? ` (overrode ChatGPT: ${answer.override_reason})` : ""}
                   {answer.feedback ? `. ${answer.feedback}` : ""}

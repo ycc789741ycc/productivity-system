@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COLUMN_GAP, getRanks, getSkillLayout } from "./skillLayout";
+import { COLUMN_GAP, LABEL_SPACE, NODE_SIZE, getRanks, getSkillLayout } from "./skillLayout";
 
 const PATH = [
   { id: "programming", prerequisite_ids: [] },
@@ -52,6 +52,16 @@ describe("getSkillLayout", () => {
     const layout = getSkillLayout(PATH);
     const x = (id: string) => layout.positions.get(id)!.x;
     expect(x("programming")).toBe((x("backend") + x("databases")) / 2);
+  });
+
+  it("starts each line under its prerequisite's label and ends at the node's top", () => {
+    const layout = getSkillLayout(PATH);
+    for (const edge of layout.edges) {
+      const from = layout.positions.get(edge.fromId)!;
+      const to = layout.positions.get(edge.toId)!;
+      expect(edge.y1).toBe(from.y + NODE_SIZE / 2 + LABEL_SPACE);
+      expect(edge.y2).toBe(to.y - NODE_SIZE / 2);
+    }
   });
 
   it("sizes the canvas to fit every node", () => {

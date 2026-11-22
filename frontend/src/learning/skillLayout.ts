@@ -12,6 +12,8 @@ export const COLUMN_GAP = 190;
 export const ROW_GAP = 150;
 /** Room around the graph for labels under the bottom row and at the edges. */
 export const MARGIN = 80;
+/** Height of a node's label under it; lines leave below the label. */
+export const LABEL_SPACE = 30;
 
 export interface LayoutSkill {
   id: string;
@@ -103,7 +105,16 @@ export function getSkillLayout(skills: LayoutSkill[]): SkillLayout {
     skill.prerequisite_ids.forEach((fromId) => {
       const from = positions.get(fromId);
       if (!from || !to) return;
-      edges.push({ fromId, toId: skill.id, x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+      // From under the prerequisite's label to the top of the dependent node,
+      // so a line never crosses a label.
+      edges.push({
+        fromId,
+        toId: skill.id,
+        x1: from.x,
+        y1: from.y + NODE_SIZE / 2 + LABEL_SPACE,
+        x2: to.x,
+        y2: to.y - NODE_SIZE / 2,
+      });
     });
   });
 

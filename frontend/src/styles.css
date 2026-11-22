@@ -3561,6 +3561,24 @@ a.priority-row-text {
   font-size: 12px;
 }
 
+.goal-page .segmented,
+.goal-progress .progress,
+.goal-card .progress {
+  align-self: flex-start;
+}
+
+.goal-progress .progress,
+.goal-card .progress {
+  display: block;
+  align-self: stretch;
+  flex-grow: 0;
+}
+
+.goal-progress .progress-fill,
+.goal-card .progress-fill {
+  display: block;
+}
+
 .goal-description {
   margin: 0;
 }
@@ -3889,6 +3907,14 @@ a.priority-row-text {
   color: var(--text);
 }
 
+.attempt-toggle {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
 .skill-prereq-state {
   font-size: 12px;
   font-weight: 600;
@@ -4025,6 +4051,9 @@ a.priority-row-text {
 
 .skill-question legend,
 .skill-grader legend {
+  /* Floated so the legend sits inside the card instead of on its border. */
+  float: left;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -4045,6 +4074,7 @@ a.priority-row-text {
 .skill-option,
 .skill-grader-option {
   display: flex;
+  flex-direction: row;
   gap: 10px;
   align-items: flex-start;
   min-height: 44px;
@@ -4282,6 +4312,7 @@ a.priority-row-text {
 
 .evaluation-rubric label {
   display: flex;
+  flex-direction: row;
   gap: 10px;
   align-items: flex-start;
   min-height: 32px;
@@ -4295,8 +4326,9 @@ a.priority-row-text {
   accent-color: var(--accent);
 }
 
-.evaluation-reason {
+.evaluation-rubric .evaluation-reason {
   flex-direction: column;
+  align-items: stretch;
   font-weight: 600;
   font-size: 13px;
 }
@@ -4358,4 +4390,11 @@ a.priority-row-text {
 
 .score-meter-bars span.is-on {
   background: var(--accent);
+}
+
+.evaluation-rubric label > span,
+.skill-option > span,
+.skill-grader-option > span > strong {
+  color: var(--text);
+  font-size: 14px;
 }
