@@ -14,15 +14,24 @@ const storageStub = {
   clear: () => stored.clear(),
 };
 
+const ACTIVE_SPRINT = { id: "sprint-7", number: 7, status: "Active" };
+let activeSprint: typeof ACTIVE_SPRINT | null = ACTIVE_SPRINT;
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("localStorage", storageStub);
-  fetchMock.mockImplementation(
-    async () =>
-      new Response(JSON.stringify({ items: [], next_cursor: null, total: 0 }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+  activeSprint = ACTIVE_SPRINT;
+  fetchMock.mockImplementation(async (input: string) =>
+    new URL(input, "http://x").pathname === "/api/v1/sprints/overview"
+      ? json({ active: activeSprint, planned: null })
+      : json({ items: [], next_cursor: null, total: 0 }),
   );
   stored.clear();
 });
@@ -32,12 +41,41 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function requestedSorts(): (string | null)[] {
+function ticketListUrls(): URL[] {
   return fetchMock.mock.calls
     .map((args) => new URL(args[0] as string, "http://x"))
-    .filter((url) => url.pathname === "/api/v1/tickets")
-    .map((url) => url.searchParams.get("sort"));
+    .filter((url) => url.pathname === "/api/v1/tickets");
 }
+
+function requestedSorts(): (string | null)[] {
+  return ticketListUrls().map((url) => url.searchParams.get("sort"));
+}
+
+describe("TicketListPage board sprint", () => {
+  it("shows only the active sprint's tickets, past the archive cutoff", async () => {
+    renderWithProviders(<TicketListPage view="board" />);
+    await waitFor(() => expect(ticketListUrls().length).toBeGreaterThan(0));
+    for (const url of ticketListUrls()) {
+      expect(url.searchParams.get("sprint_id")).toBe("sprint-7");
+      expect(url.searchParams.get("archived")).toBe("all");
+    }
+    expect(await screen.findByText(/^Sprint 7 · 0 tickets/)).toBeInTheDocument();
+  });
+
+  it("asks to plan a sprint when none is active, without listing tickets", async () => {
+    activeSprint = null;
+    renderWithProviders(<TicketListPage view="board" />);
+    expect(await screen.findByText(/No sprint is active/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Plan a sprint/ })).toHaveAttribute("href", "/backlog");
+    expect(ticketListUrls()).toEqual([]);
+  });
+
+  it("leaves the timeline unscoped", async () => {
+    renderWithProviders(<TicketListPage view="timeline" />);
+    await waitFor(() => expect(ticketListUrls().length).toBeGreaterThan(0));
+    expect(ticketListUrls().every((url) => !url.searchParams.has("sprint_id"))).toBe(true);
+  });
+});
 
 describe("TicketListPage board sort", () => {
   it("lists newest first by default", async () => {

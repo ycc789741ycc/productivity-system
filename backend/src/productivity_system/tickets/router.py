@@ -106,6 +106,7 @@ async def list_tickets_endpoint(
     archived: Annotated[ArchiveFilter, Query()] = "active",
     q: Annotated[str | None, Query(max_length=200)] = None,
     sort: Annotated[TicketSort, Query()] = "newest",
+    sprint_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> TicketListResponse:
     try:
         page = await list_tickets(
@@ -118,6 +119,7 @@ async def list_tickets_endpoint(
             archived=archived,
             query=q.strip() if q else None,
             sort=sort,
+            sprint_id=sprint_id,
         )
     except (CursorDecodeError, CursorNotSupportedError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

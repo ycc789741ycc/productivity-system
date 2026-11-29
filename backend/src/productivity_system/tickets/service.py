@@ -108,6 +108,7 @@ async def list_tickets(
     archived: ArchiveFilter = "active",
     query: str | None = None,
     sort: TicketSort = "newest",
+    sprint_id: uuid.UUID | None = None,
 ) -> TicketPage:
     limit = max(1, min(limit, MAX_LIMIT))
     if sort == "due" and cursor is not None:
@@ -118,6 +119,9 @@ async def list_tickets(
         filters.append(Ticket.status == status)
     if priority is not None:
         filters.append(Ticket.priority == priority)
+    # Scoped by owner above, so another user's sprint id just matches nothing.
+    if sprint_id is not None:
+        filters.append(Ticket.sprint_id == sprint_id)
     if query:
         pattern = f"%{_escape_like(query)}%"
         filters.append(

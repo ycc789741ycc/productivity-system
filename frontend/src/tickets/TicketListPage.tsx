@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
+// Direct imports, not "../sprints": its index pulls in pages that import this module.
+import { useSprintMembership, useSprintOverview } from "../sprints/queries";
+import type { Sprint } from "../sprints/types";
 import { useDebouncedValue } from "../useDebouncedValue";
 import { useBoardSort } from "./boardSort";
 import { countDueWithin, formatShortDate } from "./dateUtils";
@@ -23,7 +26,7 @@ import {
 export type TicketView = "board" | "timeline" | "archive";
 
 const VIEW_COPY: Record<TicketView, { title: string; subtitle: string }> = {
-  board: { title: "Board", subtitle: "Your active tickets by status." },
+  board: { title: "Board", subtitle: "The current sprint's tickets by status." },
   timeline: { title: "Timeline", subtitle: "Subtasks sit under their parent." },
   archive: {
     title: "Archive",
@@ -144,7 +147,23 @@ function formatRange(start: number, end: number): string {
   return `${fmt(start)} – ${fmt(end - 86_400_000)}`;
 }
 
-function getSubtitle(view: TicketView, data: TicketListResponse | undefined): string {
+function NoActiveSprint() {
+  return (
+    <div className="card empty-state">
+      <p className="muted">
+        No sprint is active. The board shows the current sprint&apos;s tickets.
+      </p>
+      <Link to="/backlog">Plan a sprint from the backlog</Link>
+    </div>
+  );
+}
+
+function getSubtitle(
+  view: TicketView,
+  data: TicketListResponse | undefined,
+  sprint: Sprint | null,
+): string {
+  if (view === "board" && sprint === null) return VIEW_COPY.board.subtitle;
   if (view === "archive" || !data) return VIEW_COPY[view].subtitle;
   if (view === "timeline") {
     const range = getTimelineRange(data.items);
@@ -153,7 +172,7 @@ function getSubtitle(view: TicketView, data: TicketListResponse | undefined): st
       : VIEW_COPY.timeline.subtitle;
   }
   const due = countDueWithin(data.items, 7, new Date());
-  return `${data.total} active ticket${data.total === 1 ? "" : "s"} · ${due} due this week`;
+  return `Sprint ${sprint?.number ?? ""} · ${data.total} ticket${data.total === 1 ? "" : "s"} · ${due} due this week`;
 }
 
 export function TicketListPage({ view }: { view: TicketView }) {
@@ -164,18 +183,49 @@ export function TicketListPage({ view }: { view: TicketView }) {
   const [todayRequest, setTodayRequest] = useState(0);
   const [sort, setSort] = useBoardSort();
   const q = useDebouncedValue(search.trim(), 250);
+  const overview = useSprintOverview();
+  const membership = useSprintMembership();
+  const [createError, setCreateError] = useState<string | null>(null);
+  const activeSprint = overview.data?.active ?? null;
 
   const filters: TicketListFilters = {
     ...(priority ? { priority } : {}),
     ...(q ? { q } : {}),
   };
-  const boardFilters: TicketListFilters = sort === "due" ? { ...filters, sort } : filters;
+  // The board is the active sprint's; its Done tickets stay on it past the
+  // archive cutoff until the sprint closes.
+  const boardFilters: TicketListFilters = {
+    ...filters,
+    ...(sort === "due" ? { sort } : {}),
+    sprint_id: activeSprint?.id,
+    archived: "all",
+  };
+  const isBoardReady = view !== "board" || activeSprint !== null;
   const canCreate = view !== "archive";
   // Same key as the board/timeline query, so React Query shares one request.
-  const list = useTicketList({
-    ...(view === "board" ? boardFilters : filters),
-    limit: LIST_LIMIT,
-  });
+  const list = useTicketList(
+    {
+      ...(view === "board" ? boardFilters : filters),
+      limit: LIST_LIMIT,
+    },
+    { isEnabled: isBoardReady },
+  );
+
+  const onCreated = (ticketId: string) => {
+    setShowForm(false);
+    // A ticket made on the board joins the sprint it is looking at.
+    if (view !== "board" || !activeSprint) return;
+    setCreateError(null);
+    membership.mutate(
+      { sprintId: activeSprint.id, ticketId, isInSprint: true },
+      {
+        onError: (err) =>
+          setCreateError(
+            `Ticket created in the backlog; it could not join the sprint${err.detail ? `: ${err.detail}` : "."}`,
+          ),
+      },
+    );
+  };
 
   const openForm = () => {
     setShowForm(true);
@@ -188,7 +238,7 @@ export function TicketListPage({ view }: { view: TicketView }) {
         <div className="page-title">
           <h1>{VIEW_COPY[view].title}</h1>
           <span className="page-subtitle">
-            {getSubtitle(view, canCreate ? list.data : undefined)}
+            {getSubtitle(view, canCreate && isBoardReady ? list.data : undefined, activeSprint)}
           </span>
         </div>
         {canCreate ? (
@@ -240,7 +290,12 @@ export function TicketListPage({ view }: { view: TicketView }) {
         ) : null}
       </header>
 
-      {showForm && canCreate ? <TicketCreateForm onCreated={() => setShowForm(false)} /> : null}
+      {showForm && canCreate ? <TicketCreateForm onCreated={onCreated} /> : null}
+      {createError ? (
+        <p className="error" role="alert">
+          {createError}
+        </p>
+      ) : null}
 
       {canCreate ? (
         <div className="toolbar">
@@ -255,7 +310,17 @@ export function TicketListPage({ view }: { view: TicketView }) {
       ) : null}
 
       {view === "board" ? (
-        <KanbanBoard query={boardFilters} onAddTicket={openForm} />
+        overview.isPending ? (
+          <p className="loading">Loading sprint…</p>
+        ) : overview.error ? (
+          <p className="error" role="alert">
+            {overview.error.detail ?? "Could not load the current sprint."}
+          </p>
+        ) : activeSprint ? (
+          <KanbanBoard query={boardFilters} onAddTicket={openForm} />
+        ) : (
+          <NoActiveSprint />
+        )
       ) : view === "timeline" ? (
         <GanttView filters={filters} pxPerDay={ZOOM_PX_PER_DAY[zoom]} todayRequest={todayRequest} />
       ) : (
