@@ -111,6 +111,8 @@ export interface TicketListFilters {
   /** Case-insensitive match on title or description. */
   q?: string;
   sort?: TicketSort;
+  /** Only tickets planned into this sprint (ADR 0008). */
+  sprint_id?: string;
 }
 
 const TERMINAL: ReadonlySet<TicketStatus> = new Set<TicketStatus>(["Done", "Failed"]);

@@ -278,6 +278,22 @@ async def test_stats_for_a_sprint_plan_its_tickets(authed_client: AsyncClient) -
     assert stats["plan"]["planned_hours"] == 2
 
 
+async def test_ticket_list_filters_by_sprint(authed_client: AsyncClient) -> None:
+    sprint = await _sprint(authed_client)
+    inside = await _ticket(authed_client, "In sprint")
+    await _ticket(authed_client, "In backlog")
+    await _add(authed_client, sprint["id"], inside)
+
+    body = (await authed_client.get(f"{API}/tickets", params={"sprint_id": sprint["id"]})).json()
+    assert [t["title"] for t in body["items"]] == ["In sprint"]
+    assert body["total"] == 1
+
+    due = await authed_client.get(
+        f"{API}/tickets", params={"sprint_id": sprint["id"], "sort": "due"}
+    )
+    assert [t["title"] for t in due.json()["items"]] == ["In sprint"]
+
+
 async def test_sprints_are_private(client: AsyncClient) -> None:
     alice, bob = _fresh(client), _fresh(client)
     for c, name in ((alice, "alice_spr"), (bob, "bob_spr")):
@@ -297,4 +313,6 @@ async def test_sprints_are_private(client: AsyncClient) -> None:
         params={"start": sprint["start_at"], "end": sprint["end_at"], "sprint_id": sprint["id"]},
     )
     assert stats.status_code == 404
+    listed = await bob.get(f"{API}/tickets", params={"sprint_id": sprint["id"]})
+    assert listed.json()["items"] == []
     assert (await bob.get(f"{API}/sprints/overview")).json()["planned"] is None

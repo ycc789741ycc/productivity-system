@@ -32,6 +32,7 @@ export async function listTickets(
       archived: params.archived,
       q: params.q || undefined,
       sort: params.sort === "due" ? "due" : undefined,
+      sprint_id: params.sprint_id,
     },
     signal,
   });

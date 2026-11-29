@@ -44,10 +44,14 @@ export function ticketDetailKey(id: string) {
   return [...TICKETS_KEY, "detail", id] as const;
 }
 
-export function useTicketList(query: ListQuery): UseQueryResult<TicketListResponse, ApiError> {
+export function useTicketList(
+  query: ListQuery,
+  { isEnabled = true }: { isEnabled?: boolean } = {},
+): UseQueryResult<TicketListResponse, ApiError> {
   return useQuery<TicketListResponse, ApiError>({
     queryKey: ticketListKey(query),
     queryFn: ({ signal }) => listTickets(query, signal),
+    enabled: isEnabled,
   });
 }
 
