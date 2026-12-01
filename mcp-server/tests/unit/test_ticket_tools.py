@@ -353,3 +353,14 @@ async def test_audit_logs_never_carry_ticket_text(caplog: pytest.LogCaptureFixtu
     logged = " ".join(str(vars(r)) for r in caplog.records)
     for leaked in (secret, TOKEN):
         assert leaked not in logged
+
+
+async def test_ticket_write_tools_say_descriptions_are_markdown() -> None:
+    # The app renders descriptions as Markdown (ADR 0011); ChatGPT learns it from the schema.
+    server = create_server(
+        build_settings(), transport=httpx.MockTransport(lambda r: httpx.Response(500))
+    )
+    async with Client(server) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    for name in ("create_ticket", "update_ticket"):
+        assert "Markdown" in json.dumps(tools[name].input_schema)

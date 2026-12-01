@@ -188,3 +188,13 @@ async def test_audit_logs_counts_never_contents(caplog: pytest.LogCaptureFixture
     logged = " ".join(str(vars(r)) for r in caplog.records)
     for leaked in (secret_text, "privatetag", TOKEN):
         assert leaked not in logged
+
+
+async def test_create_flashcards_says_the_back_is_markdown() -> None:
+    # The review page renders the back as Markdown (ADR 0011).
+    server = create_server(
+        build_settings(), transport=httpx.MockTransport(lambda r: httpx.Response(500))
+    )
+    async with Client(server) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    assert "Markdown" in json.dumps(tools["create_flashcards"].input_schema)

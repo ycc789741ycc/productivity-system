@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
+import { Markdown } from "../markdown";
 
 import { getOverdueLabel } from "./overdue";
 import { useDueFlashcards, useFlashcardTags, useReviewFlashcard } from "./queries";
@@ -202,8 +203,8 @@ export function FlashcardReviewPage() {
             </span>
           </div>
           <div className="review-card-body">
-            <h2 className="review-card-front">{current.front}</h2>
-            {revealed ? <p className="review-card-back">{current.back}</p> : null}
+            <Markdown source={current.front} className="review-card-front" />
+            {revealed ? <Markdown source={current.back} className="review-card-back" /> : null}
           </div>
           <div className="review-card-actions">
             {revealed ? (

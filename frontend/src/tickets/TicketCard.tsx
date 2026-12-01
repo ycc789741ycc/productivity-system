@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { Icon } from "../Icon";
+import { getPlainText } from "../markdown";
 import { formatShortDate, isPastDue } from "./dateUtils";
 import { formatEstimate } from "./estimate";
 import { formatLineage } from "./hierarchy";
@@ -31,7 +32,9 @@ export function TicketCard({ ticket, lineage, subtasks, now = new Date() }: Prop
           </span>
         ) : null}
         <h3 className="ticket-card-title">{ticket.title}</h3>
-        {ticket.description ? <p className="ticket-card-desc">{ticket.description}</p> : null}
+        {ticket.description ? (
+          <p className="ticket-card-desc">{getPlainText(ticket.description)}</p>
+        ) : null}
         <div className="ticket-card-meta">
           <PriorityBadge priority={ticket.priority} />
           {ticket.due_at ? (

@@ -36,6 +36,17 @@ describe("TicketCard", () => {
     expect(screen.getByLabelText("priority High")).toBeInTheDocument();
   });
 
+  it("shows a Markdown description as a plain-text excerpt", () => {
+    renderWithProviders(
+      <TicketCard
+        ticket={{ ...ticket, description: "## Steps\n\n- **rerun** the job\n- check `logs`" }}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText("Steps rerun the job check logs")).toBeInTheDocument();
+    expect(screen.queryByText(/\*\*|##/)).toBeNull();
+  });
+
   it("omits the description block when there is none", () => {
     const { container } = renderWithProviders(
       <TicketCard ticket={{ ...ticket, description: null }} now={NOW} />,

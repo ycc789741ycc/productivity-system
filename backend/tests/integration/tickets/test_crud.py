@@ -129,3 +129,19 @@ async def test_get_unknown_ticket_returns_404(authed_client: AsyncClient) -> Non
 async def test_unauthenticated_requests_get_401(client: AsyncClient) -> None:
     assert (await client.get(f"{API}/tickets")).status_code == 401
     assert (await client.post(f"{API}/tickets", json={"title": "x"})).status_code == 401
+
+
+async def test_markdown_description_round_trips_unchanged(authed_client: AsyncClient) -> None:
+    # The UI renders Markdown client-side (ADR 0011), so the API must keep
+    # the source exactly: indentation, blank lines, fences and HTML-like text.
+    source = (
+        "## Steps\n\n- [ ] rerun **CI**\n  - nested\n\n```py\nprint('x')\n```\n\n"
+        "| a | b |\n|---|---|\n<script>x</script>\n"
+    )
+    created = await authed_client.post(
+        f"{API}/tickets", json={"title": "md", "description": source}
+    )
+    assert created.status_code == 201
+
+    fetched = await authed_client.get(f"{API}/tickets/{created.json()['id']}")
+    assert fetched.json()["description"] == source

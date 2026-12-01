@@ -68,9 +68,15 @@ class CardInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     front: str = Field(
-        min_length=1, max_length=500, description="The prompt or question side of the card."
+        min_length=1,
+        max_length=500,
+        description="The prompt or question side of the card. Inline Markdown is shown formatted.",
     )
-    back: str = Field(min_length=1, max_length=10_000, description="The answer side of the card.")
+    back: str = Field(
+        min_length=1,
+        max_length=10_000,
+        description="The answer side of the card, in Markdown (GitHub flavoured; no headers).",
+    )
     tags: list[Annotated[str, Field(min_length=1, max_length=50)]] = Field(
         default_factory=list,
         max_length=20,

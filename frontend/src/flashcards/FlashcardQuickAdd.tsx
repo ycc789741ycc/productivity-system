@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { MarkdownField } from "../markdown";
 import { useUserSettings } from "../settings";
 import { useCreateFlashcard, useFlashcardTags, useGenerateFlashcardAnswer } from "./queries";
 import { TagInput } from "./TagInput";
@@ -33,8 +34,7 @@ export function FlashcardQuickAdd({ filterTag = "" }: Props) {
 
   const canSubmit = Boolean(front.trim() && back.trim()) && !create.isPending;
 
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     if (!canSubmit) return;
     create.mutate(
       {
@@ -51,6 +51,11 @@ export function FlashcardQuickAdd({ filterTag = "" }: Props) {
         },
       },
     );
+  };
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submit();
   };
 
   const onDraft = () => {
@@ -70,16 +75,16 @@ export function FlashcardQuickAdd({ filterTag = "" }: Props) {
           maxLength={500}
         />
       </label>
-      <label className="quick-add-back">
-        <span>Back</span>
-        <input
-          type="text"
-          placeholder={canDraft ? "Answer — or let AI draft it" : "Answer"}
-          value={back}
-          onChange={(e) => setBack(e.target.value)}
-          maxLength={10000}
-        />
-      </label>
+      <MarkdownField
+        label="Back"
+        className="quick-add-back"
+        placeholder={canDraft ? "Answer — or let AI draft it" : "Answer"}
+        value={back}
+        onChange={setBack}
+        maxLength={10000}
+        rows={1}
+        onSubmitShortcut={submit}
+      />
       {canDraft ? (
         <button
           type="button"
@@ -103,7 +108,8 @@ export function FlashcardQuickAdd({ filterTag = "" }: Props) {
         <TagInput value={tags} onChange={setTags} suggestions={existingTags.data?.tags ?? []} />
       </label>
       <p className="quick-add-note">
-        Steps (default {FLASHCARD_DEFAULT_ITERATIONS}) can be set after adding · Enter to add
+        Steps (default {FLASHCARD_DEFAULT_ITERATIONS}) can be set after adding · Enter in Front or
+        ⌘/Ctrl+Enter in Back to add
       </p>
       {generate.error ? (
         <p role="alert" className="error quick-add-note">

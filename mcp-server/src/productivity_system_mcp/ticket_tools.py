@@ -39,7 +39,13 @@ ArchiveFilter = Literal["active", "archived", "all"]
 # 30 minutes to 16 hours (ADR 0006).
 EstimateMinutes = Literal[30, 60, 120, 240, 480, 960]
 Title = Annotated[str, Field(min_length=1, max_length=200)]
-Description = Annotated[str, Field(max_length=10_000)]
+# The app renders descriptions as GitHub-flavoured Markdown (ADR 0011).
+Description = Annotated[
+    str,
+    Field(
+        max_length=10_000, description="Markdown (GitHub flavoured); shown formatted in the app."
+    ),
+]
 
 TICKET_INSTRUCTIONS = """\
 Tickets are the user's own to-do items. Each has a status: Open -> Doing -> \

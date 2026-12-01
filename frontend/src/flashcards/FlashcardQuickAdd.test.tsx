@@ -137,10 +137,20 @@ describe("FlashcardQuickAdd tags", () => {
     renderWithProviders(<FlashcardQuickAdd />);
 
     await userEvent.type(screen.getByLabelText("Front"), "Q");
-    await userEvent.type(screen.getByLabelText("Back"), "A{Enter}");
+    await userEvent.type(screen.getByLabelText("Back"), "A{Control>}{Enter}{/Control}");
 
     await waitFor(() => expect(screen.getByLabelText("Front")).toHaveValue(""));
     expect(createBody()).not.toHaveProperty("tags");
+  });
+
+  it("keeps Enter in the back as a new line, for multi-line Markdown answers", async () => {
+    renderWithProviders(<FlashcardQuickAdd />);
+
+    await userEvent.type(screen.getByLabelText("Front"), "Q");
+    await userEvent.type(screen.getByLabelText("Back"), "- one{Enter}- two");
+
+    expect(screen.getByLabelText("Back")).toHaveValue("- one\n- two");
+    expect(screen.getByLabelText("Front")).toHaveValue("Q");
   });
 });
 

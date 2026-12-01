@@ -6,6 +6,7 @@ import {
   useFlashcardTags,
   useUpdateFlashcard,
 } from "./queries";
+import { getPlainText, MarkdownField } from "../markdown";
 import { RowMenu } from "../RowMenu";
 import { getOverdueLabel } from "./overdue";
 import { TagInput } from "./TagInput";
@@ -45,6 +46,7 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
   const existingTags = useFlashcardTags();
 
   const isArchived = card.archived_at !== null;
+  const frontText = getPlainText(card.front);
 
   const startEditing = () => {
     // Seed from the *current* card prop so a background refetch that
@@ -80,7 +82,7 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
   };
 
   const onDelete = () => {
-    if (!window.confirm(`Delete flashcard "${card.front}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete flashcard "${frontText}"? This cannot be undone.`)) return;
     del.mutate(card.id);
   };
 
@@ -98,16 +100,14 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
               required
             />
           </label>
-          <label>
-            <span>Back</span>
-            <textarea
-              value={back}
-              onChange={(e) => setBack(e.target.value)}
-              maxLength={10000}
-              rows={3}
-              required
-            />
-          </label>
+          <MarkdownField
+            label="Back"
+            value={back}
+            onChange={setBack}
+            maxLength={10000}
+            rows={3}
+            required
+          />
           <label>
             <span>Tags</span>
             <TagInput value={tags} onChange={setTags} suggestions={existingTags.data?.tags ?? []} />
@@ -150,9 +150,9 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
   const pct = Math.min(100, Math.round((card.iteration / card.max_iterations) * 100));
 
   return (
-    <article className="library-row" aria-label={card.front}>
+    <article className="library-row" aria-label={frontText}>
       <h3 className="library-front" style={{ margin: 0, fontSize: 14 }}>
-        {card.front}
+        {frontText}
       </h3>
       {/* The answer is intentionally not rendered here — peeking at it
           outside a review undermines spaced repetition. It's still
@@ -192,7 +192,7 @@ export function FlashcardListItem({ card, now = new Date() }: Props) {
       </span>
       <div className="library-actions">
         <RowMenu
-          label={`Actions for ${card.front}`}
+          label={`Actions for ${frontText}`}
           items={[
             { label: "Edit", onSelect: startEditing },
             {

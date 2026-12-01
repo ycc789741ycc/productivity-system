@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { MarkdownField } from "../markdown";
 import { fromDateInputValue, toDateInputValue } from "./dateUtils";
 import { EstimatePicker } from "./EstimatePicker";
 import { useTicketList, useUpdateTicket } from "./queries";
@@ -73,15 +74,13 @@ export function TicketEditForm({ ticket, onDone }: Props) {
           required
         />
       </label>
-      <label>
-        <span>Description</span>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={10000}
-          rows={4}
-        />
-      </label>
+      <MarkdownField
+        label="Description"
+        value={description}
+        onChange={setDescription}
+        maxLength={10000}
+        rows={4}
+      />
       <label>
         <span>Priority</span>
         <select value={priority} onChange={(e) => setPriority(e.target.value as TicketPriority)}>

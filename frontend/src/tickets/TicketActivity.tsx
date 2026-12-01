@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 
 import { Icon } from "../Icon";
+import { Markdown } from "../markdown";
 import { RowMenu } from "../RowMenu";
 import { getActivityItems, isEdited, type ActivityFilter } from "./activity";
 import { describeTicketEvent } from "./history";
@@ -242,7 +243,7 @@ function CommentItem({ ticketId, comment }: { ticketId: string; comment: TicketC
           </div>
         </form>
       ) : (
-        <p className="activity-comment-body">{comment.body}</p>
+        <Markdown source={comment.body} className="activity-comment-body" />
       )}
 
       {isConfirmingDelete ? (

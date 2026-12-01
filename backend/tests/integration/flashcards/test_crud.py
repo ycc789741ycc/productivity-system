@@ -169,3 +169,17 @@ async def test_unauthenticated_requests_get_401(client: AsyncClient) -> None:
     assert (
         await client.post(f"{API}/flashcards", json={"front": "x", "back": "y"})
     ).status_code == 401
+
+
+async def test_markdown_back_round_trips_unchanged(authed_client: AsyncClient) -> None:
+    # Rendered as Markdown in the review page (ADR 0011); stored verbatim.
+    front = "What does `VACUUM` do?"
+    back = "Reclaims **dead tuples**:\n\n1. marks space reusable\n2. updates the *visibility map*"
+    created = await authed_client.post(
+        f"{API}/flashcards", json={"front": front, "back": back, "max_iterations": 3}
+    )
+    assert created.status_code == 201
+
+    fetched = await authed_client.get(f"{API}/flashcards/{created.json()['id']}")
+    assert fetched.json()["front"] == front
+    assert fetched.json()["back"] == back

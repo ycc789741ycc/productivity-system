@@ -16,3 +16,4 @@ new record that supersedes the old one.
 | [0008](0008-plan-weekly-sprints-from-a-ranked-backlog.md) | Work is planned in sprints pulled from one ranked backlog, sized by sprint history; ChatGPT only proposes plans | Accepted |
 | [0009](0009-chatgpt-plans-learning-maps-and-grades-by-rubric.md) | ChatGPT plans learning maps and may grade open answers by rubric ticks; the user accepts, takes every test and has the last word on scores | Accepted |
 | [0010](0010-keep-ticket-comments-in-the-app-and-send-lineage-with-the-ticket.md) | Ticket comments are plain-text notes kept in the app; a ticket's detail carries its whole ancestor chain | Accepted |
+| [0011](0011-render-user-text-as-markdown-in-the-browser.md) | Ticket descriptions, comments and flashcards are stored as Markdown source and rendered safely in the browser (replaces 0010's plain-text comment display) | Accepted |
