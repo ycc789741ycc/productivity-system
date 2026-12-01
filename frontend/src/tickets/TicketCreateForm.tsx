@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { MarkdownField } from "../markdown";
 import { fromDateInputValue } from "./dateUtils";
 import { EstimatePicker } from "./EstimatePicker";
 import { useCreateTicket, useTicketList } from "./queries";
@@ -89,15 +90,13 @@ export function TicketCreateForm({
           required
         />
       </label>
-      <label>
-        <span>Description</span>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={10000}
-          rows={3}
-        />
-      </label>
+      <MarkdownField
+        label="Description"
+        value={description}
+        onChange={setDescription}
+        maxLength={10000}
+        rows={3}
+      />
       <label>
         <span>Priority</span>
         <select value={priority} onChange={(e) => setPriority(e.target.value as TicketPriority)}>

@@ -15,7 +15,7 @@ Ticket system — a lightweight, Jira-like issue tracker where each user capture
 - **Sprint / backlog** — a timebox (one week by default, 1–4 in Settings) the user pulls tickets into from one ranked backlog. At most one Planned and one Active sprint; closing moves unfinished tickets straight into the next sprint. Its forecast is the median Done hours of the last 3 closed sprints (ADR 0008).
 - **User** — an account in the system. Created either via open self-service registration or via the env-var bootstrap (see Authentication). Users are equal; there is no admin role.
 - **Learning goal / skill** — a goal's map of skills (a DAG of prerequisites), each with a short test. A skill's status (Locked, Available, Awaiting evaluation, Completed) is derived from its latest attempt and its prerequisites, never stored (ADR 0009).
-- **Comment** — a plain-text note the owner leaves on a ticket; editable and deletable, deleted with its ticket, shown with history in the detail page's Activity stream. Cookie-only: no API token or ChatGPT tool reaches comments (ADR 0010).
+- **Comment** — a Markdown note the owner leaves on a ticket; editable and deletable, deleted with its ticket, shown with history in the detail page's Activity stream. Cookie-only: no API token or ChatGPT tool reaches comments (ADR 0010).
 
 ### Ticket lifecycle (status)
 
@@ -36,7 +36,7 @@ Rules:
 
 - `id` (server-generated, immutable)
 - `title` (required, non-empty)
-- `description` (optional, free text)
+- `description` (optional, Markdown source; rendered client-side, never as raw HTML — ADR 0011)
 - `status` (one of the four above; defaults to `Open`)
 - `priority` (e.g. `Low` / `Medium` / `High`)
 - `parent_id` (nullable; null = root). Owner must match; cycles rejected.

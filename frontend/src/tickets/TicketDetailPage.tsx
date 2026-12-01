@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { Markdown } from "../markdown";
+
 import { StatusActions } from "./StatusActions";
 import { StatusBadge } from "./StatusBadge";
 import { TicketActivity } from "./TicketActivity";
@@ -84,7 +86,7 @@ export function TicketDetailPage() {
                 Description
               </h2>
               {t.description ? (
-                <p className="ticket-detail-desc">{t.description}</p>
+                <Markdown source={t.description} className="ticket-detail-desc" />
               ) : (
                 <p className="ticket-detail-desc muted">No description</p>
               )}

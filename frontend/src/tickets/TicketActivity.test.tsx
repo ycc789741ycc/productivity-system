@@ -151,4 +151,17 @@ describe("TicketActivity", () => {
     renderWithProviders(<TicketActivity ticket={ticket} titles={new Map()} />);
     expect(await screen.findByText("· edited")).toBeInTheDocument();
   });
+
+  it("renders a comment's Markdown", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/comments")
+          ? json({ items: [{ ...comment, body: "Blocked on **review**:\n\n- [PR](https://x.y)" }] })
+          : json({ items: [created] }),
+      ),
+    );
+    renderWithProviders(<TicketActivity ticket={ticket} titles={new Map()} />);
+    expect((await screen.findByText("review")).tagName).toBe("STRONG");
+    expect(screen.getByRole("link", { name: "PR" })).toHaveAttribute("href", "https://x.y");
+  });
 });

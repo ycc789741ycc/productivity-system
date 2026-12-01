@@ -7,7 +7,8 @@ router to translate into a 4xx with a clear message.
 
 The system prompt is kept tight — flashcards work best with terse,
 self-contained answers; we explicitly tell the model not to restate
-the prompt or add markdown chrome.
+the prompt. The review page renders the back as Markdown (ADR 0011), so
+light inline formatting and lists are welcome, but headers are not.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ _SYSTEM_PROMPT = (
     "Given the text on the FRONT of a flashcard, produce the BACK: a clear, "
     "concise answer the user can quiz themselves against. Aim for 1-3 short "
     "sentences, or a short list when the answer is naturally enumerable. "
+    "The answer is rendered as Markdown: use **bold** for the key term, "
+    "`code` for identifiers and commands, and a '-' list for enumerations. "
     "Do not restate the question. Do not add commentary, preamble, or "
     "Markdown headers. Output only the answer text."
 )
