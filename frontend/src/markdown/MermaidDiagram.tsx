@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 
+import { getSizedSvg } from "./svgSize";
+
 interface Props {
   source: string;
 }
@@ -24,7 +26,10 @@ function loadMermaid(): Promise<Mermaid> {
   return loading;
 }
 
-type State = { kind: "pending" } | { kind: "drawn"; url: string } | { kind: "failed" };
+type State =
+  | { kind: "pending" }
+  | { kind: "drawn"; url: string; width?: number; height?: number }
+  | { kind: "failed" };
 
 /**
  * Draws a ```mermaid block. The SVG is shown as an image, never inserted into
@@ -34,6 +39,7 @@ type State = { kind: "pending" } | { kind: "drawn"; url: string } | { kind: "fai
 export function MermaidDiagram({ source }: Props) {
   const id = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [state, setState] = useState<State>({ kind: "pending" });
+  const [isFullSize, setFullSize] = useState(false);
 
   useEffect(() => {
     let isCurrent = true;
@@ -42,9 +48,12 @@ export function MermaidDiagram({ source }: Props) {
       .then((mermaid) => mermaid.render(id, source))
       .then(({ svg }) => {
         if (!isCurrent) return;
+        const sized = getSizedSvg(svg);
         setState({
           kind: "drawn",
-          url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+          url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized?.svg ?? svg)}`,
+          width: sized?.width,
+          height: sized?.height,
         });
       })
       .catch(() => {
@@ -57,8 +66,18 @@ export function MermaidDiagram({ source }: Props) {
 
   if (state.kind === "drawn") {
     return (
-      <figure className="mermaid-diagram">
-        <img src={state.url} alt="Diagram" />
+      <figure className={isFullSize ? "mermaid-diagram is-full-size" : "mermaid-diagram"}>
+        {/* Fits the column (and a screen's height) until clicked; at full
+            size, a wide or tall diagram scrolls inside its frame. */}
+        <button
+          type="button"
+          className="mermaid-diagram-frame"
+          onClick={() => setFullSize((v) => !v)}
+          aria-pressed={isFullSize}
+          title={isFullSize ? "Fit to the page" : "Show at full size"}
+        >
+          <img src={state.url} alt="Diagram" width={state.width} height={state.height} />
+        </button>
         <details>
           <summary>Diagram source</summary>
           <pre>

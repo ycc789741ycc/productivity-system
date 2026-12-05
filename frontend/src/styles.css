@@ -4787,10 +4787,33 @@ a.priority-row-text {
   gap: 6px;
 }
 
-.mermaid-diagram img {
-  max-width: 100%;
-  height: auto;
+.mermaid-diagram-frame {
   align-self: flex-start;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  cursor: zoom-in;
+}
+
+.mermaid-diagram-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+}
+
+.mermaid-diagram.is-full-size .mermaid-diagram-frame {
+  max-height: 85vh;
+  overflow: auto;
+  cursor: zoom-out;
+}
+
+.mermaid-diagram.is-full-size .mermaid-diagram-frame img {
+  max-width: none;
+  max-height: none;
 }
 
 .mermaid-diagram details summary {

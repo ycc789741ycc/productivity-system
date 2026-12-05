@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Markdown } from "./Markdown";
+import { getSizedSvg } from "./svgSize";
 
 const mermaid = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -45,5 +47,32 @@ describe("Mermaid diagrams", () => {
 
     expect(container.querySelector("pre code")?.textContent).toBe("SELECT 1;\n");
     expect(mermaid.render).not.toHaveBeenCalled();
+  });
+
+  it("gives the image the diagram's natural size, fit to the page until clicked", async () => {
+    mermaid.render.mockResolvedValue({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" style="max-width: 538px;" viewBox="0 0 538.5 174"><text>A</text></svg>',
+    });
+    render(<Markdown source={SOURCE} />);
+
+    const image = await screen.findByRole("img", { name: "Diagram" });
+    expect(image).toHaveAttribute("width", "539");
+    expect(image).toHaveAttribute("height", "174");
+    const svg = decodeURIComponent(image.getAttribute("src")!.split(",")[1]!);
+    expect(svg).toContain('width="539"');
+    expect(svg).not.toContain("100%");
+
+    const frame = screen.getByRole("button", { name: "Diagram" });
+    expect(frame).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(frame);
+    expect(frame).toHaveAttribute("aria-pressed", "true");
+    expect(frame.closest("figure")).toHaveClass("is-full-size");
+  });
+});
+
+describe("getSizedSvg", () => {
+  it("leaves an SVG without a usable viewBox alone", () => {
+    expect(getSizedSvg('<svg xmlns="http://www.w3.org/2000/svg" width="100%"></svg>')).toBeNull();
+    expect(getSizedSvg("<p>not svg</p>")).toBeNull();
   });
 });
