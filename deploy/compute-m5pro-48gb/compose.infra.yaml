@@ -1,6 +1,7 @@
-# The compute machine's infra (ADR 0001): none. Production's database is
-# hosted (DATABASE_URL in .env), so this machine runs no infra service.
-# `make start-infra` still creates the network the app's file joins.
+# The compute machine's infra (ADRs 0001, 0014): production's own Postgres, on
+# this Mac beside the app, and the backup that copies it off-site. Nothing is
+# published: the app reaches postgres:5432 on the network, and a console is a
+# `docker compose exec`.
 
 name: productivity-system-infra
 
@@ -9,4 +10,30 @@ networks:
     name: productivity_system_net
     external: true
 
-services: {}
+services:
+  postgres:
+    extends: {file: ../compose.infra.base.yaml, service: postgres}
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2.0
+    # A named volume: the data outlives the container, and only
+    # `docker volume rm` destroys it (clean-up-infra refuses this machine).
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  db-backup:
+    extends: {file: ../compose.infra.base.yaml, service: db-backup}
+    image: productivity-system-db-backup:prod
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    environment:
+      # Hourly, keeping two days of dumps on this disk.
+      BACKUP_INTERVAL_SECONDS: "3600"
+      BACKUP_KEEP: "48"
+    volumes:
+      - pgbackups:/backups
+
+volumes:
+  pgdata:
+  pgbackups:

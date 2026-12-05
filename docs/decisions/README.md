@@ -19,3 +19,4 @@ new record that supersedes the old one.
 | [0011](0011-render-user-text-as-markdown-in-the-browser.md) | Ticket descriptions, comments and flashcards are stored as Markdown source and rendered safely in the browser (replaces 0010's plain-text comment display) | Accepted |
 | [0012](0012-keep-reading-materials-linked-to-tickets-and-skills.md) | Reading materials live in one library, linked to tickets and learning skills; ChatGPT saves them directly and test questions cite them (amends 0011: `material:` links and Mermaid) | Accepted |
 | [0013](0013-chatgpt-learning-maps-are-active-at-once.md) | ChatGPT's learning maps are active at once, with no Draft to accept; a map can be replaced until the user starts it (amends 0009) | Accepted |
+| [0014](0014-run-production-postgres-on-the-mac-with-an-off-site-copy.md) | Production's Postgres runs on the Mac beside the app; Neon keeps an hourly off-site copy (replaces 0001's hosted production database) | Accepted |

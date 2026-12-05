@@ -23,7 +23,8 @@ Each machine has a folder in `deploy/` (ADR 0001) whose app and infra files
 `deploy/compose.infra.base.yaml`; the git-ignored `.machine` names which one a
 checkout uses. `local` runs the `dev` image stage (live-reload dev servers)
 with its own Postgres; `compute-m5pro-48gb` is production, running the `prod`
-stage (built images, nginx-served frontend) against the hosted database, from
+stage (built images, nginx-served frontend) with its own Postgres, copied
+hourly to Neon by `db-backup` (ADR 0014; `docs/production-database.md`), from
 its own checkout at a release tag (ADR 0002).
 
 ```
