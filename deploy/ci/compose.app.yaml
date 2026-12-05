@@ -1,0 +1,59 @@
+# CI's runner (ADR 0015), and anyone who wants the prod images on a laptop:
+# the app services from the `prod` stage, nothing mounted: what the compute
+# machine builds and runs, and what `make scan` scans. No tunnel-client: CI
+# has no tunnel to serve, and it is OpenAI's release, not our code.
+#
+# Names end in `-ci`, and the images are tagged `:ci`, not `:prod`, so a clone
+# set to `ci` runs beside a `local` one, and beside the deployed stack, on the
+# same host without replacing the images production starts from. Nothing is
+# published: start-app waits on the healthchecks inside the network.
+
+name: productivity-system-app-ci
+
+networks:
+  default:
+    name: productivity_system_net_ci
+    external: true
+
+# The same ceilings as `local`.
+services:
+  migrate:
+    extends: {file: ../compose.app.base.yaml, service: migrate}
+    build: {target: prod}
+    image: productivity-system-backend:ci
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  backend:
+    extends: {file: ../compose.app.base.yaml, service: backend}
+    build: {target: prod}
+    image: productivity-system-backend:ci
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.0
+
+  frontend:
+    extends: {file: ../compose.app.base.yaml, service: frontend}
+    build: {target: prod}
+    image: productivity-system-frontend:ci
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  # Behind a profile, as on local: it needs an API token CI does not have, so
+  # `up` never starts it, but build-app still builds its prod image and the
+  # scan reads it.
+  mcp-server:
+    extends: {file: ../compose.app.base.yaml, service: mcp-server}
+    profiles: ["chatgpt"]
+    build: {target: prod}
+    image: productivity-system-mcp-server:ci
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5

@@ -33,7 +33,7 @@ x-backend: &backend
 
 services:
   # One-off: applies pending Alembic migrations, then exits. Behind a profile
-  # so `up` never starts it; `make migrate` runs it, and `make start-app` runs
+  # so `up` never starts it; `make migrate-up` runs it, and `make start-app` runs
   # it first, so the backend never serves a stale schema.
   migrate:
     <<: *backend

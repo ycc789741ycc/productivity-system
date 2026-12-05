@@ -15,5 +15,4 @@ build/
 !.env.example
 .git/
 .gitignore
-tests/
 README.md

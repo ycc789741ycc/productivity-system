@@ -7,6 +7,8 @@
 #   deps   node_modules from the lockfile, shared by both
 #   dev    the Vite dev server; the source is bind-mounted at /app by
 #          deploy/local/, and an anonymous volume keeps the image's node_modules
+#   test   the source and tests baked in, for make's test targets and gates
+#          (ADR 0016)
 #   build  the `vite build` bundle
 #   prod   nginx serving the bundle and reverse-proxying /api (nginx.conf)
 
@@ -24,6 +26,13 @@ FROM deps AS dev
 EXPOSE 5173
 
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+# --- test --------------------------------------------------------------------
+# The dev dependencies with the source and tests baked in: what `make
+# test-unit`, `lint` and `typecheck` run, with nothing mounted (ADR 0016).
+FROM deps AS test
+
+COPY . .
 
 # --- build -------------------------------------------------------------------
 FROM deps AS build

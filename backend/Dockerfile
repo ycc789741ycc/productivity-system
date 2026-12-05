@@ -8,6 +8,8 @@
 #   dev    every dependency, dev ones included; the source is bind-mounted at
 #          /app/src by deploy/local/ and found through PYTHONPATH, so uvicorn
 #          --reload picks up a save without a rebuild
+#   test   every dependency with the source and tests baked in, for make's
+#          test targets and gates (ADR 0016)
 #   build  production dependencies and the project, baked in
 #   prod   a slim runtime with build's virtualenv, run as a non-root user
 
@@ -45,6 +47,29 @@ EXPOSE 8000
 # Migrations run in the one-off `migrate` service before this container
 # starts (deploy/compose.app.base.yaml). Keep the CMD focused on serving.
 CMD ["uvicorn", "productivity_system.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
+
+# --- test --------------------------------------------------------------------
+# Every dependency, dev ones included, with the source, migrations and tests
+# baked in: what `make test-*`, `lint` and `typecheck` run, with nothing
+# mounted, so they check the code as built rather than the working tree as it
+# happens to be (ADR 0016).
+FROM deps AS test
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project
+
+COPY src ./src
+COPY alembic ./alembic
+COPY alembic.ini ./
+COPY tests ./tests
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 # --- build -------------------------------------------------------------------
 FROM deps AS build

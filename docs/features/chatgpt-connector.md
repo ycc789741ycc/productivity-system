@@ -212,7 +212,7 @@ never answers your real one.
 
 ## Operations
 
-- **Audit trail:** `make logs` and look for `"logger": "productivity_system_mcp.audit"`
+- **Audit trail:** `make logs SERVICE=mcp-server` and look for `"logger": "productivity_system_mcp.audit"`
   lines; one per tool call, with `trace_id`, which the backend also receives
   as `X-Request-Id`.
 - **Rotate the API token:** create a new one in Settings, put it in `.env`,
