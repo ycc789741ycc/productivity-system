@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { formatDay, formatScore, getAttemptLine } from "./format";
-import { useAcceptGoal, useDeleteGoal, useGoal } from "./queries";
+import { useDeleteGoal, useGoal } from "./queries";
 import { SkillPanel } from "./SkillPanel";
 import { SkillTree } from "./SkillTree";
 import type { Goal, Skill } from "./types";
@@ -62,58 +62,42 @@ function ResultsTable({ goal, onOpen }: { goal: Goal; onOpen: (id: string) => vo
   );
 }
 
-function DraftBanner({ goal }: { goal: Goal }) {
+/** Deletes the goal with its tests, attempts and the reading written for it. */
+function DeleteGoal({ goal }: { goal: Goal }) {
   const navigate = useNavigate();
-  const accept = useAcceptGoal();
   const remove = useDeleteGoal();
-  const [isConfirmingDelete, setConfirmingDelete] = useState(false);
-  const error = accept.error ?? remove.error;
+  const [isConfirming, setConfirming] = useState(false);
 
   return (
-    <div className="card learning-draft" role="region" aria-label="Draft map">
-      <div>
-        <strong>Draft from ChatGPT</strong>
-        <p className="muted">
-          Review the skills and their order. To change them, ask ChatGPT to revise the map. Accept
-          it to start learning.
+    <div className="goal-delete">
+      {isConfirming ? (
+        <>
+          <span>
+            Delete “{goal.title}” with its {goal.skill_count} skills, tests and attempts? Reading
+            written for this goal goes too, unless it is used elsewhere.
+          </span>
+          <button
+            type="button"
+            className="danger-solid"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(goal.id, { onSuccess: () => navigate("/learn") })}
+          >
+            {remove.isPending ? "Deleting…" : "Delete goal"}
+          </button>
+          <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button type="button" className="ghost" onClick={() => setConfirming(true)}>
+          Delete goal
+        </button>
+      )}
+      {remove.error ? (
+        <p className="error" role="alert">
+          {remove.error.detail ?? "Could not delete the goal."}
         </p>
-        {error ? (
-          <p className="error" role="alert">
-            {error.detail ?? "Something went wrong."}
-          </p>
-        ) : null}
-      </div>
-      <div className="learning-draft-actions">
-        {isConfirmingDelete ? (
-          <>
-            <span>Delete this goal?</span>
-            <button
-              type="button"
-              className="danger-solid"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(goal.id, { onSuccess: () => navigate("/learn") })}
-            >
-              Delete
-            </button>
-            <button type="button" className="secondary" onClick={() => setConfirmingDelete(false)}>
-              Cancel
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="secondary" onClick={() => setConfirmingDelete(true)}>
-              Delete
-            </button>
-            <button
-              type="button"
-              disabled={accept.isPending}
-              onClick={() => accept.mutate(goal.id)}
-            >
-              Accept map
-            </button>
-          </>
-        )}
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -122,7 +106,9 @@ export function GoalPage() {
   const { id } = useParams<{ id: string }>();
   const goal = useGoal(id);
   const [view, setView] = useState<View>("tree");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A material's "Reading for" link opens the map on that skill.
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("skill"));
   const location = useLocation();
   const [notice, setNotice] = useState<string | null>(
     () => (location.state as { notice?: string } | null)?.notice ?? null,
@@ -185,7 +171,7 @@ export function GoalPage() {
           </button>
         </div>
       ) : null}
-      {data.status === "Draft" ? <DraftBanner goal={data} /> : null}
+      <DeleteGoal goal={data} />
       {data.description ? <p className="muted goal-description">{data.description}</p> : null}
 
       <div className="segmented" role="group" aria-label="View">
@@ -209,8 +195,8 @@ export function GoalPage() {
               key={selected.id}
               skill={selected}
               skillsById={skillsById}
-              isDraft={data.status === "Draft"}
               onSelect={setSelectedId}
+              onDeleted={() => setSelectedId(null)}
             />
           ) : null}
         </div>

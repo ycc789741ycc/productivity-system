@@ -1,6 +1,6 @@
 # 0009. ChatGPT plans learning maps and may grade open answers by rubric ticks; the user accepts, takes every test and has the last word on scores
 
-**Status:** Accepted — 2026-11-22.
+**Status:** Accepted; its Draft stage amended by ADR 0013 (maps are active at once) — 2026-11-22.
 
 ## Context
 

@@ -1,11 +1,11 @@
-"""The learning-map tools ChatGPT sees (ADR 0009).
+"""The learning-map tools ChatGPT sees (ADRs 0009, 0013).
 
 ChatGPT plans: it turns a goal the user discussed into a map of skills with
-prerequisites and a short test per skill, saved as a Draft the user accepts
-in the web app. It may also grade: it reads the queue of open answers the
+prerequisites and a short test per skill, ready to learn at once in the web
+app. It may also grade: it reads the queue of open answers the
 user asked it to grade and scores each by ticking its rubric.
 
-It never acts as the learner. Accepting a map, taking a test and confirming
+It never acts as the learner. Taking a test, deleting a skill or goal, and confirming
 or overriding a score happen only in the web app; the backend refuses a
 token on those routes.
 
@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from productivity_system_mcp.audit import ToolCallAudit
 from productivity_system_mcp.backend_client import BackendClient, BackendRejectedError
+from productivity_system_mcp.knowledge_tools import SourceInput
 from productivity_system_mcp.ticket_tools import (
     RETRY_READ,
     execute_call,
@@ -34,27 +35,31 @@ from productivity_system_mcp.ticket_tools import (
 
 MAX_SKILLS = 50
 MAX_QUESTIONS = 10
+MAX_SKILL_MATERIALS = 10
 ShortText = Annotated[str, Field(min_length=1, max_length=300)]
 
 LEARNING_INSTRUCTIONS = """\
-Learning maps: when the user wants to learn something, first discuss the \
-goal: what they already know, how much time they have, how they like to \
-learn. Then propose a map of skills (usually 4 to 15), each with \
-prerequisites ("requires", by key) so the map reads from basics to advanced, \
-and a short test per skill: two to five Choice questions plus one Open \
-question whose rubric lists what a good answer covers, one point per item \
-(two to four items). Show the user the map and get their go-ahead, then call \
-create_learning_map. It is saved as a Draft; tell the user to review and \
-accept it in the web app under Learn > Goals. Use revise_learning_map to \
-change a Draft, and replace_skill_questions to write a fresh test for a \
-skill (for example after a failed attempt).
+Learning maps: when the user wants to learn something, first discuss the goal: \
+what they already know, how much time they have, how they like to learn. \
+Then propose a map of skills (usually 4 to 15), each with prerequisites \
+("requires", by key) so the map reads from basics to advanced, and a short \
+test per skill: two to five Choice questions plus one Open question whose \
+rubric lists what a good answer covers, one point per item (two to four \
+items). Every skill needs at least one material to read before its test (see \
+Reading materials), and each question should cite the material and section \
+it draws on. Show the user the map and get their go-ahead, then call \
+create_learning_map. It is ready to learn at once in the web app under Learn \
+> Goals; nobody needs to accept it. Until the user takes a test in it, \
+revise_learning_map replaces the whole map; after that, use \
+replace_skill_questions to write a fresh test for one skill (for example \
+after a failed attempt), and the user changes the map itself (deleting \
+skills) in the app.
 
 Grading: the user may ask you to evaluate their pending Learn answers. Call \
 list_pending_evaluations, then for each answer call submit_evaluation with \
 one tick per rubric item, true only when the answer clearly covers it, and \
 short feedback naming what is missing. The score is the number of ticks; the \
-user can confirm or override it in the app. Never take tests or accept maps \
-for the user.
+user can confirm or override it in the app. Never take tests for the user.
 """
 
 RETRY_CREATE_MAP = (
@@ -74,6 +79,53 @@ AnswerId = Annotated[
 ]
 
 
+class CitationInput(BaseModel):
+    """The material a question draws on, so a failed attempt can point the
+    user at what to review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    material: Annotated[
+        int,
+        Field(
+            ge=0,
+            lt=MAX_SKILL_MATERIALS,
+            description="Which of the skill's materials, counted from 0 in its list.",
+        ),
+    ]
+    section: (
+        Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=200,
+                description="A section of it: the slug or the words of its ## heading.",
+            ),
+        ]
+        | None
+    ) = None
+
+
+class SkillMaterialInput(BaseModel):
+    """Either material_id (an existing material, from search_materials) or a new
+    material written out: title, Markdown body, sources and tags."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    material_id: uuid.UUID | None = None
+    title: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    body: (
+        Annotated[
+            str, Field(max_length=100_000, description="Markdown, organised under ## headings.")
+        ]
+        | None
+    ) = None
+    sources: Annotated[list[SourceInput], Field(max_length=20)] = Field(default_factory=list)
+    tags: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=50)]], Field(max_length=20)
+    ] = Field(default_factory=list)
+
+
 class QuestionInput(BaseModel):
     """A Choice question has options and correct_option_index; an Open question
     has a rubric (one point per item)."""
@@ -85,6 +137,7 @@ class QuestionInput(BaseModel):
     options: Annotated[list[ShortText], Field(min_length=2, max_length=6)] | None = None
     correct_option_index: Annotated[int, Field(ge=0)] | None = None
     rubric: Annotated[list[ShortText], Field(min_length=1, max_length=6)] | None = None
+    citation: CitationInput | None = None
 
 
 class SkillInput(BaseModel):
@@ -104,6 +157,17 @@ class SkillInput(BaseModel):
         list[str], Field(max_length=10, description="Keys of the skills to learn first.")
     ] = Field(default_factory=list)
     questions: Annotated[list[QuestionInput], Field(min_length=1, max_length=MAX_QUESTIONS)]
+    materials: Annotated[
+        list[SkillMaterialInput],
+        Field(
+            min_length=1,
+            max_length=MAX_SKILL_MATERIALS,
+            description=(
+                "What to read before the test, in order; at least one. Reuse the user's "
+                "materials by material_id where they fit."
+            ),
+        ),
+    ]
 
 
 class MapReceipt(BaseModel):
@@ -122,7 +186,9 @@ class EvaluationReceipt(BaseModel):
 
 
 def _dump(items: list[SkillInput] | list[QuestionInput]) -> list[dict[str, Any]]:
-    return [item.model_dump(mode="json", exclude_none=True) for item in items]
+    return [
+        item.model_dump(mode="json", exclude_none=True, exclude_defaults=True) for item in items
+    ]
 
 
 def _get_map_receipt(goal: dict[str, Any], next_step: str) -> MapReceipt:
@@ -204,9 +270,9 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
         skills: Annotated[list[SkillInput], Field(min_length=1, max_length=MAX_SKILLS)],
         description: Annotated[str, Field(max_length=5000)] | None = None,
     ) -> MapReceipt:
-        """Save a new learning goal with its map of skills and tests, as a Draft
-        the user reviews and accepts in the web app. Only call after the user
-        agreed to the map you showed them."""
+        """Save a new learning goal with its map of skills and tests. It is ready
+        to learn at once in the web app. Only call after the user agreed to the
+        map you showed them."""
         payload: dict[str, Any] = {"title": title, "skills": _dump(skills)}
         if description is not None:
             payload["description"] = description
@@ -216,7 +282,7 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.item_count = len(skills)
             return _get_map_receipt(
                 goal,
-                "Ask the user to review and accept the map in the web app, under Learn > Goals.",
+                "The map is ready to learn in the web app, under Learn > Goals.",
             )
 
         return await _execute_learning_call(
@@ -225,21 +291,22 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
 
     @server.tool(
         name="revise_learning_map",
-        title="Revise a draft learning map",
-        annotations=get_annotations("Revise a draft learning map", is_read_only=False),
+        title="Revise a learning map",
+        annotations=get_annotations("Revise a learning map", is_read_only=False),
     )
     async def revise_learning_map(
         goal_id: GoalId,
         skills: Annotated[list[SkillInput], Field(min_length=1, max_length=MAX_SKILLS)],
     ) -> MapReceipt:
-        """Replace a Draft goal's whole map. Refused once the user accepted it."""
+        """Replace a goal's whole map. Refused once the user has taken a test in
+        it: then write a new test for one skill with replace_skill_questions."""
 
         async def call(audit: ToolCallAudit) -> MapReceipt:
             goal = await backend.update_learning_map(
                 str(goal_id), _dump(skills), request_id=audit.trace_id
             )
             audit.item_count = len(skills)
-            return _get_map_receipt(goal, "Ask the user to review the revised map in the web app.")
+            return _get_map_receipt(goal, "The revised map is ready in the web app.")
 
         return await _execute_learning_call(
             "revise_learning_map",

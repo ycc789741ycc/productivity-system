@@ -100,6 +100,7 @@ export function makeTest(overrides: Partial<SkillTest> = {}): SkillTest {
         prompt: "Which status code fits “not found”?",
         options: ["401", "404", "500"],
         rubric: null,
+        citation: null,
       },
       {
         id: "q2",
@@ -107,6 +108,7 @@ export function makeTest(overrides: Partial<SkillTest> = {}): SkillTest {
         prompt: "Where should a session id live?",
         options: ["localStorage", "HttpOnly cookie"],
         rubric: null,
+        citation: null,
       },
       {
         id: "q3",
@@ -114,6 +116,7 @@ export function makeTest(overrides: Partial<SkillTest> = {}): SkillTest {
         prompt: "Design the ticket endpoints.",
         options: null,
         rubric: ["Resources", "Auth", "Ownership", "Errors"],
+        citation: null,
       },
     ],
     ...overrides,
@@ -140,6 +143,7 @@ export function makeAnswer(overrides: Partial<Answer> = {}): Answer {
     feedback: null,
     override_reason: null,
     confirmed_at: null,
+    citation: null,
     ...overrides,
   };
 }

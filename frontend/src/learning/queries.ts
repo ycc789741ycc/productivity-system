@@ -3,12 +3,12 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiError } from "../api/client";
 import {
-  acceptGoal,
   confirmEvaluation,
   createAttempt,
   createOverride,
   createSelfEvaluation,
   deleteGoal,
+  deleteSkill,
   getGoal,
   getSkillTest,
   listAttempts,
@@ -78,14 +78,23 @@ export function useEvaluations(options?: {
   });
 }
 
-export function useAcceptGoal() {
-  const invalidate = useInvalidateLearning();
-  return useMutation<Goal, ApiError, string>({ mutationFn: acceptGoal, onSuccess: invalidate });
-}
-
 export function useDeleteGoal() {
   const invalidate = useInvalidateLearning();
   return useMutation<void, ApiError, string>({ mutationFn: deleteGoal, onSuccess: invalidate });
+}
+
+export function useDeleteSkill() {
+  const qc = useQueryClient();
+  return useMutation<Goal, ApiError, string>({
+    mutationFn: deleteSkill,
+    onSuccess: async () => {
+      // The skill's reading links go too, so material counts change.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: LEARNING_KEY }),
+        qc.invalidateQueries({ queryKey: ["knowledge"] }),
+      ]);
+    },
+  });
 }
 
 export function useCreateAttempt(skillId: string) {

@@ -10,8 +10,8 @@
   first score never drops the others from the queue unscored.
 - A skill's status comes from its latest attempt: Passed means Completed and
   awaiting evaluation means Awaiting. Otherwise it is Available when every
-  prerequisite is Completed, else Locked. A goal still in Draft has every
-  skill Locked.
+  prerequisite is Completed, else Locked. A goal in Draft (none since ADR
+  0013) has every skill Locked.
 """
 
 from __future__ import annotations

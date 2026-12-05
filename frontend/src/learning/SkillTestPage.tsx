@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { CitationLink } from "../knowledge";
 import { useCreateAttempt, useSkillTest } from "./queries";
 import type { Grader, SkillTest } from "./types";
 
@@ -57,6 +58,9 @@ function TestForm({ test }: { test: SkillTest }) {
                 : `open-ended · ${question.rubric?.length ?? 0} points`}
             </span>
             <span className="skill-question-prompt">{question.prompt}</span>
+            {question.citation ? (
+              <CitationLink citation={question.citation} prefix="Draws on" />
+            ) : null}
           </legend>
           {question.kind === "Choice" ? (
             <div className="skill-options">

@@ -2,9 +2,10 @@
 
 Rules beyond scoring.py:
 
-- ChatGPT creates a goal with its whole map in one call, as a Draft. The
-  map can be replaced only while the goal is a Draft; accepting it is the
-  user's act and makes its starting skills available.
+- ChatGPT creates a goal with its whole map in one call, Active at once: its
+  starting skills are available straight away (ADR 0013; ADR 0009 had a
+  Draft the user accepted). The whole map can be replaced until the user
+  makes the first attempt on any of its skills, so no attempt is ever lost.
 - A test is taken on an Available skill, or retaken on a Completed one,
   never while an attempt awaits evaluation. Every question is answered once.
 - An open answer is scored by ticking its rubric, by whoever the attempt
@@ -22,10 +23,20 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from productivity_system.knowledge.library import (
+    KnowledgeNotFoundError,
+    create_skill_materials,
+    delete_materials_created_for_goal,
+    list_skill_materials,
+)
+from productivity_system.knowledge.models import Material, MaterialOrigin
+from productivity_system.knowledge.schemas import CitationRead
+from productivity_system.knowledge.sections import CitationError, get_citation
 from productivity_system.learning.models import (
     GoalStatus,
     Grader,
@@ -73,6 +84,11 @@ class LearningConflictError(ValueError):
 
 class InvalidAnswersError(ValueError):
     """Submitted answers don't match the skill's questions."""
+
+
+class InvalidMapError(ValueError):
+    """A map or test names a material that isn't the user's, or cites a
+    section its material doesn't have (ADR 0012)."""
 
 
 @dataclass
@@ -285,10 +301,21 @@ async def get_skill_test(
         status=facts.statuses[skill.id],
         max_points=sum(get_question_points(q) for q in questions),
         questions=[
-            QuestionRead(id=q.id, kind=q.kind, prompt=q.prompt, options=q.options, rubric=q.rubric)
+            QuestionRead(
+                id=q.id,
+                kind=q.kind,
+                prompt=q.prompt,
+                options=q.options,
+                rubric=q.rubric,
+                citation=_get_citation_read(q.citation),
+            )
             for q in questions
         ],
     )
+
+
+def _get_citation_read(citation: dict[str, Any] | None) -> CitationRead | None:
+    return CitationRead.model_validate(citation) if citation else None
 
 
 def _get_answer_read(answer: SkillAnswer) -> AnswerRead:
@@ -303,6 +330,7 @@ def _get_answer_read(answer: SkillAnswer) -> AnswerRead:
         chosen_option_index=answer.chosen_option_index,
         text=answer.text,
         rubric=answer.rubric,
+        citation=_get_citation_read(answer.citation),
         rubric_ticks=answer.rubric_ticks,
         points=score.points,
         max_points=score.max_points,
@@ -413,8 +441,25 @@ async def list_evaluations(
 # Writes ------------------------------------------------------------------
 
 
+def _get_question_citation(
+    question: QuestionInput, materials: Sequence[Material]
+) -> dict[str, Any] | None:
+    if question.citation is None:
+        return None
+    if question.citation.material >= len(materials):
+        raise InvalidMapError(
+            f"A question cites material {question.citation.material}, but this skill has "
+            f"{len(materials)} materials (counted from 0)"
+        )
+    material = materials[question.citation.material]
+    try:
+        return get_citation(material.id, material.title, material.body, question.citation.section)
+    except CitationError as exc:
+        raise InvalidMapError(str(exc)) from exc
+
+
 def _create_questions(
-    skill_id: uuid.UUID, questions: Sequence[QuestionInput]
+    skill_id: uuid.UUID, questions: Sequence[QuestionInput], materials: Sequence[Material]
 ) -> list[SkillQuestion]:
     return [
         SkillQuestion(
@@ -425,12 +470,15 @@ def _create_questions(
             options=q.options,
             correct_option_index=q.correct_option_index,
             rubric=q.rubric,
+            citation=_get_question_citation(q, materials),
         )
         for index, q in enumerate(questions)
     ]
 
 
-async def _create_map(db: AsyncSession, goal: LearningGoal, skills: Sequence[SkillInput]) -> None:
+async def _create_map(
+    db: AsyncSession, goal: LearningGoal, skills: Sequence[SkillInput], origin: MaterialOrigin
+) -> None:
     by_key = {s.key: s for s in skills}
     ordered = get_topological_order({s.key: s.requires for s in skills})
     ids: dict[str, uuid.UUID] = {}
@@ -454,50 +502,83 @@ async def _create_map(db: AsyncSession, goal: LearningGoal, skills: Sequence[Ski
                     learning_skill_id=ids[key], prerequisite_learning_skill_id=ids[required]
                 )
             )
-        db.add_all(_create_questions(ids[key], source.questions))
+        try:
+            materials = await create_skill_materials(
+                db, goal.owner_id, ids[key], goal.id, source.materials, origin
+            )
+        except KnowledgeNotFoundError as exc:
+            raise InvalidMapError(str(exc)) from exc
+        db.add_all(_create_questions(ids[key], source.questions, materials))
     await db.flush()
 
 
-async def create_goal(db: AsyncSession, owner_id: uuid.UUID, payload: GoalCreate) -> LearningGoal:
+async def create_goal(
+    db: AsyncSession, owner_id: uuid.UUID, payload: GoalCreate, origin: MaterialOrigin
+) -> LearningGoal:
     goal = LearningGoal(
         id=uuid.uuid4(),
         owner_id=owner_id,
         title=payload.title,
         description=payload.description,
-        status=GoalStatus.DRAFT,
+        status=GoalStatus.ACTIVE,
+        accepted_at=_now(),
     )
     db.add(goal)
     await db.flush()
-    await _create_map(db, goal, payload.skills)
+    await _create_map(db, goal, payload.skills, origin)
     await db.refresh(goal)
     return goal
 
 
 async def update_goal_map(
-    db: AsyncSession, goal: LearningGoal, payload: MapReplace
+    db: AsyncSession, goal: LearningGoal, payload: MapReplace, origin: MaterialOrigin
 ) -> LearningGoal:
-    if goal.status is not GoalStatus.DRAFT:
-        raise LearningConflictError("Only a Draft goal's map can be replaced")
+    started = await db.scalar(
+        select(SkillAttempt.id)
+        .join(LearningSkill, LearningSkill.id == SkillAttempt.learning_skill_id)
+        .where(LearningSkill.learning_goal_id == goal.id)
+        .limit(1)
+    )
+    if started is not None:
+        raise LearningConflictError(
+            "The user has started this map, so it can't be replaced: write a new test for "
+            "one skill with replace_skill_questions, or ask the user to change the map in the app"
+        )
+    # Materials stay in the library; only the old skills' links go.
     await db.execute(delete(LearningSkill).where(LearningSkill.learning_goal_id == goal.id))
-    await _create_map(db, goal, payload.skills)
+    await _create_map(db, goal, payload.skills, origin)
     goal.updated_at = _now()
     await db.flush()
     await db.refresh(goal)
     return goal
 
 
-async def update_goal_accepted(db: AsyncSession, goal: LearningGoal) -> LearningGoal:
-    if goal.status is not GoalStatus.DRAFT:
-        raise LearningConflictError("This goal is already accepted")
-    goal.status = GoalStatus.ACTIVE
-    goal.accepted_at = _now()
-    await db.flush()
-    await db.refresh(goal)
-    return goal
-
-
 async def delete_goal(db: AsyncSession, goal: LearningGoal) -> None:
+    """Deletes the goal with its skills and attempts, and the materials its map
+    created that nothing outside the goal uses (ADR 0012)."""
+    await delete_materials_created_for_goal(db, goal.id)
     await db.delete(goal)
+    await db.flush()
+
+
+async def delete_skill(db: AsyncSession, skill: LearningSkill, goal: LearningGoal) -> None:
+    """Removes one skill from a map.
+
+    Its questions, attempts, prerequisite edges and reading links go with it
+    (FK cascades); its materials stay in the library. A skill that required it
+    loses that prerequisite, so it may unlock. The rest keep their order."""
+    stmt = (
+        select(LearningSkill)
+        .where(LearningSkill.learning_goal_id == goal.id)
+        .order_by(LearningSkill.position)
+    )
+    skills = list((await db.execute(stmt)).scalars())
+    if len(skills) <= 1:
+        raise LearningConflictError("A goal needs at least one skill; delete the goal instead")
+    await db.delete(skill)
+    await db.flush()
+    for position, remaining in enumerate(s for s in skills if s.id != skill.id):
+        remaining.position = position
     await db.flush()
 
 
@@ -519,8 +600,11 @@ async def update_skill_questions(
     latest = await _get_latest_attempt(db, skill.id)
     if latest is not None and latest.status is AttemptStatus.AWAITING:
         raise LearningConflictError("An attempt at this skill is still awaiting evaluation")
+    # Citations point into the skill's reading list as it stands now.
+    materials = await list_skill_materials(db, skill.id)
+    replacement = _create_questions(skill.id, questions, materials)
     await db.execute(delete(SkillQuestion).where(SkillQuestion.learning_skill_id == skill.id))
-    db.add_all(_create_questions(skill.id, questions))
+    db.add_all(replacement)
     await db.flush()
 
 
@@ -589,6 +673,7 @@ async def create_attempt(
                 options=question.options,
                 correct_option_index=question.correct_option_index,
                 rubric=question.rubric,
+                citation=question.citation,
                 chosen_option_index=(
                     source.chosen_option_index if question.kind is QuestionKind.CHOICE else None
                 ),

@@ -31,6 +31,9 @@ def _choice(prompt: str, correct: int = 1) -> dict[str, Any]:
     }
 
 
+# Every skill in a map needs something to read (ADR 0012).
+READING = [{"title": "Notes", "body": "## Basics\nThe basics."}]
+
 OPEN = {"kind": "Open", "prompt": "Explain it.", "rubric": ["One", "Two", "Three", "Four"]}
 
 
@@ -45,10 +48,28 @@ def _map() -> dict[str, Any]:
                 "title": "Distributed Systems",
                 "requires": ["backend", "db"],
                 "questions": test,
+                "materials": READING,
             },
-            {"key": "programming", "title": "Programming", "questions": [_choice("Only")]},
-            {"key": "backend", "title": "Backend", "requires": ["programming"], "questions": test},
-            {"key": "db", "title": "Databases", "requires": ["programming"], "questions": test},
+            {
+                "key": "programming",
+                "title": "Programming",
+                "questions": [_choice("Only")],
+                "materials": READING,
+            },
+            {
+                "key": "backend",
+                "title": "Backend",
+                "requires": ["programming"],
+                "questions": test,
+                "materials": READING,
+            },
+            {
+                "key": "db",
+                "title": "Databases",
+                "requires": ["programming"],
+                "questions": test,
+                "materials": READING,
+            },
         ],
     }
 
@@ -90,16 +111,15 @@ async def _attempt(
 
 
 async def _accepted(client: AsyncClient) -> dict[str, Any]:
-    goal = await _create_goal(client)
-    resp = await client.post(f"{API}/learning-goals/{goal['id']}/accept")
-    assert resp.status_code == 200, resp.text
-    return dict(resp.json())
+    """A map ready to learn: ChatGPT's maps are Active at once (ADR 0013)."""
+    return await _create_goal(client)
 
 
-async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClient) -> None:
+async def test_chatgpt_creates_a_map_ready_to_learn(authed_client: AsyncClient) -> None:
     goal = await _create_goal(authed_client)
 
-    assert goal["status"] == "Draft"
+    assert goal["status"] == "Active"
+    assert goal["accepted_at"] is not None
     skills = _skills(goal)
     # Stored in dependency order, whatever order ChatGPT sent.
     assert [s["title"] for s in goal["skills"]][0] == "Programming"
@@ -107,11 +127,9 @@ async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClie
         skills["Backend"]["id"],
         skills["Databases"]["id"],
     }
-    assert {s["status"] for s in goal["skills"]} == {"Locked"}
     assert skills["Backend"]["max_points"] == 6
 
-    accepted = (await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")).json()
-    statuses = {s["title"]: s["status"] for s in accepted["skills"]}
+    statuses = {s["title"]: s["status"] for s in goal["skills"]}
     assert statuses == {
         "Programming": "Available",
         "Backend": "Locked",
@@ -123,17 +141,31 @@ async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClie
     assert listed[0]["available_count"] == 1
 
 
-async def test_map_is_replaceable_only_while_draft(authed_client: AsyncClient) -> None:
+async def test_map_is_replaceable_until_the_user_starts_it(authed_client: AsyncClient) -> None:
     goal = await _create_goal(authed_client)
-    smaller = {"skills": [{"key": "only", "title": "Only skill", "questions": [_choice("Q")]}]}
+    smaller = {
+        "skills": [
+            {
+                "key": "only",
+                "title": "Only skill",
+                "questions": [_choice("Q")],
+                "materials": READING,
+            }
+        ]
+    }
 
     replaced = await authed_client.put(f"{API}/learning-goals/{goal['id']}/map", json=smaller)
     assert replaced.status_code == 200
     assert [s["title"] for s in replaced.json()["skills"]] == ["Only skill"]
 
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
+    await _attempt(authed_client, replaced.json()["skills"][0]["id"])
     again = await authed_client.put(f"{API}/learning-goals/{goal['id']}/map", json=smaller)
     assert again.status_code == 409
+    assert "replace_skill_questions" in again.json()["detail"]
+    assert (await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")).status_code in (
+        404,
+        405,
+    )
 
 
 async def test_cyclic_map_is_rejected(authed_client: AsyncClient) -> None:
@@ -382,12 +414,9 @@ async def test_token_cannot_act_as_the_learner(authed_client: AsyncClient) -> No
     chatgpt = _fresh(authed_client)
     headers = await _token(authed_client, ALL_LEARN)
 
-    accept = await chatgpt.post(f"{API}/learning-goals/{goal['id']}/accept", headers=headers)
-    assert accept.status_code == 401
     deleted = await chatgpt.delete(f"{API}/learning-goals/{goal['id']}", headers=headers)
     assert deleted.status_code == 401
 
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
     programming = _skills(goal)["Programming"]["id"]
     attempt = await chatgpt.post(
         f"{API}/learning-skills/{programming}/attempts",
@@ -439,12 +468,13 @@ async def test_low_first_score_keeps_the_other_answers_queued(authed_client: Asy
     open_q = {"kind": "Open", "prompt": "Explain.", "rubric": ["One", "Two", "Three", "Four"]}
     body = {
         "title": "Two open questions",
-        "skills": [{"key": "only", "title": "Only", "questions": [open_q, open_q]}],
+        "skills": [
+            {"key": "only", "title": "Only", "questions": [open_q, open_q], "materials": READING}
+        ],
     }
     chatgpt = _fresh(authed_client)
     headers = await _token(authed_client, ALL_LEARN)
     goal = (await chatgpt.post(f"{API}/learning-goals", json=body, headers=headers)).json()
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
     attempt = await _attempt(authed_client, goal["skills"][0]["id"], grader="ChatGPT")
     assert attempt["status"] == "Awaiting evaluation"
 
@@ -474,3 +504,37 @@ async def test_low_first_score_keeps_the_other_answers_queued(authed_client: Asy
     assert last.status_code == 200, last.text
     assert last.json()["status"] == "Failed"
     assert last.json()["points"] == 4
+
+
+async def test_owner_deletes_a_skill_and_its_dependents_lose_the_prerequisite(
+    authed_client: AsyncClient,
+) -> None:
+    goal = await _create_goal(authed_client)
+    skills = _skills(goal)
+    chatgpt = _fresh(authed_client)
+    headers = await _token(authed_client, ALL_LEARN)
+    path = f"{API}/learning-skills/{skills['Backend']['id']}"
+
+    assert (await chatgpt.delete(path, headers=headers)).status_code == 401
+    resp = await authed_client.delete(path)
+
+    assert resp.status_code == 200, resp.text
+    after = {s["title"]: s for s in resp.json()["skills"]}
+    assert set(after) == {"Programming", "Databases", "Distributed Systems"}
+    assert sorted(s["position"] for s in after.values()) == [0, 1, 2]
+    assert after["Distributed Systems"]["prerequisite_ids"] == [skills["Databases"]["id"]]
+    # Its materials stay in the library.
+    assert (await authed_client.get(f"{API}/materials")).json()["total"] == 4
+    assert (await authed_client.get(f"{path}/test")).status_code == 404
+
+
+async def test_the_last_skill_cannot_be_deleted(authed_client: AsyncClient) -> None:
+    goal = await _create_goal(authed_client)
+    ids = [s["id"] for s in goal["skills"]]
+    for skill_id in ids[:-1]:
+        assert (await authed_client.delete(f"{API}/learning-skills/{skill_id}")).status_code == 200
+
+    last = await authed_client.delete(f"{API}/learning-skills/{ids[-1]}")
+
+    assert last.status_code == 409
+    assert "delete the goal" in last.json()["detail"]

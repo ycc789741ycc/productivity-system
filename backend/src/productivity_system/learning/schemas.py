@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from productivity_system.knowledge.schemas import CitationRead, SkillMaterialInput
 from productivity_system.learning.models import GoalStatus, Grader, QuestionKind
 from productivity_system.learning.scoring import (
     AttemptStatus,
@@ -22,9 +23,20 @@ MAX_QUESTIONS = 10
 MIN_OPTIONS = 2
 MAX_OPTIONS = 6
 MAX_RUBRIC_ITEMS = 6
+MAX_SKILL_MATERIALS = 10
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 SkillKey = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+class CitationInput(BaseModel):
+    """What a question draws on: one of its skill's materials, by its place
+    in the skill's reading list (0 = first), and optionally a section of it,
+    by slug or heading words (ADR 0012)."""
+
+    model_config = ConfigDict(extra="forbid")
+    material: int = Field(ge=0, lt=MAX_SKILL_MATERIALS)
+    section: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class QuestionInput(BaseModel):
@@ -36,6 +48,7 @@ class QuestionInput(BaseModel):
     )
     correct_option_index: int | None = Field(default=None, ge=0)
     rubric: list[ShortText] | None = Field(default=None, min_length=1, max_length=MAX_RUBRIC_ITEMS)
+    citation: CitationInput | None = None
 
     @model_validator(mode="after")
     def _check_kind(self) -> QuestionInput:
@@ -62,6 +75,20 @@ class SkillInput(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     requires: list[SkillKey] = Field(default_factory=list, max_length=MAX_PREREQUISITES)
     questions: list[QuestionInput] = Field(min_length=1, max_length=MAX_QUESTIONS)
+    # What to read before the test, in order: every skill in a map comes with
+    # at least one material, so its test has something to study (ADR 0012).
+    materials: list[SkillMaterialInput] = Field(min_length=1, max_length=MAX_SKILL_MATERIALS)
+
+    @model_validator(mode="after")
+    def _check_citations(self) -> SkillInput:
+        for number, question in enumerate(self.questions, start=1):
+            if question.citation and question.citation.material >= len(self.materials):
+                raise ValueError(
+                    f"skill {self.key!r} question {number} cites material "
+                    f"{question.citation.material}, but the skill has "
+                    f"{len(self.materials)} materials (counted from 0)"
+                )
+        return self
 
 
 def _check_map(skills: list[SkillInput]) -> list[SkillInput]:
@@ -190,6 +217,7 @@ class QuestionRead(BaseModel):
     prompt: str
     options: list[str] | None
     rubric: list[str] | None
+    citation: CitationRead | None
 
 
 class SkillTestRead(BaseModel):
@@ -211,6 +239,7 @@ class AnswerRead(BaseModel):
     chosen_option_index: int | None
     text: str | None
     rubric: list[str] | None
+    citation: CitationRead | None
     rubric_ticks: list[bool] | None
     points: int | None
     max_points: int

@@ -21,7 +21,13 @@ OPEN: dict[str, Any] = {
 
 
 def _skill(key: str, requires: list[str] | None = None) -> dict[str, Any]:
-    return {"key": key, "title": key.title(), "requires": requires or [], "questions": [CHOICE]}
+    return {
+        "key": key,
+        "title": key.title(),
+        "requires": requires or [],
+        "questions": [CHOICE],
+        "materials": [{"title": "Notes"}],
+    }
 
 
 def test_valid_map() -> None:

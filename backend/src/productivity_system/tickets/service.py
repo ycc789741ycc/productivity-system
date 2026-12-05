@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
+from productivity_system.knowledge.library import delete_materials_created_for_ticket
 from productivity_system.tickets.events import TRACKED_FIELDS, TicketEventKind, get_field_changes
 from productivity_system.tickets.lifecycle import (
     TicketPriority,
@@ -410,6 +411,9 @@ async def transition_ticket(db: AsyncSession, ticket: Ticket, target: TicketStat
 
 
 async def delete_ticket(db: AsyncSession, ticket: Ticket) -> None:
+    """Deletes the ticket (subtasks become roots) and the materials created for
+    it that nothing else uses (ADR 0012)."""
+    await delete_materials_created_for_ticket(db, ticket.id)
     await db.delete(ticket)
     await db.flush()
 

@@ -17,6 +17,7 @@ SKILLS: list[dict[str, Any]] = [
     {
         "key": "programming",
         "title": "Programming",
+        "materials": [{"title": "Programming basics", "body": "## Variables\nNames for values."}],
         "questions": [
             {
                 "kind": "Choice",
@@ -30,6 +31,7 @@ SKILLS: list[dict[str, Any]] = [
         "key": "backend",
         "title": "Backend",
         "requires": ["programming"],
+        "materials": [{"material_id": "7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6"}],
         "questions": [{"kind": "Open", "prompt": "Explain", "rubric": ["One", "Two"]}],
     },
 ]
@@ -50,7 +52,7 @@ async def _call(handler: Any, tool: str, args: dict[str, Any] | None = None) -> 
 
 
 def _goal(**overrides: Any) -> dict[str, Any]:
-    return {"id": GOAL_ID, "title": "Path", "status": "Draft", "skills": [{}, {}], **overrides}
+    return {"id": GOAL_ID, "title": "Path", "status": "Active", "skills": [{}, {}], **overrides}
 
 
 async def test_tool_hints_never_let_chatgpt_act_as_the_learner() -> None:
@@ -86,7 +88,7 @@ async def test_create_learning_map_sends_the_whole_map() -> None:
     # Absent fields stay absent rather than null.
     assert "options" not in sent["skills"][1]["questions"][0]
     receipt = result.structured_content
-    assert receipt["status"] == "Draft"
+    assert receipt["status"] == "Active"
     assert receipt["skill_count"] == 2
     assert "Learn > Goals" in receipt["next_step"]
 
@@ -202,3 +204,16 @@ async def test_submit_evaluation_conflict_is_explained() -> None:
 
     assert result.is_error
     assert "already scored" in result.content[0].text
+
+
+async def test_a_skill_without_reading_is_refused_before_the_backend() -> None:
+    bare = [{key: value for key, value in skill.items() if key != "materials"} for skill in SKILLS]
+
+    result, requests = await _call(
+        lambda r: httpx.Response(201, json={}),
+        "create_learning_map",
+        {"title": "Path", "skills": bare},
+    )
+
+    assert result.is_error
+    assert requests == []

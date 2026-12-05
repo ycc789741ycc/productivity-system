@@ -6,7 +6,7 @@ import type { GoalSummary } from "./types";
 
 const STEPS = [
   { title: "Discuss", text: "Talk the goal through with ChatGPT", who: "You + ChatGPT" },
-  { title: "Map", text: "ChatGPT saves a draft; you accept it", who: "ChatGPT → you" },
+  { title: "Map", text: "ChatGPT saves the map, with reading for each skill", who: "ChatGPT" },
   { title: "Learn", text: "Study skill by skill", who: "You" },
   { title: "Test", text: "Take the skill test; choices scored instantly", who: "You" },
   { title: "Evaluate", text: "Open answers scored by you or ChatGPT", who: "You or ChatGPT" },
@@ -16,7 +16,7 @@ function GoalCard({ goal }: { goal: GoalSummary }) {
   const percent = goal.skill_count
     ? Math.round((goal.completed_count / goal.skill_count) * 100)
     : 0;
-  const badge = goal.status === "Draft" ? "Draft" : percent === 100 ? "Mastered" : "Learning";
+  const badge = percent === 100 ? "Mastered" : "Learning";
   return (
     <li>
       <Link to={`/learn/goals/${goal.id}`} className="card goal-card">
@@ -44,7 +44,6 @@ function GoalCard({ goal }: { goal: GoalSummary }) {
 
 export function GoalsPage() {
   const goals = useGoals();
-  const drafts = goals.data?.items.filter((g) => g.status === "Draft") ?? [];
 
   return (
     <div className="page goals-page">
@@ -65,13 +64,6 @@ export function GoalsPage() {
         </p>
       ) : (
         <>
-          {drafts.length ? (
-            <p className="card learning-notice" role="status">
-              {drafts.length === 1
-                ? `A learning map from ChatGPT is waiting for review: “${drafts[0]?.title ?? ""}”.`
-                : `${drafts.length} learning maps from ChatGPT are waiting for review.`}
-            </p>
-          ) : null}
           {goals.data.items.length === 0 ? (
             <div className="card empty-state">
               <Icon name="goal" size={24} />
@@ -79,7 +71,7 @@ export function GoalsPage() {
               <p className="muted" style={{ margin: 0 }}>
                 In ChatGPT, describe what you want to learn, for example “I want to understand
                 Postgres internals, about 5 hours a week.” Once you agree on a map, ChatGPT saves it
-                here as a draft for you to accept.
+                here, ready to learn.
               </p>
             </div>
           ) : (

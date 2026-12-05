@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { CitationLink, SkillReading } from "../knowledge";
 import { formatDay, formatScore, getAttemptLine } from "./format";
-import { useAttempts } from "./queries";
+import { useAttempts, useDeleteSkill } from "./queries";
 import type { Attempt, Skill } from "./types";
 
 interface Props {
   skill: Skill;
   skillsById: Map<string, Skill>;
-  isDraft: boolean;
   onSelect: (skillId: string) => void;
+  onDeleted: () => void;
 }
 
 const STATUS_CLASS: Record<Skill["status"], string> = {
@@ -62,6 +63,9 @@ function AttemptRow({ attempt, index }: { attempt: Attempt; index: number }) {
                   {answer.feedback ? `. ${answer.feedback}` : ""}
                 </span>
               )}
+              {answer.citation && answer.points !== null && answer.points < answer.max_points ? (
+                <CitationLink citation={answer.citation} prefix="Review" hasExcerpt />
+              ) : null}
             </li>
           ))}
         </ol>
@@ -70,7 +74,58 @@ function AttemptRow({ attempt, index }: { attempt: Attempt; index: number }) {
   );
 }
 
-export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
+function DeleteSkill({
+  skill,
+  isLast,
+  onDeleted,
+}: {
+  skill: Skill;
+  isLast: boolean;
+  onDeleted: () => void;
+}) {
+  const remove = useDeleteSkill();
+  const [isConfirming, setConfirming] = useState(false);
+  if (isLast) {
+    return <p className="side-note">This is the goal’s only skill: delete the goal instead.</p>;
+  }
+  return (
+    <div className="skill-panel-delete">
+      {isConfirming ? (
+        <>
+          <p className="side-note">
+            Deletes this skill’s test and {skill.attempt_count} attempt
+            {skill.attempt_count === 1 ? "" : "s"}. Skills that require it no longer do. Its reading
+            stays in your library.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              className="danger-solid"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(skill.id, { onSuccess: onDeleted })}
+            >
+              {remove.isPending ? "Deleting…" : "Delete skill"}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <button type="button" className="danger" onClick={() => setConfirming(true)}>
+          Delete skill
+        </button>
+      )}
+      {remove.error ? (
+        <p role="alert" className="error">
+          {remove.error.detail ?? "Could not delete the skill."}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function SkillPanel({ skill, skillsById, onSelect, onDeleted }: Props) {
   const attempts = useAttempts(skill.attempt_count > 0 ? skill.id : undefined);
   const missing = skill.prerequisite_ids
     .map((id) => skillsById.get(id))
@@ -116,6 +171,8 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
         )}
       </div>
 
+      <SkillReading skillId={skill.id} />
+
       <div className="skill-panel-section skill-test-box">
         <h3>Skill test</h3>
         <span>
@@ -140,9 +197,7 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
       ) : null}
 
       <div className="skill-panel-actions">
-        {isDraft ? (
-          <p className="muted">Accept the map to start learning.</p>
-        ) : skill.status === "Locked" ? (
+        {skill.status === "Locked" ? (
           <>
             <button type="button" disabled>
               Take test
@@ -178,6 +233,7 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
           </>
         )}
       </div>
+      <DeleteSkill skill={skill} isLast={skillsById.size <= 1} onDeleted={onDeleted} />
     </aside>
   );
 }

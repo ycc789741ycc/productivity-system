@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { TicketResearch } from "../knowledge";
 import { Markdown } from "../markdown";
 
 import { StatusActions } from "./StatusActions";
@@ -150,6 +151,8 @@ export function TicketDetailPage() {
               )}
             </section>
 
+            <TicketResearch ticketId={t.id} />
+
             <TicketActivity ticket={t} titles={titles} />
           </article>
 
@@ -195,7 +198,10 @@ export function TicketDetailPage() {
                 </button>
               )}
             </div>
-            <p className="side-note">Deleting keeps the subtasks; they become top-level tickets.</p>
+            <p className="side-note">
+              Deleting keeps the subtasks; they become top-level tickets. Materials created for this
+              ticket are deleted too, unless they are used elsewhere.
+            </p>
             {del.error ? (
               <p role="alert" className="error">
                 {del.error.detail ?? "Could not delete."}

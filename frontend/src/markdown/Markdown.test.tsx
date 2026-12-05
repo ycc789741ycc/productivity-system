@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { Markdown } from "./Markdown";
@@ -56,5 +57,46 @@ describe("Markdown", () => {
 
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("[diagram]")).toBeInTheDocument();
+  });
+});
+
+describe("Markdown material links and sections (ADR 0012)", () => {
+  const id = "7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+
+  it("turns a material link into an in-app link to its section", () => {
+    render(
+      <MemoryRouter>
+        <Markdown
+          source={`See [MVCC § horizon](material:${id}#the-xmin-horizon) and [bad](material:x).`}
+        />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByRole("link", { name: "MVCC § horizon" });
+    expect(link).toHaveAttribute("href", `/knowledge/${id}#the-xmin-horizon`);
+    expect(link).not.toHaveAttribute("target");
+    expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
+    expect(screen.getByText("bad")).toBeInTheDocument();
+  });
+
+  it("still drops unsafe link schemes", () => {
+    render(<Markdown source={"[x](javascript:alert(1))"} />);
+
+    expect(screen.getByText("x").getAttribute("href") ?? "").not.toContain("javascript");
+  });
+
+  it("gives ATX headings the backend's section slugs when asked", () => {
+    const source =
+      "## The **xmin** horizon\n\n```\n## not a heading\n```\n\n## The xmin horizon\n\nSetext\n---";
+    render(<Markdown source={source} hasHeadingIds />);
+
+    const headings = screen.getAllByRole("heading");
+    expect(headings.map((h) => h.id)).toEqual(["the-xmin-horizon", "the-xmin-horizon-1", ""]);
+  });
+
+  it("leaves headings without ids by default", () => {
+    render(<Markdown source={"## Plan"} />);
+
+    expect(screen.getByRole("heading", { name: "Plan" })).not.toHaveAttribute("id");
   });
 });
