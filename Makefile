@@ -103,7 +103,7 @@ TRIVY_IGNORE      := .trivyignore.yaml
         require-infra-images require-infra-up require-local require-backup require-test-images \
         build-infra build-app start-infra start-app stop-app stop-infra \
         require-backend-up require-chatgpt-env start-mcp stop-mcp restart-mcp \
-        migrate-up migrate-down migration backup logs ps check-env reset-infra release roll-out \
+        migrate-up migrate-down backup logs ps check-env reset-infra release roll-out \
         test test-unit test-integration lint typecheck format scan
 
 help:
@@ -118,7 +118,7 @@ help:
 	@echo "  format [PART=...]                local only: applies ruff's fixes and Prettier"
 	@echo "  scan                             what ships: needs the prod images (a ci checkout)"
 	@echo "Supporting targets:"
-	@echo "  test (test-unit, then test-integration) migration name=\"...\" (local) backup ps check-env"
+	@echo "  test (test-unit, then test-integration) backup ps check-env"
 	@echo "  reset-infra                      local only, destructive: wipes the local database"
 	@echo "ChatGPT connector, beside a running start-app (docs/features/chatgpt-connector.md):"
 	@echo "  start-mcp stop-mcp restart-mcp   mcp-server + tunnel-client only"
@@ -300,13 +300,6 @@ reset-infra: require-local require-own-stack
 # source, so a migration written a moment ago applies without a rebuild.
 migrate-up: require-own-stack require-machine-images require-infra-up
 	$(COMPOSE_APP) run --rm migrate
-
-# Writes a revision file into the mounted source, so local only.
-migration: require-local require-machine-images
-	@if [ -z "$(name)" ]; then \
-		echo "Usage: make migration name=\"describe change\""; exit 2; \
-	fi
-	$(COMPOSE_APP) run --rm migrate alembic revision -m "$(name)"
 
 # DESTROYS what the rolled-back migrations added: rolls back the STEPS most
 # recently applied migrations (1). The undo while writing a migration, so

@@ -106,7 +106,7 @@ Multi-user accounts, sharing, assignees/reporters, roles & permissions, epics, c
 Every command is a `make` target run from the repo root, and runs in a container: the host needs Docker and Make only (ADR 0016). `make help` lists them all.
 
 - Run the app locally: see "Full stack via Docker" below (source bind-mounted, uvicorn `--reload` and Vite HMR).
-- Create a new migration: `make migration name="describe change"`; apply it: `make migrate-up`; undo it while writing it: `make migrate-down [STEPS=n]` (local only).
+- Write a new migration by hand in `backend/alembic/versions/`, following the newest one; apply it: `make migrate-up`; undo it while writing it: `make migrate-down [STEPS=n]` (local only).
 - Check: `make lint`, `make typecheck` (never fix). Fix formatting: `make format` (local only, writes to the source).
 - Test: `make test-unit`, `make test-integration`. Narrow with `PART=backend|frontend|mcp` and `PATTERN=<expr>` (pytest `-k`, vitest `-t`).
 - Tests and gates run the `test` image `make build-app` builds, with the source baked in: rebuild after editing.
@@ -122,7 +122,6 @@ Full stack via Docker. Run from repo root. Which stack a checkout runs is its **
 
 - Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate-up` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
 - Apply migrations against a running stack: `make migrate-up`
-- Create a new migration: `make migration name="describe change"` (local only)
 - Roll back the most recent migration(s): `make migrate-down [STEPS=n]` (local only; a deployed schema is forward-only: fix a bad migration with a new release, ADR 0016, `docs/runbooks/release-and-roll-back.md`)
 - Back up production now: `make backup` (one `db-backup` pass; compute machine only)
 - Logs: `make logs` (app and infra; `SERVICE=name`, `FOLLOW=no`, `TAIL=n`); status: `make ps`
