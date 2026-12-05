@@ -37,7 +37,7 @@ def _saved(**overrides: Any) -> dict[str, Any]:
     }
 
 
-async def test_hints_mark_reads_and_the_one_write() -> None:
+async def test_hints_mark_reads_and_writes_and_no_curating_tools() -> None:
     server = create_server(
         build_settings(), transport=httpx.MockTransport(lambda r: httpx.Response(500))
     )
@@ -49,7 +49,9 @@ async def test_hints_mark_reads_and_the_one_write() -> None:
         assert annotations is not None and annotations.read_only_hint is True
     save = tools["save_material"].annotations
     assert save is not None and save.read_only_hint is False and save.idempotent_hint is False
-    for word in ("update_material", "delete_material", "mark", "link_material"):
+    update = tools["update_material"].annotations
+    assert update is not None and update.read_only_hint is False
+    for word in ("delete", "mark", "link_material"):
         assert not any(word in name for name in tools)
 
 
@@ -155,3 +157,48 @@ async def test_a_learning_map_carries_reading_lists_and_citations() -> None:
     sent = json.loads(requests[0].content)["skills"][0]
     assert sent["materials"] == skill["materials"]
     assert sent["questions"][0]["citation"] == {"material": 0, "section": "the-xmin-horizon"}
+
+
+UPDATED_AT = "2026-12-05T09:00:00.123456Z"
+
+
+async def test_update_material_sends_the_version_it_read_and_only_the_changes() -> None:
+    result, requests = await _call(
+        lambda r: httpx.Response(200, json=_saved()),
+        "update_material",
+        {
+            "material_id": MATERIAL_ID,
+            "expected_updated_at": UPDATED_AT,
+            "body": "## The xmin horizon\nVACUUM waits for the oldest snapshot.",
+        },
+    )
+
+    assert not result.is_error
+    assert result.structured_content["sections"] == ["the-xmin-horizon"]
+    (request,) = requests
+    assert request.method == "PATCH" and request.url.path == f"/api/v1/materials/{MATERIAL_ID}"
+    assert json.loads(request.content) == {
+        "expected_updated_at": UPDATED_AT,
+        "body": "## The xmin horizon\nVACUUM waits for the oldest snapshot.",
+    }
+
+
+async def test_update_material_asks_to_reread_when_the_user_changed_it() -> None:
+    result, _ = await _call(
+        lambda r: httpx.Response(409, json={"detail": "This material changed since you read it"}),
+        "update_material",
+        {"material_id": MATERIAL_ID, "expected_updated_at": UPDATED_AT, "title": "New"},
+    )
+
+    assert result.is_error
+    assert "Call get_material again" in result.content[0].text
+
+
+async def test_update_material_needs_a_change() -> None:
+    result, requests = await _call(
+        lambda r: httpx.Response(200, json=_saved()),
+        "update_material",
+        {"material_id": MATERIAL_ID, "expected_updated_at": UPDATED_AT},
+    )
+
+    assert result.is_error and requests == []

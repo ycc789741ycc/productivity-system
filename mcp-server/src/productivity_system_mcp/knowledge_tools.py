@@ -1,10 +1,12 @@
 """The reading-material tools ChatGPT sees (ADR 0012).
 
 ChatGPT saves what the user researched with it, optionally linked to the
-tickets it informs, and looks up the library before saving or planning a
-learning map so it reuses what is there. It never edits or deletes a
-material, marks one read, or links one by hand: those stay in the web app,
-and the backend refuses a token on those routes.
+tickets it informs, looks up the library before saving or planning a
+learning map so it reuses what is there, and updates a material's content
+(title, body, sources, tags) from the version it last read, so it never
+overwrites the user's own edit. It never deletes a material, marks one read,
+or links one by hand: those stay in the web app, and the backend refuses a
+token on those routes.
 
 The limits below mirror the backend's so ChatGPT learns them from the schema;
 the backend still validates everything and is the authority.
@@ -42,7 +44,10 @@ body (your summary, organised under ## headings so tests and tickets can \
 point at a section), the source URLs you relied on, and tags. Always include \
 sources for a summary you wrote, so the user can check it. Pass ticket_ids \
 to link it to the tickets it informs. Call search_materials first and reuse \
-an existing material instead of saving a near duplicate.
+an existing material instead of saving a near duplicate. To correct or \
+extend one (new findings, a fix the user asks for), call get_material, then \
+update_material with its updated_at and the whole new body, keeping what \
+the user wrote unless they asked to change it.
 
 Visuals: the app shows Markdown tables and ```mermaid diagrams. It does not \
 keep images: write a chart or diagram as a Markdown table or a Mermaid \
@@ -52,6 +57,15 @@ When you build a learning map, give each skill the materials to read before \
 its test (existing ones by material_id, new ones written out), and set a \
 question's citation to the material and section it draws on.
 """
+
+RETRY_UPDATE = (
+    "The edit may or may not have been applied. Call get_material and check before editing again."
+)
+CHANGED = (
+    "The user (or another edit) changed this material since you read it, so nothing was "
+    "changed. Call get_material again and redo your edit on the new version, keeping their "
+    "changes."
+)
 
 RETRY_SAVE = (
     "The material may or may not have been saved. Call search_materials with its title "
@@ -90,6 +104,8 @@ async def _execute_knowledge_call[T](
         try:
             return await call(audit)
         except BackendRejectedError as exc:
+            if exc.status_code == 409 and tool == "update_material":
+                raise ToolError(CHANGED) from exc
             if exc.status_code == 404:
                 raise ToolError(
                     "No such material or ticket. Use search_materials or list_tickets to find "
@@ -212,3 +228,74 @@ def create_knowledge_tools(server: MCPServer, backend: BackendClient) -> None:
             )
 
         return await _execute_knowledge_call("save_material", RETRY_SAVE, call)
+
+    @server.tool(
+        name="update_material",
+        title="Update a reading material",
+        annotations=get_annotations("Update a reading material", is_read_only=False),
+    )
+    async def update_material(
+        material_id: MaterialId,
+        expected_updated_at: Annotated[
+            str,
+            Field(
+                min_length=1,
+                description=(
+                    "The material's updated_at from your latest get_material. The edit is "
+                    "refused if it changed since, so you never overwrite the user's edit."
+                ),
+            ),
+        ],
+        title: Annotated[str, Field(min_length=1, max_length=200)] | None = None,
+        body: Annotated[
+            str,
+            Field(
+                max_length=MAX_BODY_CHARS,
+                description=(
+                    "The whole new Markdown body, replacing the old one: send every section "
+                    "you keep, under ## headings. Keep section headings that tests cite."
+                ),
+            ),
+        ]
+        | None = None,
+        sources: Annotated[
+            list[SourceInput],
+            Field(max_length=MAX_SOURCES, description="The whole new list, replacing the old."),
+        ]
+        | None = None,
+        tags: Annotated[
+            list[Tag],
+            Field(max_length=MAX_TAGS, description="The whole new list, replacing the old."),
+        ]
+        | None = None,
+    ) -> SavedMaterial:
+        """Change a material's title, body, sources or tags; fields left out stay as
+        they are. Call get_material first and pass its updated_at. A changed body shows
+        as updated in the web app. Only call after the user agreed to the change."""
+        update: dict[str, Any] = {"expected_updated_at": expected_updated_at}
+        if title is not None:
+            update["title"] = title
+        if body is not None:
+            update["body"] = body
+        if sources is not None:
+            update["sources"] = [s.model_dump(exclude_none=True) for s in sources]
+        if tags is not None:
+            update["tags"] = tags
+        if len(update) == 1:
+            raise ToolError("Give at least one of title, body, sources or tags to change.")
+
+        async def call(audit: ToolCallAudit) -> SavedMaterial:
+            saved = await backend.update_material(
+                str(material_id), update, request_id=audit.trace_id
+            )
+            audit.item_count = 1
+            notes = [IMAGE_NOTE] if body and _IMAGE.search(body) else []
+            return SavedMaterial(
+                material_id=str(saved["id"]),
+                title=str(saved["title"]),
+                sections=[str(s["slug"]) for s in saved["sections"]],
+                linked_ticket_ids=[str(t["id"]) for t in saved["tickets"]],
+                notes=notes,
+            )
+
+        return await _execute_knowledge_call("update_material", RETRY_UPDATE, call)

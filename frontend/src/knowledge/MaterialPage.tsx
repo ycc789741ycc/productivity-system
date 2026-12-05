@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
+import { ApiError } from "../api/client";
 import { Markdown } from "../markdown";
 import { READ_STATE_LABEL, formatDate, getHost } from "./format";
 import { MaterialForm } from "./MaterialForm";
@@ -124,7 +125,9 @@ export function MaterialPage() {
   const update = useUpdateMaterial(id ?? "");
   const del = useDeleteMaterial();
   const setRead = useSetMaterialRead();
-  const [editing, setEditing] = useState(false);
+  // The updated_at the edit started from, while editing: saving over a newer
+  // version (ChatGPT can edit materials too) is refused, not silently lost.
+  const [editingFrom, setEditingFrom] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const isLoaded = Boolean(material.data);
 
@@ -151,7 +154,8 @@ export function MaterialPage() {
   const m = material.data;
   const isRead = m.read_state === "read";
 
-  if (editing) {
+  if (editingFrom) {
+    const isStale = update.error?.status === 409;
     return (
       <div className="page material-page">
         <Link to="/knowledge">← Materials</Link>
@@ -159,9 +163,25 @@ export function MaterialPage() {
           material={m}
           heading="Edit material"
           isPending={update.isPending}
-          error={update.error}
-          onSubmit={(input) => update.mutate(input, { onSuccess: () => setEditing(false) })}
-          onCancel={() => setEditing(false)}
+          error={
+            isStale
+              ? new ApiError(
+                  409,
+                  "This material changed while you were editing (ChatGPT may have updated it). " +
+                    "Copy your changes, cancel, and edit the new version.",
+                )
+              : update.error
+          }
+          onSubmit={(input) =>
+            update.mutate(
+              { ...input, expected_updated_at: editingFrom },
+              { onSuccess: () => setEditingFrom(null) },
+            )
+          }
+          onCancel={() => {
+            update.reset();
+            setEditingFrom(null);
+          }}
         />
       </div>
     );
@@ -216,7 +236,11 @@ export function MaterialPage() {
               >
                 {isRead ? "Mark unread" : "Mark read"}
               </button>
-              <button type="button" className="secondary" onClick={() => setEditing(true)}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setEditingFrom(m.updated_at)}
+              >
                 Edit
               </button>
               {confirming ? (

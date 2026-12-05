@@ -81,7 +81,7 @@ async def test_tool_set_has_no_delete_and_honest_hints() -> None:
         "list_pending_evaluations",
         "submit_evaluation",
     }
-    knowledge_tools = {"search_materials", "get_material", "save_material"}
+    knowledge_tools = {"search_materials", "get_material", "save_material", "update_material"}
     assert set(tools) == (
         {"create_flashcards", "list_flashcard_tags"}
         | READ_TOOLS

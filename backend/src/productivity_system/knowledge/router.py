@@ -3,11 +3,13 @@
 Token access, so ChatGPT can save and look up material but not curate it:
 
 - ``knowledge:read``: list, search and read materials.
-- ``knowledge:write``: save a new material, optionally linked to tickets.
+- ``knowledge:write``: save a new material, optionally linked to tickets,
+  and edit a material's content (title, body, sources, tags) given the
+  ``expected_updated_at`` it read, so it never overwrites the user's edit.
 - ``tickets:read``: a ticket's materials (titles and read state, no bodies).
 
-Editing and deleting a material (one, or many with bulk-delete), marking it
-read or unread, and linking or unlinking it by hand are cookie-only.
+Deleting a material (one, or many with bulk-delete), marking it read or
+unread, and linking or unlinking it by hand are cookie-only.
 """
 
 import uuid
@@ -37,6 +39,7 @@ from productivity_system.knowledge.schemas import (
     TicketMaterialListResponse,
 )
 from productivity_system.knowledge.service import (
+    MaterialChangedError,
     create_material_with_links,
     create_skill_link,
     create_ticket_link,
@@ -152,10 +155,27 @@ async def get_material_endpoint(
 
 @materials_router.patch("/{material_id}", response_model=MaterialRead)
 async def update_material_endpoint(
-    material_id: uuid.UUID, payload: MaterialUpdate, db: DbDep, current_user: UserDep
+    material_id: uuid.UUID,
+    payload: MaterialUpdate,
+    request: Request,
+    db: DbDep,
+    current_user: WriterDep,
 ) -> MaterialRead:
     material = await _require_material(db, current_user, material_id)
-    return await get_material_read(db, await update_material(db, material, payload))
+    if (
+        get_request_origin(request) is MaterialOrigin.CHATGPT
+        and payload.expected_updated_at is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="expected_updated_at is required: read the material first and pass its "
+            "updated_at",
+        )
+    try:
+        material = await update_material(db, material, payload)
+    except MaterialChangedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return await get_material_read(db, material)
 
 
 @materials_router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)

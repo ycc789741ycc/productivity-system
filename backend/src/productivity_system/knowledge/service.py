@@ -290,9 +290,21 @@ async def create_material_with_links(
     return material
 
 
+class MaterialChangedError(Exception):
+    """The material changed after the caller read it."""
+
+
 async def update_material(
     db: AsyncSession, material: Material, payload: MaterialUpdate
 ) -> Material:
+    if payload.expected_updated_at is not None and (
+        payload.expected_updated_at != material.updated_at
+    ):
+        raise MaterialChangedError(
+            "This material changed since you read it (updated_at "
+            f"{material.updated_at.isoformat()}). Read it again and redo the edit on the new "
+            "version."
+        )
     given = payload.model_fields_set
     if "title" in given and payload.title is not None:
         material.title = payload.title

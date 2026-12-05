@@ -118,4 +118,7 @@ export interface MaterialInput {
   ticket_ids?: string[];
 }
 
-export type MaterialUpdate = Partial<Omit<MaterialInput, "ticket_ids">>;
+export type MaterialUpdate = Partial<Omit<MaterialInput, "ticket_ids">> & {
+  /** The updated_at the edit started from; refused (409) if it changed since. */
+  expected_updated_at?: string;
+};

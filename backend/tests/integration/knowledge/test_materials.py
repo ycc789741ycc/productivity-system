@@ -159,7 +159,6 @@ async def test_curating_a_material_takes_the_signed_in_browser(
     path = f"{API}/materials/{material['id']}"
 
     cookie_only = [
-        await bot.patch(path, json={"title": "x"}, headers=every_scope),
         await bot.delete(path, headers=every_scope),
         await bot.put(f"{path}/read", headers=every_scope),
         await bot.delete(f"{path}/read", headers=every_scope),
@@ -359,3 +358,63 @@ async def test_bulk_delete_is_cookie_only_and_bounded(authed_client: AsyncClient
     over = await authed_client.post(f"{API}/materials/bulk-delete", json={"ids": too_many})
     assert over.status_code == 422
     assert (await authed_client.get(f"{API}/materials/{material['id']}")).status_code == 200
+
+
+async def test_chatgpt_edits_content_only_from_the_version_it_read(
+    authed_client: AsyncClient,
+) -> None:
+    material = await _material(authed_client)
+    path = f"{API}/materials/{material['id']}"
+    await authed_client.put(f"{path}/read")
+    reader = await _token(authed_client, ["knowledge:read"])
+    writer = await _token(authed_client, ["knowledge:write"])
+    bot = _fresh(authed_client)
+    read = (await bot.get(path, headers=reader)).json()
+
+    refused = await bot.patch(path, json={"title": "x"}, headers=reader)
+    assert refused.status_code == 403
+    blind = await bot.patch(path, json={"title": "x"}, headers=writer)
+    assert blind.status_code == 422
+    assert "expected_updated_at" in blind.json()["detail"]
+
+    edited = await bot.patch(
+        path,
+        json={
+            "expected_updated_at": read["updated_at"],
+            "body": BODY + "\n\n## Freezing\nOld rows are frozen.",
+            "tags": ["postgres", "vacuum"],
+        },
+        headers=writer,
+    )
+    assert edited.status_code == 200, edited.text
+    body = edited.json()
+    assert [s["slug"] for s in body["sections"]][-1] == "freezing"
+    assert body["tags"] == ["postgres", "vacuum"]
+    # The user sees ChatGPT changed what they had read.
+    assert body["read_state"] == "updated"
+
+    # Its old copy is stale now: the edit is refused, not applied over the new one.
+    stale = await bot.patch(
+        path,
+        json={"expected_updated_at": read["updated_at"], "title": "Overwrite"},
+        headers=writer,
+    )
+    assert stale.status_code == 409
+    assert "Read it again" in stale.json()["detail"]
+    assert (await authed_client.get(path)).json()["title"] == "Postgres MVCC"
+
+
+async def test_the_owner_edits_with_or_without_a_version(authed_client: AsyncClient) -> None:
+    material = await _material(authed_client)
+    path = f"{API}/materials/{material['id']}"
+
+    plain = await authed_client.patch(path, json={"title": "Plain"})
+    assert plain.status_code == 200
+    stale = await authed_client.patch(
+        path, json={"expected_updated_at": material["updated_at"], "title": "Stale"}
+    )
+    assert stale.status_code == 409
+    only_version = await authed_client.patch(
+        path, json={"expected_updated_at": plain.json()["updated_at"]}
+    )
+    assert only_version.status_code == 422

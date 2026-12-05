@@ -43,6 +43,7 @@ Nothing here publishes a port or a public URL. ChatGPT sees twenty-one tools:
 | `search_materials` | Your reading materials by text, tag or read state, with short excerpts | No (read-only) |
 | `get_material` | One material in full, with its sections and the tickets, skills and test questions using it | No (read-only) |
 | `save_material` | Saves research to your library: a Markdown body under `##` sections, sources and tags, optionally linked to tickets. It shows as unread, and is deleted with the first ticket it was saved for unless used elsewhere | Yes, ChatGPT asks first |
+| `update_material` | Changes a material's title, body, sources or tags, from the version it last read: if you edited it since, nothing changes and ChatGPT reads it again. A changed body shows as updated | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
 
@@ -50,8 +51,10 @@ ChatGPT cannot delete a ticket: there is no tool for it, and the backend
 refuses a token on its delete route. Archive instead, or delete in the web
 app.
 
-ChatGPT only adds to your reading library: editing, deleting, marking read
-and linking or unlinking by hand accept only a signed-in browser. A ticket
+ChatGPT adds to your reading library and can update a material's content,
+always from the version it last read, so it never overwrites your own edit.
+Deleting, marking read and linking or unlinking by hand accept only a
+signed-in browser. A ticket
 description that links a material as `[text](material:<id>#<section>)` links
 it to the ticket when saved. Charts and diagrams come through as Markdown
 tables and Mermaid diagrams; images are not kept.
@@ -127,7 +130,7 @@ with ChatGPT as the grader, "Evaluate my pending Learn answers".
 ### Adding reading materials to an existing connector
 
 A token made before reading materials holds no `knowledge:*` scope, so
-`save_material`, `search_materials` and `get_material` answer that the token
+`save_material`, `update_material`, `search_materials` and `get_material` answer that the token
 was refused (and learning maps with reading lists can't reuse existing
 materials). Create a new token with every scope, put it in
 `MCP_BACKEND_API_TOKEN`, run `make restart-mcp`, revoke the old token, and

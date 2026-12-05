@@ -96,12 +96,37 @@ describe("MaterialPage", () => {
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[0]).toBe("read");
     expect(sent[1]).toMatchObject({
+      expected_updated_at: "2026-12-01T09:00:00Z",
       title: "Postgres MVCC and vacuum",
       tags: ["postgres", "Performance"],
       sources: [
         { url: "https://www.postgresql.org/docs/current/mvcc.html", title: "Postgres docs" },
       ],
     });
+  });
+
+  it("keeps the user's edit and explains when ChatGPT changed the material meanwhile", async () => {
+    const routes = routeFetch({ [`GET ${PATH}`]: makeMaterial() });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? new Response(JSON.stringify({ detail: "This material changed since you read it" }), {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          })
+        : routes(input, init),
+    );
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const title = screen.getByRole("textbox", { name: "Title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "My title");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /changed while you were editing \(ChatGPT may have updated it\)/,
+    );
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("My title");
   });
 
   it("deletes after confirming and returns to the library", async () => {

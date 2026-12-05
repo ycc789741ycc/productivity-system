@@ -103,6 +103,10 @@ class MaterialUpdate(BaseModel):
     """Only the fields given change; ``body: null`` clears the body."""
 
     model_config = ConfigDict(extra="forbid")
+    # The material's updated_at when the caller read it: if it has changed
+    # since, the edit is refused (409) instead of overwriting someone else's.
+    # Required with an API token, so ChatGPT never clobbers the user's edit.
+    expected_updated_at: datetime | None = None
     title: Title | None = None
     body: str | None = Field(default=None, max_length=MAX_BODY_CHARS)
     sources: list[SourceInput] | None = Field(default=None, max_length=MAX_SOURCES)
@@ -120,7 +124,7 @@ class MaterialUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> MaterialUpdate:
-        if not self.model_fields_set:
+        if not self.model_fields_set - {"expected_updated_at"}:
             raise ValueError("give at least one field to change")
         for field in ("title", "sources", "tags"):
             if field in self.model_fields_set and getattr(self, field) is None:

@@ -197,8 +197,8 @@ class BackendClient:
             json=evaluation,
         )
 
-    # Reading materials (ADR 0012): search, read and save. Editing, deleting
-    # and read state are cookie-only on the backend.
+    # Reading materials (ADR 0012): search, read, save and edit content.
+    # Deleting, read state and links by hand are cookie-only on the backend.
 
     async def list_materials(self, params: dict[str, Any], *, request_id: str) -> Any:
         return await self._request("GET", MATERIALS_PATH, request_id=request_id, params=params)
@@ -208,6 +208,13 @@ class BackendClient:
 
     async def create_material(self, material: dict[str, Any], *, request_id: str) -> Any:
         return await self._request("POST", MATERIALS_PATH, request_id=request_id, json=material)
+
+    async def update_material(
+        self, material_id: str, update: dict[str, Any], *, request_id: str
+    ) -> Any:
+        return await self._request(
+            "PATCH", f"{MATERIALS_PATH}/{material_id}", request_id=request_id, json=update
+        )
 
     async def list_ticket_materials(self, ticket_id: str, *, request_id: str) -> Any:
         return await self._request(

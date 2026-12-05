@@ -68,14 +68,24 @@ are text.
   citation to a section that doesn't exist rejects the whole map (422) with
   the sections there are.
 - **Token reach (ADR 0003).** New scopes `knowledge:read` (list, search,
-  read) and `knowledge:write` (create, with optional ticket links). A
-  ticket's material list (`GET /tickets/{id}/materials`, titles only, no
-  bodies) takes `tickets:read`, so `get_ticket` shows it. Editing, deleting,
-  read state and linking or unlinking by hand stay **cookie-only**: ChatGPT
-  adds to the library and never curates it. The library deletes in bulk too
+  read) and `knowledge:write` (create, with optional ticket links, and edit
+  a material's content). A ticket's material list (`GET
+  /tickets/{id}/materials`, titles only, no bodies) takes `tickets:read`, so
+  `get_ticket` shows it. Deleting, read state and linking or unlinking by
+  hand stay **cookie-only**: ChatGPT adds to the library and keeps its
+  content up to date, but never removes from it or reorganises it.
+- **ChatGPT edits content from the version it read.** `PATCH
+  /materials/{id}` takes `knowledge:write`, for the title, body, sources and
+  tags (each replaced whole). With a token it must carry
+  `expected_updated_at`, the `updated_at` ChatGPT last read; if the material
+  changed since, it is refused (409) and ChatGPT reads it again, so it never
+  overwrites the user's edit. The app's edit form sends it too, so saving
+  over ChatGPT's newer edit is refused, not silently lost. A changed body
+  shows as updated since read. The library deletes in bulk too
   (`POST /materials/bulk-delete`, up to 100 ids, only those on screen),
   cookie-only like the rest; ids that aren't the caller's are skipped.
-- **ChatGPT tools.** `save_material`, `search_materials` and `get_material`;
+- **ChatGPT tools.** `save_material`, `update_material`, `search_materials`
+  and `get_material`;
   `create_learning_map` / `revise_learning_map` / `replace_skill_questions`
   accept reading lists and citations. The instructions steer bodies to `##`
   sections, sources for every summary, reuse over near-duplicates, and visuals
@@ -104,6 +114,11 @@ are text.
 - Harder: Mermaid adds about 1.5 MB of lazily loaded chunks to the build (not
   to the initial bundle, which grows about 7 KB gzipped for the new pages).
   A diagram draws a moment after the page.
+- Harder: ChatGPT can rewrite a material's body. The version check keeps it
+  from overwriting a newer edit, but not from a poor rewrite the user agreed
+  to; there is no history to roll back to. A rewrite that drops a heading
+  a test cites leaves that citation's link pointing nowhere (its excerpt
+  stays).
 - Harder: two implementations of the slug rule. A drift breaks section links
   and citation anchors (not data); both sides test the same cases.
 - Harder: ChatGPT saving without review means the library can collect noise.
