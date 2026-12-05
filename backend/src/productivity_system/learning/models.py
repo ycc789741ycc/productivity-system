@@ -10,6 +10,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -129,6 +130,10 @@ class SkillQuestion(Base):
     correct_option_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Open only: one point per item.
     rubric: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # The material section this question draws on, snapshotted when the test
+    # was written (ADR 0012): material_id, material_title, section,
+    # section_title, excerpt.
+    citation: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     __table_args__ = (Index("ix_skill_questions_skill_position", "learning_skill_id", "position"),)
 
@@ -178,6 +183,7 @@ class SkillAnswer(Base):
     options: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     correct_option_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rubric: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    citation: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     chosen_option_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     text: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Open only. The ticks that count, and who set them.

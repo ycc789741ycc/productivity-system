@@ -16,13 +16,14 @@ overriding ChatGPT's score are cookie-only.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from productivity_system.api_tokens import ApiTokenScope, require_scope, require_token_scope
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.db import get_session
+from productivity_system.knowledge.library import get_request_origin
 from productivity_system.learning.models import Grader, LearningGoal, LearningSkill
 from productivity_system.learning.schemas import (
     AttemptCreate,
@@ -43,6 +44,7 @@ from productivity_system.learning.schemas import (
 from productivity_system.learning.service import (
     AnswerContext,
     InvalidAnswersError,
+    InvalidMapError,
     LearningConflictError,
     create_attempt,
     create_goal,
@@ -84,7 +86,7 @@ def _conflict(exc: LearningConflictError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
 
-def _unprocessable(exc: InvalidAnswersError) -> HTTPException:
+def _unprocessable(exc: InvalidAnswersError | InvalidMapError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
 
 
@@ -110,8 +112,13 @@ async def list_goals_endpoint(db: DbDep, current_user: ReaderDep) -> GoalListRes
 
 
 @goals_router.post("", response_model=GoalRead, status_code=status.HTTP_201_CREATED)
-async def create_goal_endpoint(payload: GoalCreate, db: DbDep, current_user: WriterDep) -> GoalRead:
-    goal = await create_goal(db, current_user.id, payload)
+async def create_goal_endpoint(
+    payload: GoalCreate, request: Request, db: DbDep, current_user: WriterDep
+) -> GoalRead:
+    try:
+        goal = await create_goal(db, current_user.id, payload, get_request_origin(request))
+    except InvalidMapError as exc:
+        raise _unprocessable(exc) from exc
     return await get_goal_read(db, goal)
 
 
@@ -122,13 +129,15 @@ async def get_goal_endpoint(goal_id: uuid.UUID, db: DbDep, current_user: ReaderD
 
 @goals_router.put("/{goal_id}/map", response_model=GoalRead)
 async def update_goal_map_endpoint(
-    goal_id: uuid.UUID, payload: MapReplace, db: DbDep, current_user: WriterDep
+    goal_id: uuid.UUID, payload: MapReplace, request: Request, db: DbDep, current_user: WriterDep
 ) -> GoalRead:
     goal = await _require_goal(db, current_user, goal_id)
     try:
-        goal = await update_goal_map(db, goal, payload)
+        goal = await update_goal_map(db, goal, payload, get_request_origin(request))
     except LearningConflictError as exc:
         raise _conflict(exc) from exc
+    except InvalidMapError as exc:
+        raise _unprocessable(exc) from exc
     return await get_goal_read(db, goal)
 
 
@@ -165,6 +174,8 @@ async def update_skill_questions_endpoint(
         await update_skill_questions(db, skill, payload.questions)
     except LearningConflictError as exc:
         raise _conflict(exc) from exc
+    except InvalidMapError as exc:
+        raise _unprocessable(exc) from exc
     return await get_skill_test(db, skill, goal)
 
 

@@ -71,13 +71,17 @@ describe("AppShell", () => {
           ? jsonResponse(SESSION)
           : url.includes("/learning-evaluations")
             ? jsonResponse({ items: [{}, {}] })
-            : jsonResponse({ items: [], total: 0 }),
+            : url.includes("/materials?read=unread")
+              ? jsonResponse({ items: [{}], total: 4 })
+              : jsonResponse({ items: [], total: 0 }),
       ),
     );
 
     renderShell("/learn");
 
     expect(await screen.findByLabelText("2 to evaluate")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Materials/ })).toHaveAttribute("href", "/knowledge");
+    expect(screen.getByLabelText("4 unread")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Goals/ })).toHaveAttribute("aria-current", "page");
   });
 

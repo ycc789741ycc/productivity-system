@@ -24,3 +24,8 @@ class ApiTokenScope(StrEnum):
     LEARN_WRITE = "learn:write"
     # Read the evaluation queue and score open answers by rubric ticks.
     LEARN_EVALUATE = "learn:evaluate"
+    # List, search and read reading materials (ADR 0012).
+    KNOWLEDGE_READ = "knowledge:read"
+    # Save new materials, optionally linked to tickets. Editing, deleting,
+    # read state and manual links stay cookie-only.
+    KNOWLEDGE_WRITE = "knowledge:write"

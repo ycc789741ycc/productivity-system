@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeGoal, makeSkill } from "../test/learning";
+import { makeMaterialSummary } from "../test/knowledge";
+import { makeAnswer, makeGoal, makeSkill } from "../test/learning";
 import { routeFetch } from "../test/sprints";
 import { renderWithProviders } from "../test/utils";
 import { GoalPage } from "./GoalPage";
@@ -16,6 +17,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Skills without a reading list.
+const NO_READING = { "GET /api/v1/materials": { items: [], total: 0 } };
+
 function renderGoal() {
   return renderWithProviders(
     <Routes>
@@ -27,7 +31,9 @@ function renderGoal() {
 
 describe("GoalPage", () => {
   it("draws every skill with its status and opens the next one to learn", async () => {
-    fetchMock.mockImplementation(routeFetch({ "GET /api/v1/learning-goals/g1": makeGoal() }));
+    fetchMock.mockImplementation(
+      routeFetch({ ...NO_READING, "GET /api/v1/learning-goals/g1": makeGoal() }),
+    );
     renderGoal();
 
     const tree = await screen.findByRole("region", { name: "Skill tree" });
@@ -50,7 +56,9 @@ describe("GoalPage", () => {
   });
 
   it("explains what a locked skill is waiting for", async () => {
-    fetchMock.mockImplementation(routeFetch({ "GET /api/v1/learning-goals/g1": makeGoal() }));
+    fetchMock.mockImplementation(
+      routeFetch({ ...NO_READING, "GET /api/v1/learning-goals/g1": makeGoal() }),
+    );
     renderGoal();
 
     await userEvent.click(
@@ -66,6 +74,7 @@ describe("GoalPage", () => {
   it("shows past attempts and the results table", async () => {
     fetchMock.mockImplementation(
       routeFetch({
+        ...NO_READING,
         "GET /api/v1/learning-goals/g1": makeGoal(),
         "GET /api/v1/learning-skills/programming/attempts": {
           items: [
@@ -112,6 +121,7 @@ describe("GoalPage", () => {
     });
     fetchMock.mockImplementation(
       routeFetch({
+        ...NO_READING,
         "GET /api/v1/learning-goals/g1": () => (accepted ? makeGoal() : draft),
         "POST /api/v1/learning-goals/g1/accept": () => {
           accepted = true;
@@ -127,5 +137,70 @@ describe("GoalPage", () => {
 
     expect(await screen.findByRole("button", { name: "Backend, Available" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Draft map" })).toBeNull();
+  });
+
+  it("shows a skill's reading list and points a missed answer at what to review", async () => {
+    const readCalls: string[] = [];
+    fetchMock.mockImplementation(
+      routeFetch({
+        "GET /api/v1/learning-goals/g1": makeGoal(),
+        "GET /api/v1/materials": (_: unknown, url: URL) => {
+          expect(url.searchParams.get("learning_skill_id")).toBe("programming");
+          return {
+            items: [
+              makeMaterialSummary({ id: "m1", title: "Functions", read_state: "read" }),
+              makeMaterialSummary({ id: "m2", title: "Control flow", read_state: "updated" }),
+            ],
+            total: 2,
+          };
+        },
+        "PUT /api/v1/materials/m2/read": () => {
+          readCalls.push("m2");
+          return makeMaterialSummary({ id: "m2", read_state: "read" });
+        },
+        "GET /api/v1/learning-skills/programming/attempts": {
+          items: [
+            {
+              id: "a1",
+              status: "Passed",
+              grader: "Self",
+              points: 4,
+              max_points: 6,
+              created_at: "2026-11-10T09:00:00Z",
+              resolved_at: "2026-11-10T10:00:00Z",
+              learning_skill_id: "programming",
+              skill_title: "Programming",
+              answers: [
+                makeAnswer({
+                  points: 2,
+                  evaluated_by: "Self",
+                  citation: {
+                    material_id: "m2",
+                    material_title: "Control flow",
+                    section: "loops",
+                    section_title: "Loops",
+                    excerpt: "A loop repeats a block.",
+                  },
+                }),
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    renderGoal();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Programming, Completed" }));
+    expect(await screen.findByRole("heading", { name: "Reading · 1 of 2 read" })).toBeVisible();
+    expect(screen.getByText("Updated")).toBeVisible();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Read Control flow" }));
+    await vi.waitFor(() => expect(readCalls).toEqual(["m2"]));
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    expect(screen.getByRole("link", { name: "Control flow § Loops" })).toHaveAttribute(
+      "href",
+      "/knowledge/m2#loops",
+    );
+    expect(screen.getByText("A loop repeats a block.")).toBeInTheDocument();
   });
 });

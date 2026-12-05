@@ -56,7 +56,9 @@ export type ApiTokenScope =
   | "tickets:write"
   | "learn:read"
   | "learn:write"
-  | "learn:evaluate";
+  | "learn:evaluate"
+  | "knowledge:read"
+  | "knowledge:write";
 
 export interface ApiToken {
   id: string;

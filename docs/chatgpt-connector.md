@@ -2,9 +2,11 @@
 
 ChatGPT can work with your productivity-system account from a conversation:
 look up and review your tickets, create and edit them, and save flashcards it
-writes, and plan learning maps and grade the open answers you ask it to.
+writes, plan learning maps and grade the open answers you ask it to, and
+save the research it does with you as reading materials.
 Why it is built this way: ADR 0003 (API tokens), ADR 0004 (the tunnel),
-ADR 0007 (tickets), ADR 0008 (sprints) and ADR 0009 (learning maps).
+ADR 0007 (tickets), ADR 0008 (sprints), ADR 0009 (learning maps) and
+ADR 0012 (reading materials).
 
 ```text
 ChatGPT ──► OpenAI ◄══ outbound HTTPS only ══ tunnel-client ─┐
@@ -12,17 +14,18 @@ ChatGPT ──► OpenAI ◄══ outbound HTTPS only ══ tunnel-client ─�
                                   mcp-server ◄────────────────┘
                                       │ Bearer token: tickets:read, tickets:write,
                                       │               learn:read, learn:write, learn:evaluate,
+                                      │               knowledge:read, knowledge:write,
                                       │               flashcards:create, flashcards:tags:read
                                       ▼
                                    backend ──► Postgres
 ```
 
-Nothing here publishes a port or a public URL. ChatGPT sees eighteen tools:
+Nothing here publishes a port or a public URL. ChatGPT sees twenty-one tools:
 
 | Tool | What it does | Confirmation |
 |---|---|---|
 | `list_tickets` | Your tickets, filtered by status, priority, archive state or title text; descriptions cut to 300 characters | No (read-only) |
-| `get_ticket` | One ticket in full, with its last 50 history events | No (read-only) |
+| `get_ticket` | One ticket in full, with its last 50 history events and the reading materials linked to it or its parents | No (read-only) |
 | `get_ticket_stats` | Progress over a period of up to 93 days, as on the Progress page | No (read-only) |
 | `create_ticket` | A new ticket in Open, optionally nested, scheduled and estimated | Yes, ChatGPT asks first |
 | `update_ticket` | Changes the given fields only; `null` clears description, parent, due date or estimate | Yes, ChatGPT asks first |
@@ -32,17 +35,26 @@ Nothing here publishes a port or a public URL. ChatGPT sees eighteen tools:
 | `propose_sprint_plan` | Sends a proposed sprint plan (an optional one-sprint capacity adjustment and an ordered ticket list) for you to review under Backlog; changes nothing by itself | Yes, ChatGPT asks first |
 | `list_learning_goals` | Your learning goals, with how many skills are completed, awaiting evaluation or available (ADR 0009) | No (read-only) |
 | `get_learning_goal` | One goal's skill map: each skill's status, prerequisites, test size, attempts and best score | No (read-only) |
-| `create_learning_map` | Saves a goal with its skills, prerequisites and tests as a Draft for you to accept under Learn > Goals | Yes, ChatGPT asks first |
+| `create_learning_map` | Saves a goal with its skills, prerequisites, reading lists and tests as a Draft for you to accept under Learn > Goals; a question can cite the material section it draws on | Yes, ChatGPT asks first |
 | `revise_learning_map` | Replaces a Draft's whole map; refused once you accepted it | Yes, ChatGPT asks first |
 | `replace_skill_questions` | Writes a new test for one skill, e.g. for a retake; old attempts keep their questions | Yes, ChatGPT asks first |
 | `list_pending_evaluations` | Open answers you asked ChatGPT to grade that nobody has scored yet | No (read-only) |
 | `submit_evaluation` | Scores one open answer by ticking its rubric, with feedback; you can confirm or override it in Evaluate | Yes, ChatGPT asks first |
+| `search_materials` | Your reading materials by text, tag or read state, with short excerpts | No (read-only) |
+| `get_material` | One material in full, with its sections and the tickets, skills and test questions using it | No (read-only) |
+| `save_material` | Saves research to your library: a Markdown body under `##` sections, sources and tags, optionally linked to tickets. It shows as unread | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
 
 ChatGPT cannot delete a ticket: there is no tool for it, and the backend
 refuses a token on its delete route. Archive instead, or delete in the web
 app.
+
+ChatGPT only adds to your reading library: editing, deleting, marking read
+and linking or unlinking by hand accept only a signed-in browser. A ticket
+description that links a material as `[text](material:<id>#<section>)` links
+it to the ticket when saved. Charts and diagrams come through as Markdown
+tables and Mermaid diagrams; images are not kept.
 
 ChatGPT cannot commit you to a sprint either. A proposal waits under
 Backlog → ChatGPT proposal until you apply the lines you want; starting,
@@ -72,7 +84,8 @@ Each machine gets its own tunnel and token. Below is production
    Name it (for example "ChatGPT"), keep every scope ticked, and create
    it. Copy the token; it is shown once. Untick the ticket scopes for a
    flashcard-only connector, "Create and edit tickets" for a read-only one,
-   or the learning scopes to keep ChatGPT out of learning maps; the tools a
+   the learning scopes to keep ChatGPT out of learning maps, or the
+   reading-material scopes to keep it out of your library; the tools a
    token lacks the scope for fail with a message saying so.
 2. **Create the tunnel.** At
    <https://platform.openai.com/settings/organization/tunnels>, create a
@@ -110,6 +123,16 @@ every scope, put it in `MCP_BACKEND_API_TOKEN`, run `make restart-mcp`,
 revoke the old token, and refresh the connector in ChatGPT. Then try:
 "Help me plan learning Postgres internals", and once you've taken a test
 with ChatGPT as the grader, "Evaluate my pending Learn answers".
+
+### Adding reading materials to an existing connector
+
+A token made before reading materials holds no `knowledge:*` scope, so
+`save_material`, `search_materials` and `get_material` answer that the token
+was refused (and learning maps with reading lists can't reuse existing
+materials). Create a new token with every scope, put it in
+`MCP_BACKEND_API_TOKEN`, run `make restart-mcp`, revoke the old token, and
+refresh the connector in ChatGPT. Then try: "Save what we found as a reading
+material for the slow stats query ticket".
 
 ### Upgrading from the flashcard-only connector
 

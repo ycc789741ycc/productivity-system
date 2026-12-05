@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from productivity_system_mcp.audit import ToolCallAudit
 from productivity_system_mcp.backend_client import BackendClient, BackendRejectedError
+from productivity_system_mcp.knowledge_tools import SourceInput
 from productivity_system_mcp.ticket_tools import (
     RETRY_READ,
     execute_call,
@@ -34,6 +35,7 @@ from productivity_system_mcp.ticket_tools import (
 
 MAX_SKILLS = 50
 MAX_QUESTIONS = 10
+MAX_SKILL_MATERIALS = 10
 ShortText = Annotated[str, Field(min_length=1, max_length=300)]
 
 LEARNING_INSTRUCTIONS = """\
@@ -43,11 +45,13 @@ learn. Then propose a map of skills (usually 4 to 15), each with \
 prerequisites ("requires", by key) so the map reads from basics to advanced, \
 and a short test per skill: two to five Choice questions plus one Open \
 question whose rubric lists what a good answer covers, one point per item \
-(two to four items). Show the user the map and get their go-ahead, then call \
-create_learning_map. It is saved as a Draft; tell the user to review and \
-accept it in the web app under Learn > Goals. Use revise_learning_map to \
-change a Draft, and replace_skill_questions to write a fresh test for a \
-skill (for example after a failed attempt).
+(two to four items). Give each skill the materials to read before its test \
+(see Reading materials) and cite them from its questions. Show the user the \
+map and get their go-ahead, then call create_learning_map. It is saved as a \
+Draft; tell the user to review and accept it in the web app under Learn > \
+Goals. Use revise_learning_map to change a Draft, and \
+replace_skill_questions to write a fresh test for a skill (for example after \
+a failed attempt).
 
 Grading: the user may ask you to evaluate their pending Learn answers. Call \
 list_pending_evaluations, then for each answer call submit_evaluation with \
@@ -74,6 +78,53 @@ AnswerId = Annotated[
 ]
 
 
+class CitationInput(BaseModel):
+    """The material a question draws on, so a failed attempt can point the
+    user at what to review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    material: Annotated[
+        int,
+        Field(
+            ge=0,
+            lt=MAX_SKILL_MATERIALS,
+            description="Which of the skill's materials, counted from 0 in its list.",
+        ),
+    ]
+    section: (
+        Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=200,
+                description="A section of it: the slug or the words of its ## heading.",
+            ),
+        ]
+        | None
+    ) = None
+
+
+class SkillMaterialInput(BaseModel):
+    """Either material_id (an existing material, from search_materials) or a new
+    material written out: title, Markdown body, sources and tags."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    material_id: uuid.UUID | None = None
+    title: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    body: (
+        Annotated[
+            str, Field(max_length=100_000, description="Markdown, organised under ## headings.")
+        ]
+        | None
+    ) = None
+    sources: Annotated[list[SourceInput], Field(max_length=20)] = Field(default_factory=list)
+    tags: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=50)]], Field(max_length=20)
+    ] = Field(default_factory=list)
+
+
 class QuestionInput(BaseModel):
     """A Choice question has options and correct_option_index; an Open question
     has a rubric (one point per item)."""
@@ -85,6 +136,7 @@ class QuestionInput(BaseModel):
     options: Annotated[list[ShortText], Field(min_length=2, max_length=6)] | None = None
     correct_option_index: Annotated[int, Field(ge=0)] | None = None
     rubric: Annotated[list[ShortText], Field(min_length=1, max_length=6)] | None = None
+    citation: CitationInput | None = None
 
 
 class SkillInput(BaseModel):
@@ -104,6 +156,12 @@ class SkillInput(BaseModel):
         list[str], Field(max_length=10, description="Keys of the skills to learn first.")
     ] = Field(default_factory=list)
     questions: Annotated[list[QuestionInput], Field(min_length=1, max_length=MAX_QUESTIONS)]
+    materials: Annotated[
+        list[SkillMaterialInput],
+        Field(
+            max_length=MAX_SKILL_MATERIALS, description="What to read before the test, in order."
+        ),
+    ] = Field(default_factory=list)
 
 
 class MapReceipt(BaseModel):
@@ -122,7 +180,9 @@ class EvaluationReceipt(BaseModel):
 
 
 def _dump(items: list[SkillInput] | list[QuestionInput]) -> list[dict[str, Any]]:
-    return [item.model_dump(mode="json", exclude_none=True) for item in items]
+    return [
+        item.model_dump(mode="json", exclude_none=True, exclude_defaults=True) for item in items
+    ]
 
 
 def _get_map_receipt(goal: dict[str, Any], next_step: str) -> MapReceipt:

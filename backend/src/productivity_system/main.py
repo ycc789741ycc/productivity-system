@@ -12,6 +12,11 @@ from productivity_system.csrf import build_origin_csrf_middleware
 from productivity_system.db import get_session_factory
 from productivity_system.flashcards import router as flashcards_router
 from productivity_system.health import router as health_router
+from productivity_system.knowledge import (
+    materials_router,
+    skill_materials_router,
+    ticket_materials_router,
+)
 from productivity_system.learning import (
     answers_router,
     attempts_router,
@@ -82,6 +87,9 @@ def create_app() -> FastAPI:
     v1.include_router(evaluations_router)
     v1.include_router(answers_router)
     v1.include_router(attempts_router)
+    v1.include_router(materials_router)
+    v1.include_router(ticket_materials_router)
+    v1.include_router(skill_materials_router)
 
     app.include_router(v1)
     app.include_router(health_router)

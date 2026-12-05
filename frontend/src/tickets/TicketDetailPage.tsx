@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { TicketResearch } from "../knowledge";
 import { Markdown } from "../markdown";
 
 import { StatusActions } from "./StatusActions";
@@ -149,6 +150,8 @@ export function TicketDetailPage() {
                 </p>
               )}
             </section>
+
+            <TicketResearch ticketId={t.id} />
 
             <TicketActivity ticket={t} titles={titles} />
           </article>

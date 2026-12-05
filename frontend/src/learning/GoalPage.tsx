@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { formatDay, formatScore, getAttemptLine } from "./format";
 import { useAcceptGoal, useDeleteGoal, useGoal } from "./queries";
@@ -122,7 +122,9 @@ export function GoalPage() {
   const { id } = useParams<{ id: string }>();
   const goal = useGoal(id);
   const [view, setView] = useState<View>("tree");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A material's "Reading for" link opens the map on that skill.
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("skill"));
   const location = useLocation();
   const [notice, setNotice] = useState<string | null>(
     () => (location.state as { notice?: string } | null)?.notice ?? null,

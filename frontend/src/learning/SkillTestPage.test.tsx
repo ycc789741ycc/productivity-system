@@ -71,4 +71,23 @@ describe("SkillTestPage", () => {
     expect(await screen.findByText(/This skill is locked/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Submit test" })).toBeNull();
   });
+
+  it("names the material a question draws on", async () => {
+    const test = makeTest();
+    test.questions[2]!.citation = {
+      material_id: "m1",
+      material_title: "REST design",
+      section: "resources",
+      section_title: "Resources",
+      excerpt: null,
+    };
+    fetchMock.mockImplementation(routeFetch({ "GET /api/v1/learning-skills/backend/test": test }));
+    renderTest();
+
+    expect(await screen.findByRole("link", { name: "REST design § Resources" })).toHaveAttribute(
+      "href",
+      "/knowledge/m1#resources",
+    );
+    expect(screen.getByText(/Draws on/)).toBeVisible();
+  });
 });

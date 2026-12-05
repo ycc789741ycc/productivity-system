@@ -14,6 +14,9 @@ const SCOPE_LABEL: Record<ApiTokenScope, string> = {
   // Drafts only: accepting a map and taking tests need a signed-in browser (ADR 0009).
   "learn:write": "Save learning maps and skill tests",
   "learn:evaluate": "Score open answers",
+  "knowledge:read": "Read reading materials",
+  // Save only: editing, deleting and read state need a signed-in browser (ADR 0012).
+  "knowledge:write": "Save reading materials",
 };
 
 const SCOPE_OPTIONS: { value: ApiTokenScope; label: string }[] = (

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { CitationLink, SkillReading } from "../knowledge";
 import { formatDay, formatScore, getAttemptLine } from "./format";
 import { useAttempts } from "./queries";
 import type { Attempt, Skill } from "./types";
@@ -62,6 +63,9 @@ function AttemptRow({ attempt, index }: { attempt: Attempt; index: number }) {
                   {answer.feedback ? `. ${answer.feedback}` : ""}
                 </span>
               )}
+              {answer.citation && answer.points !== null && answer.points < answer.max_points ? (
+                <CitationLink citation={answer.citation} prefix="Review" hasExcerpt />
+              ) : null}
             </li>
           ))}
         </ol>
@@ -115,6 +119,8 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect }: Props) {
           </ul>
         )}
       </div>
+
+      <SkillReading skillId={skill.id} />
 
       <div className="skill-panel-section skill-test-box">
         <h3>Skill test</h3>
