@@ -17,3 +17,4 @@ new record that supersedes the old one.
 | [0009](0009-chatgpt-plans-learning-maps-and-grades-by-rubric.md) | ChatGPT plans learning maps and may grade open answers by rubric ticks; the user accepts, takes every test and has the last word on scores | Accepted |
 | [0010](0010-keep-ticket-comments-in-the-app-and-send-lineage-with-the-ticket.md) | Ticket comments are plain-text notes kept in the app; a ticket's detail carries its whole ancestor chain | Accepted |
 | [0011](0011-render-user-text-as-markdown-in-the-browser.md) | Ticket descriptions, comments and flashcards are stored as Markdown source and rendered safely in the browser (replaces 0010's plain-text comment display) | Accepted |
+| [0014](0014-run-production-postgres-on-the-mac-with-an-off-site-copy.md) | Production's Postgres runs on the Mac beside the app; Neon keeps an hourly off-site copy (replaces 0001's hosted production database) | Accepted |

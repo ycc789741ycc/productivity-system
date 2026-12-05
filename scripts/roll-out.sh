@@ -14,8 +14,9 @@
 #      the schema the newer one left;
 #   4. checks out the tag, detached, so the compose files, Makefile and scripts
 #      are the release's own;
-#   5. builds the prod images and runs check-env while the old release still
-#      serves, so whatever can fail fails before anything is stopped;
+#   5. builds the infra and prod images, runs check-env and starts infra
+#      while the old release still serves, so whatever can fail fails before
+#      anything is stopped;
 #   6. stop-app, then start-app, which migrates first and waits until healthy;
 #   7. records the version in .rollout/deployed and appends to .rollout/log.
 #
@@ -93,6 +94,7 @@ roll_out() {
   git -c advice.detachedHead=false checkout --quiet "$tag"
 
   # Everything that can fail before anything is stopped.
+  make --no-print-directory build-infra
   make --no-print-directory build-app
   make --no-print-directory check-env
   make --no-print-directory start-infra

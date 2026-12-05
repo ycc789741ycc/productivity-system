@@ -127,14 +127,15 @@ Frontend commands run from `frontend/`.
 Full stack via Docker. Run from repo root. Which stack a checkout runs is its **machine**: one line in the git-ignored `.machine` naming a folder in `deploy/` (ADR 0001, `docs/decisions/`). There is no `MODE`; passing it fails.
 
 - `local` (`cp .machine.example .machine`): a development checkout. Its own Postgres in a named volume, the `dev` stage of `backend/Dockerfile` and `frontend/Dockerfile`, source bind-mounted: uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load. URLs: `http://localhost:24880` (frontend), `:24881` (backend), `:24882` (Postgres), loopback only.
-- `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`~/repo/production/productivity-system`, where every project's production clone lives), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), against the hosted database in that clone's `.env`. URLs: `http://<mac>:8088` and `:8009`.
+- `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`~/repo/production/productivity-system`, where every project's production clone lives), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), with its own Postgres in a named volume, which `db-backup` dumps hourly to a local volume and copies to Neon (`REPLICA_DATABASE_URL`; ADR 0014, runbook in `docs/production-database.md`). URLs: `http://<mac>:8088` and `:8009`.
 - Compose files: `deploy/compose.app.base.yaml` / `deploy/compose.infra.base.yaml` hold what every machine shares; `deploy/<machine>/compose.{app,infra}.yaml` `extend` them with names, image stage, ports, ceilings and mounts. `.env` holds only what the app reads, plus secrets; ports and sizes live in the machine's files.
 - The two machines use different compose project names (`-local` suffix on local), so they run side by side, and every target refuses a stack another checkout started.
 
 - Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
 - Apply migrations against a running stack: `make migrate`
 - Create a new migration: `make migration name="describe change"` (local only)
-- Roll back the most recent migration: `make rollback` (on production this changes the hosted database)
+- Roll back the most recent migration: `make rollback` (on production this changes the production database, and the next backup copies it to Neon)
+- Back up production now: `make backup` (one `db-backup` pass; compute machine only)
 - Tail logs: `make logs`; status: `make ps`
 - Check `.env` against `.env.example`: `make check-env`
 - Wipe local's database: `make clean-up-infra` (destructive; refused on any machine but local)
@@ -143,7 +144,7 @@ Full stack via Docker. Run from repo root. Which stack a checkout runs is its **
 Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
 
 - In a development checkout: `make release BUMP=patch|minor|major` tags `origin/master` and pushes the tag.
-- In production's checkout: `make roll-out` checks out the newest release, builds the prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
+- In production's checkout: `make roll-out` checks out the newest release, builds the infra and prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
 
 Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start-infra` first.
 

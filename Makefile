@@ -11,7 +11,8 @@
 #   local               a developer's laptop: its own Postgres, the `dev`
 #                       images, the source bind-mounted and reloading on save
 #   compute-m5pro-48gb  production on the operator's Mac: the `prod` images
-#                       against the hosted database, from a release tag
+#                       and its own Postgres, backed up off-site (ADR 0014),
+#                       from a release tag
 # .env holds only what the application reads, and secrets; nothing about the
 # machine's shape. The machine decides the image too, so there is no MODE.
 # Deploying is `make release` in a development checkout, then `make roll-out`
@@ -47,10 +48,10 @@ ALL_PROFILES  := --profile '*'
 CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),dev,prod)
 
 .PHONY: help require-env require-machine require-own-stack require-machine-images \
-        require-infra-up require-local \
+        require-infra-images require-infra-up require-local require-backup \
         build-infra build-app start-infra start-app stop-app stop-infra \
         require-backend-up require-chatgpt-env start-mcp stop-mcp restart-mcp \
-        migrate migration rollback logs ps check-env clean-up-infra release roll-out \
+        migrate migration rollback backup logs ps check-env clean-up-infra release roll-out \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
         test-frontend test-frontend-unit \
@@ -62,7 +63,7 @@ help:
 	@echo "  build-infra build-app start-infra start-app stop-app stop-infra"
 	@echo "  test-unit test-integration"
 	@echo "Supporting targets:"
-	@echo "  migrate migration name=\"...\" (local) rollback logs ps check-env"
+	@echo "  migrate migration name=\"...\" (local) rollback backup logs ps check-env"
 	@echo "  clean-up-infra (local, destructive: wipes the local database)"
 	@echo "ChatGPT connector, beside a running start-app (docs/chatgpt-connector.md):"
 	@echo "  start-mcp stop-mcp restart-mcp   mcp-server + tunnel-client only"
@@ -107,6 +108,14 @@ require-machine-images: require-machine
 	    echo "ERROR: $$image is missing. Run: make build-app"; exit 1; }; \
 	done
 
+# The same for this machine's infra: start-infra never builds the images it
+# builds itself (db-backup on the compute machine).
+require-infra-images: require-machine
+	@for image in $$($(COMPOSE_INFRA) config --images 2>/dev/null | sort -u); do \
+	  docker image inspect $$image >/dev/null 2>&1 || { \
+	    echo "ERROR: $$image is missing. Run: make build-infra"; exit 1; }; \
+	done
+
 # App targets never start infra; they fail here, with the command to run, when
 # this machine's network or any of its infra services is not up.
 require-infra-up: require-machine
@@ -123,9 +132,11 @@ require-local: require-machine
 
 # --- build ------------------------------------------------------------------
 
-# This machine's infra images only; a machine with no infra pulls nothing.
+# This machine's infra images only: pulls the published ones and builds the
+# rest (db-backup on the compute machine).
 build-infra: require-machine
-	$(COMPOSE_INFRA) pull
+	$(COMPOSE_INFRA) pull --ignore-buildable
+	$(COMPOSE_INFRA) build
 
 # The images this machine runs: local builds the `dev` stage, every other
 # machine `prod`.
@@ -134,12 +145,12 @@ build-app: require-machine
 
 # --- start / stop -----------------------------------------------------------
 
-# The network is created here even where no infra service joins it (the
-# compute machine uses a hosted database), because the app's file expects it.
-start-infra: require-own-stack
+# The network is created here, outside compose, because both projects'
+# files join it as external.
+start-infra: require-own-stack require-infra-images
 	@docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null
 	@if [ -n "$$($(COMPOSE_INFRA) config --services)" ]; then \
-	  echo "$(COMPOSE_INFRA) up -d --wait"; $(COMPOSE_INFRA) up -d --wait; \
+	  echo "$(COMPOSE_INFRA) up -d --no-build --wait"; $(COMPOSE_INFRA) up -d --no-build --wait; \
 	else \
 	  echo "$(MACHINE) runs no infra service; network $(NETWORK) is ready."; \
 	fi
@@ -228,9 +239,21 @@ migration: require-local require-machine-images
 	$(COMPOSE_APP) run --rm migrate alembic revision -m "$(name)"
 
 # Rolls the database back one revision. On a deployed machine this changes the
-# production database.
+# production database, and the next backup pass copies the change off-site.
 rollback: require-own-stack require-machine-images require-infra-up
 	$(COMPOSE_APP) run --rm migrate alembic downgrade -1
+
+# --- backup (docs/decisions/0014) -------------------------------------------
+# One backup pass now, in the running db-backup service: a dump to its volume,
+# then, when REPLICA_DATABASE_URL is set, the off-site copy replaced with it.
+# Only machines whose infra runs db-backup have one.
+
+require-backup: require-machine
+	@$(COMPOSE_INFRA) config --services | grep -qx db-backup || { \
+	  echo "ERROR: $(MACHINE) runs no db-backup service; its database is not backed up here."; exit 1; }
+
+backup: require-own-stack require-backup require-infra-up
+	$(COMPOSE_INFRA) exec db-backup db-backup.sh once
 
 # --- configuration ----------------------------------------------------------
 
