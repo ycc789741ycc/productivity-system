@@ -31,6 +31,11 @@ export async function deleteGoal(id: string): Promise<void> {
   return apiRequest<void>(`${GOALS}/${id}`, { method: "DELETE" });
 }
 
+/** Removes one skill from its map; returns the map without it. */
+export async function deleteSkill(skillId: string): Promise<Goal> {
+  return apiRequest<Goal>(`${SKILLS}/${skillId}`, { method: "DELETE" });
+}
+
 export async function getSkillTest(skillId: string, signal?: AbortSignal): Promise<SkillTest> {
   return apiRequest<SkillTest>(`${SKILLS}/${skillId}/test`, { signal });
 }

@@ -233,3 +233,16 @@ async def test_linking_a_skill_takes_the_browser_and_an_owned_skill(
     assert (await authed_client.delete(path)).status_code == 204
     reading = await authed_client.get(f"{API}/materials", params={"learning_skill_id": skill_id})
     assert [m["title"] for m in reading.json()["items"]] == ["Intro"]
+
+
+async def test_a_goal_filter_covers_every_skills_reading(authed_client: AsyncClient) -> None:
+    payload = _map([{"title": "MVCC"}], None)
+    second = dict(payload["skills"][0], key="vacuum", title="Vacuum")
+    second["materials"] = [{"title": "Vacuum notes"}]
+    payload["skills"].append(second)
+    goal = await _goal(authed_client, payload)
+    await authed_client.post(f"{API}/materials", json={"title": "Not in the goal"})
+
+    listed = await authed_client.get(f"{API}/materials", params={"learning_goal_id": goal["id"]})
+
+    assert sorted(m["title"] for m in listed.json()["items"]) == ["MVCC", "Vacuum notes"]

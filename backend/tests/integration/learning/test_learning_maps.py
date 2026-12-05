@@ -506,3 +506,37 @@ async def test_low_first_score_keeps_the_other_answers_queued(authed_client: Asy
     assert last.status_code == 200, last.text
     assert last.json()["status"] == "Failed"
     assert last.json()["points"] == 4
+
+
+async def test_owner_deletes_a_skill_and_its_dependents_lose_the_prerequisite(
+    authed_client: AsyncClient,
+) -> None:
+    goal = await _create_goal(authed_client)
+    skills = _skills(goal)
+    chatgpt = _fresh(authed_client)
+    headers = await _token(authed_client, ALL_LEARN)
+    path = f"{API}/learning-skills/{skills['Backend']['id']}"
+
+    assert (await chatgpt.delete(path, headers=headers)).status_code == 401
+    resp = await authed_client.delete(path)
+
+    assert resp.status_code == 200, resp.text
+    after = {s["title"]: s for s in resp.json()["skills"]}
+    assert set(after) == {"Programming", "Databases", "Distributed Systems"}
+    assert sorted(s["position"] for s in after.values()) == [0, 1, 2]
+    assert after["Distributed Systems"]["prerequisite_ids"] == [skills["Databases"]["id"]]
+    # Its materials stay in the library.
+    assert (await authed_client.get(f"{API}/materials")).json()["total"] == 4
+    assert (await authed_client.get(f"{path}/test")).status_code == 404
+
+
+async def test_the_last_skill_cannot_be_deleted(authed_client: AsyncClient) -> None:
+    goal = await _create_goal(authed_client)
+    ids = [s["id"] for s in goal["skills"]]
+    for skill_id in ids[:-1]:
+        assert (await authed_client.delete(f"{API}/learning-skills/{skill_id}")).status_code == 200
+
+    last = await authed_client.delete(f"{API}/learning-skills/{ids[-1]}")
+
+    assert last.status_code == 409
+    assert "delete the goal" in last.json()["detail"]

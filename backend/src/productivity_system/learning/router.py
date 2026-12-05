@@ -49,6 +49,7 @@ from productivity_system.learning.service import (
     create_attempt,
     create_goal,
     delete_goal,
+    delete_skill,
     execute_chatgpt_evaluation,
     execute_confirm,
     execute_override,
@@ -155,6 +156,17 @@ async def accept_goal_endpoint(goal_id: uuid.UUID, db: DbDep, current_user: User
 async def delete_goal_endpoint(goal_id: uuid.UUID, db: DbDep, current_user: UserDep) -> Response:
     await delete_goal(db, await _require_goal(db, current_user, goal_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@skills_router.delete("/{skill_id}", response_model=GoalRead)
+async def delete_skill_endpoint(skill_id: uuid.UUID, db: DbDep, current_user: UserDep) -> GoalRead:
+    """Cookie-only, like deleting a goal (ADR 0009): returns the map without it."""
+    skill, goal = await _require_skill(db, current_user, skill_id)
+    try:
+        await delete_skill(db, skill, goal)
+    except LearningConflictError as exc:
+        raise _conflict(exc) from exc
+    return await get_goal_read(db, goal)
 
 
 @skills_router.get("/{skill_id}/test", response_model=SkillTestRead)

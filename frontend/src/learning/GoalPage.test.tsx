@@ -203,4 +203,42 @@ describe("GoalPage", () => {
     );
     expect(screen.getByText("A loop repeats a block.")).toBeInTheDocument();
   });
+
+  it("deletes a skill after confirming", async () => {
+    let deleted = false;
+    const goal = makeGoal();
+    fetchMock.mockImplementation(
+      routeFetch({
+        ...NO_READING,
+        "GET /api/v1/learning-goals/g1": () =>
+          deleted ? { ...goal, skills: goal.skills.filter((s) => s.id !== "backend") } : goal,
+        "DELETE /api/v1/learning-skills/backend": () => {
+          deleted = true;
+          return { ...goal, skills: goal.skills.filter((s) => s.id !== "backend") };
+        },
+      }),
+    );
+    renderGoal();
+
+    await userEvent.click(await screen.findByRole("button", { name: /^Backend, / }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+    expect(screen.getByText(/Skills that require it no longer do/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Delete skill" }));
+
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^Backend, / })).toBeNull());
+    expect(deleted).toBe(true);
+  });
+
+  it("offers to delete the goal instead of its only skill", async () => {
+    const goal = makeGoal({ skills: [makeSkill()], skill_count: 1 });
+    fetchMock.mockImplementation(
+      routeFetch({ ...NO_READING, "GET /api/v1/learning-goals/g1": goal }),
+    );
+    renderGoal();
+
+    expect(await screen.findByText(/delete the goal instead/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete skill" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Delete goal" }));
+    expect(screen.getByText(/with its 1 skills, tests and attempts/)).toBeVisible();
+  });
 });

@@ -133,6 +133,9 @@ export function TicketResearch({ ticketId }: { ticketId: string }) {
             {items.length - unread} of {items.length} read
           </span>
         ) : null}
+        <Link to={`/knowledge?project=${ticketId}`} className="research-library-link">
+          In library
+        </Link>
         <button
           type="button"
           className="secondary"

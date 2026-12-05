@@ -33,7 +33,9 @@ are text.
   `skill_materials` (with a reading-order `position`). Deleting a ticket,
   skill or material deletes only the link. A ticket also **inherits its
   ancestors' materials** (nearest parent first, own links win), so research
-  linked to a project reaches every subtask.
+  linked to a project reaches every subtask. The other way round, the
+  library filters by project (a ticket and all its subtasks) or by learning
+  goal or skill.
 - **A description can reference a material** as `[text](material:<id>)` or
   `[text](material:<id>#<section>)`. Saving a description (from the app or
   ChatGPT) links every referenced material the owner owns. Removing the

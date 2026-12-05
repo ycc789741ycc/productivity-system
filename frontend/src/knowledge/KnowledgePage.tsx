@@ -1,8 +1,9 @@
 import { useDeferredValue, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { Icon } from "../Icon";
 import { READ_STATE_LABEL, formatDate } from "./format";
+import { LinkedToFilter, type LinkedTo } from "./LinkedToFilter";
 import { useMaterials, useSetMaterialRead } from "./queries";
 import type { MaterialSummary, ReadFilter } from "./types";
 
@@ -78,13 +79,32 @@ export function KnowledgePage() {
   const [tag, setTag] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query.trim());
+  // In the URL, so a ticket or skill can link to its slice of the library.
+  const [params, setParams] = useSearchParams();
+  const linkedTo: LinkedTo = {
+    projectId: params.get("project"),
+    goalId: params.get("goal"),
+    skillId: params.get("goal") ? params.get("skill") : null,
+  };
+  const onLinkedTo = (next: LinkedTo) => {
+    const entries = Object.entries({
+      project: next.projectId,
+      goal: next.goalId,
+      skill: next.skillId,
+    }).filter((e): e is [string, string] => Boolean(e[1]));
+    setParams(new URLSearchParams(entries), { replace: true });
+  };
   const materials = useMaterials({
     read: read === "all" ? undefined : read,
     tag: tag ?? undefined,
     q: q || undefined,
+    ticket_id: linkedTo.projectId ?? undefined,
+    learning_goal_id: linkedTo.skillId ? undefined : (linkedTo.goalId ?? undefined),
+    learning_skill_id: linkedTo.skillId ?? undefined,
     limit: 100,
   });
-  const isFiltered = read !== "all" || tag !== null || q !== "";
+  const isFiltered =
+    read !== "all" || tag !== null || q !== "" || Boolean(linkedTo.projectId ?? linkedTo.goalId);
 
   return (
     <div className="page knowledge-page">
@@ -115,6 +135,7 @@ export function KnowledgePage() {
             </button>
           ))}
         </div>
+        <LinkedToFilter value={linkedTo} onChange={onLinkedTo} />
         {tag ? (
           <button
             type="button"

@@ -9,6 +9,7 @@ import {
   createOverride,
   createSelfEvaluation,
   deleteGoal,
+  deleteSkill,
   getGoal,
   getSkillTest,
   listAttempts,
@@ -86,6 +87,20 @@ export function useAcceptGoal() {
 export function useDeleteGoal() {
   const invalidate = useInvalidateLearning();
   return useMutation<void, ApiError, string>({ mutationFn: deleteGoal, onSuccess: invalidate });
+}
+
+export function useDeleteSkill() {
+  const qc = useQueryClient();
+  return useMutation<Goal, ApiError, string>({
+    mutationFn: deleteSkill,
+    onSuccess: async () => {
+      // The skill's reading links go too, so material counts change.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: LEARNING_KEY }),
+        qc.invalidateQueries({ queryKey: ["knowledge"] }),
+      ]);
+    },
+  });
 }
 
 export function useCreateAttempt(skillId: string) {

@@ -115,12 +115,16 @@ async def list_materials(
     tag: str | None = None,
     query: str | None = None,
     ticket_id: uuid.UUID | None = None,
+    learning_goal_id: uuid.UUID | None = None,
     learning_skill_id: uuid.UUID | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[MaterialSummary], int]:
     """The owner's materials, most recently updated first; a skill's in
-    reading order. Returns one page and the total that match."""
+    reading order. Returns one page and the total that match.
+
+    ``ticket_id`` is a project: materials linked to that ticket or any of its
+    subtasks. ``learning_goal_id`` matches the reading of any of its skills."""
     filters = [Material.owner_id == owner_id]
     if read == "unread":
         filters.append(or_(Material.read_at.is_(None), Material.read_at < Material.body_updated_at))
@@ -137,17 +141,27 @@ async def list_materials(
             )
         )
 
+    if ticket_id is not None:
+        tree = (
+            select(Ticket.id)
+            .where(Ticket.id == ticket_id, Ticket.owner_id == owner_id)
+            .cte("project_tree", recursive=True)
+        )
+        tree = tree.union_all(select(Ticket.id).where(Ticket.parent_id == tree.c.id))
+        linked = select(TicketMaterial.material_id).where(
+            TicketMaterial.ticket_id.in_(select(tree.c.id))
+        )
+        filters.append(Material.id.in_(linked))
+    if learning_goal_id is not None:
+        in_goal = (
+            select(SkillMaterial.material_id)
+            .join(LearningSkill, LearningSkill.id == SkillMaterial.learning_skill_id)
+            .where(LearningSkill.learning_goal_id == learning_goal_id)
+        )
+        filters.append(Material.id.in_(in_goal))
+
     stmt = select(Material, _TICKET_COUNT, _SKILL_COUNT).where(*filters)
     count = select(func.count()).select_from(Material).where(*filters)
-    if ticket_id is not None:
-        stmt = stmt.join(
-            TicketMaterial,
-            and_(TicketMaterial.material_id == Material.id, TicketMaterial.ticket_id == ticket_id),
-        )
-        count = count.join(
-            TicketMaterial,
-            and_(TicketMaterial.material_id == Material.id, TicketMaterial.ticket_id == ticket_id),
-        )
     if learning_skill_id is not None:
         on_skill = and_(
             SkillMaterial.material_id == Material.id,

@@ -2,8 +2,9 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeGoal } from "../test/learning";
 import { MATERIAL_ID, makeMaterialSummary } from "../test/knowledge";
-import { routeFetch } from "../test/sprints";
+import { makeTicket, routeFetch } from "../test/sprints";
 import { renderWithProviders } from "../test/utils";
 import { KnowledgePage } from "./KnowledgePage";
 
@@ -15,11 +16,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// What the Linked to filter offers.
+const LINK_TARGETS = {
+  "GET /api/v1/tickets": {
+    items: [
+      makeTicket({ id: "p1", title: "Performance pass" }),
+      makeTicket({ id: "t2", title: "Stats query", parent_id: "p1" }),
+    ],
+    next_cursor: null,
+  },
+  "GET /api/v1/learning-goals": { items: [makeGoal()] },
+  "GET /api/v1/learning-goals/g1": makeGoal(),
+};
+
 describe("KnowledgePage", () => {
   it("lists materials and filters them by read state, tag and text", async () => {
     const seen: URLSearchParams[] = [];
     fetchMock.mockImplementation(
       routeFetch({
+        ...LINK_TARGETS,
         "GET /api/v1/materials": (_: unknown, url: URL) => {
           seen.push(url.searchParams);
           return { items: [makeMaterialSummary()], total: 1 };
@@ -49,6 +64,7 @@ describe("KnowledgePage", () => {
     const calls: string[] = [];
     fetchMock.mockImplementation(
       routeFetch({
+        ...LINK_TARGETS,
         "GET /api/v1/materials": { items: [makeMaterialSummary()], total: 1 },
         [`PUT /api/v1/materials/${MATERIAL_ID}/read`]: () => {
           calls.push("read");
@@ -64,9 +80,42 @@ describe("KnowledgePage", () => {
   });
 
   it("explains how materials arrive when there are none", async () => {
-    fetchMock.mockImplementation(routeFetch({ "GET /api/v1/materials": { items: [], total: 0 } }));
+    fetchMock.mockImplementation(
+      routeFetch({ ...LINK_TARGETS, "GET /api/v1/materials": { items: [], total: 0 } }),
+    );
     renderWithProviders(<KnowledgePage />);
 
     expect(await screen.findByRole("heading", { name: "No materials yet" })).toBeVisible();
+  });
+
+  it("narrows the library to a project or a learning goal's skill", async () => {
+    const seen: URLSearchParams[] = [];
+    fetchMock.mockImplementation(
+      routeFetch({
+        ...LINK_TARGETS,
+        "GET /api/v1/materials": (_: unknown, url: URL) => {
+          seen.push(url.searchParams);
+          return { items: [], total: 0 };
+        },
+      }),
+    );
+    renderWithProviders(<KnowledgePage />, { initialEntries: ["/knowledge?project=p1"] });
+
+    const linkedTo = screen.getByRole("combobox", { name: "Linked to" });
+    await vi.waitFor(() => expect(seen.at(-1)?.get("ticket_id")).toBe("p1"));
+    expect(await screen.findByRole("option", { name: /Stats query/ })).toBeInTheDocument();
+
+    await userEvent.selectOptions(linkedTo, "goal:g1");
+    await vi.waitFor(() => expect(seen.at(-1)?.get("learning_goal_id")).toBe("g1"));
+    expect(seen.at(-1)?.get("ticket_id")).toBeNull();
+
+    const skill = await screen.findByRole("combobox", { name: "Skill" });
+    await screen.findByRole("option", { name: "Backend" });
+    await userEvent.selectOptions(skill, "backend");
+    await vi.waitFor(() => {
+      expect(seen.at(-1)?.get("learning_skill_id")).toBe("backend");
+      expect(seen.at(-1)?.get("learning_goal_id")).toBeNull();
+    });
+    expect(await screen.findByRole("heading", { name: "Nothing matches" })).toBeVisible();
   });
 });

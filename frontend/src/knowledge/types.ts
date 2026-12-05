@@ -93,6 +93,9 @@ export interface MaterialFilters {
   read?: ReadFilter;
   tag?: string;
   q?: string;
+  /** A project: the ticket and its subtasks. */
+  ticket_id?: string;
+  learning_goal_id?: string;
   learning_skill_id?: string;
   limit?: number;
   offset?: number;

@@ -96,7 +96,9 @@ async def list_materials_endpoint(
     read: Annotated[ReadFilter | None, Query()] = None,
     tag: Annotated[str | None, Query(max_length=50)] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    # A project: the ticket and all its subtasks.
     ticket_id: Annotated[uuid.UUID | None, Query()] = None,
+    learning_goal_id: Annotated[uuid.UUID | None, Query()] = None,
     learning_skill_id: Annotated[uuid.UUID | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -108,6 +110,7 @@ async def list_materials_endpoint(
         tag=tag,
         query=q.strip() if q and q.strip() else None,
         ticket_id=ticket_id,
+        learning_goal_id=learning_goal_id,
         learning_skill_id=learning_skill_id,
         limit=limit,
         offset=offset,

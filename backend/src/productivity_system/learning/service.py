@@ -556,6 +556,27 @@ async def delete_goal(db: AsyncSession, goal: LearningGoal) -> None:
     await db.flush()
 
 
+async def delete_skill(db: AsyncSession, skill: LearningSkill, goal: LearningGoal) -> None:
+    """Removes one skill from a map, Draft or Active.
+
+    Its questions, attempts, prerequisite edges and reading links go with it
+    (FK cascades); its materials stay in the library. A skill that required it
+    loses that prerequisite, so it may unlock. The rest keep their order."""
+    stmt = (
+        select(LearningSkill)
+        .where(LearningSkill.learning_goal_id == goal.id)
+        .order_by(LearningSkill.position)
+    )
+    skills = list((await db.execute(stmt)).scalars())
+    if len(skills) <= 1:
+        raise LearningConflictError("A goal needs at least one skill; delete the goal instead")
+    await db.delete(skill)
+    await db.flush()
+    for position, remaining in enumerate(s for s in skills if s.id != skill.id):
+        remaining.position = position
+    await db.flush()
+
+
 async def _get_latest_attempt(db: AsyncSession, skill_id: uuid.UUID) -> SkillAttempt | None:
     stmt = (
         select(SkillAttempt)

@@ -118,6 +118,46 @@ function DraftBanner({ goal }: { goal: Goal }) {
   );
 }
 
+/** An accepted goal can be deleted too, with its tests and attempts. */
+function DeleteGoal({ goal }: { goal: Goal }) {
+  const navigate = useNavigate();
+  const remove = useDeleteGoal();
+  const [isConfirming, setConfirming] = useState(false);
+
+  return (
+    <div className="goal-delete">
+      {isConfirming ? (
+        <>
+          <span>
+            Delete “{goal.title}” with its {goal.skill_count} skills, tests and attempts? Its
+            reading stays in your library.
+          </span>
+          <button
+            type="button"
+            className="danger-solid"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(goal.id, { onSuccess: () => navigate("/learn") })}
+          >
+            {remove.isPending ? "Deleting…" : "Delete goal"}
+          </button>
+          <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button type="button" className="ghost" onClick={() => setConfirming(true)}>
+          Delete goal
+        </button>
+      )}
+      {remove.error ? (
+        <p className="error" role="alert">
+          {remove.error.detail ?? "Could not delete the goal."}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function GoalPage() {
   const { id } = useParams<{ id: string }>();
   const goal = useGoal(id);
@@ -187,7 +227,7 @@ export function GoalPage() {
           </button>
         </div>
       ) : null}
-      {data.status === "Draft" ? <DraftBanner goal={data} /> : null}
+      {data.status === "Draft" ? <DraftBanner goal={data} /> : <DeleteGoal goal={data} />}
       {data.description ? <p className="muted goal-description">{data.description}</p> : null}
 
       <div className="segmented" role="group" aria-label="View">
@@ -213,6 +253,7 @@ export function GoalPage() {
               skillsById={skillsById}
               isDraft={data.status === "Draft"}
               onSelect={setSelectedId}
+              onDeleted={() => setSelectedId(null)}
             />
           ) : null}
         </div>

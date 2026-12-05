@@ -262,3 +262,33 @@ async def test_deleting_a_ticket_or_material_removes_only_the_link(
 
     await authed_client.delete(f"{API}/tickets/{ticket['id']}")
     assert (await authed_client.get(f"{API}/materials/{kept['id']}")).json()["tickets"] == []
+
+
+async def test_a_project_filter_covers_the_ticket_and_its_subtasks(
+    authed_client: AsyncClient,
+) -> None:
+    project = await _ticket(authed_client, title="Performance pass")
+    child = await _ticket(authed_client, parent_id=project["id"])
+    grandchild = await _ticket(authed_client, title="Measure", parent_id=child["id"])
+    elsewhere = await _ticket(authed_client, title="Elsewhere")
+    on_project = await _material(authed_client, title="Plan")
+    on_grandchild = await _material(authed_client, title="EXPLAIN notes")
+    unrelated = await _material(authed_client, title="Unrelated")
+    for ticket, material in (
+        (project, on_project),
+        (grandchild, on_grandchild),
+        (child, on_grandchild),
+        (elsewhere, unrelated),
+    ):
+        await authed_client.put(f"{API}/tickets/{ticket['id']}/materials/{material['id']}")
+
+    async def titles(ticket_id: str) -> list[str]:
+        body = (await authed_client.get(f"{API}/materials", params={"ticket_id": ticket_id})).json()
+        return sorted(m["title"] for m in body["items"])
+
+    assert await titles(project["id"]) == ["EXPLAIN notes", "Plan"]
+    assert await titles(child["id"]) == ["EXPLAIN notes"]
+    assert await titles(elsewhere["id"]) == ["Unrelated"]
+    other = await _other_user(authed_client)
+    leaked = await other.get(f"{API}/materials", params={"ticket_id": project["id"]})
+    assert leaked.json()["items"] == []
