@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="700" viewBox="0 0 1280 700" role="img" aria-label="Productivity System: a sprint board with tickets in Open, Doing, Done and Failed, a timeline, and a ChatGPT sprint proposal">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef0fb"/>
+      <stop offset="0.55" stop-color="#f4f5f7"/>
+      <stop offset="1" stop-color="#f4f5f7"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="18" flood-color="#15171c" flood-opacity="0.10"/>
+    </filter>
+    <filter id="shadow-sm" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#15171c" flood-opacity="0.14"/>
+    </filter>
+    <style>
+      text { font-family: Inter, "Inter Variable", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #15171c; }
+      .display { font-family: "Space Grotesk", Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-weight: 700; }
+      .muted { fill: #5f6573; }
+      .nav { font-size: 13px; fill: #3a3f4b; }
+      .col { font-size: 12px; font-weight: 600; fill: #3a3f4b; }
+      .count { font-size: 11px; fill: #8a909c; }
+      .card-title { font-size: 11.5px; font-weight: 600; }
+      .pill { font-size: 9.5px; font-weight: 600; }
+      .chip { font-size: 13px; font-weight: 500; fill: #26379a; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="700" fill="url(#bg)"/>
+
+  <!-- Left: brand and pitch -->
+  <g transform="translate(64 112) scale(1.125)">
+    <rect width="64" height="64" rx="15" fill="#15171C"/>
+    <rect x="22" y="11" width="28" height="36" rx="5" fill="#7C8CE6" transform="rotate(10 36 29)"/>
+    <rect x="14" y="17" width="28" height="36" rx="5" fill="#FFFFFF"/>
+    <path d="M21 36l5.5 5.5L36 30" stroke="#3448C5" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text class="display" x="64" y="250" font-size="50">Productivity</text>
+  <text class="display" x="64" y="306" font-size="50">System</text>
+  <text class="muted" x="64" y="356" font-size="19">Plan your work, see it through,</text>
+  <text class="muted" x="64" y="384" font-size="19">and learn what it takes.</text>
+  <text class="muted" x="64" y="412" font-size="19">Self-hosted, private to you.</text>
+
+  <g>
+    <rect x="64" y="440" width="146" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="137" y="460" text-anchor="middle">Tickets &amp; sprints</text>
+    <rect x="218" y="440" width="132" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="284" y="460" text-anchor="middle">Board &amp; Gantt</text>
+    <rect x="64" y="478" width="96" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="112" y="498" text-anchor="middle">Progress</text>
+    <rect x="168" y="478" width="104" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="220" y="498" text-anchor="middle">Skill maps</text>
+    <rect x="280" y="478" width="96" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="328" y="498" text-anchor="middle">Library</text>
+    <rect x="64" y="516" width="160" height="30" rx="15" fill="#e8ebfb"/>
+    <text class="chip" x="144" y="536" text-anchor="middle">ChatGPT connector</text>
+  </g>
+
+  <!-- App window -->
+  <g filter="url(#shadow)">
+    <rect x="540" y="64" width="680" height="560" rx="16" fill="#ffffff"/>
+  </g>
+  <rect x="540.5" y="64.5" width="679" height="559" rx="16" fill="none" stroke="#e4e6eb"/>
+  <!-- title bar -->
+  <circle cx="564" cy="85" r="5" fill="#e4e6eb"/>
+  <circle cx="582" cy="85" r="5" fill="#e4e6eb"/>
+  <circle cx="600" cy="85" r="5" fill="#e4e6eb"/>
+  <rect x="770" y="74" width="220" height="22" rx="11" fill="#f4f5f7"/>
+  <text x="880" y="89" font-size="11" class="muted" text-anchor="middle">localhost:24880/board</text>
+  <line x1="540" y1="106" x2="1220" y2="106" stroke="#e4e6eb"/>
+
+  <!-- sidebar -->
+  <path d="M540 106 H700 V624 H556 A16 16 0 0 1 540 608 Z" fill="#f7f8fa"/>
+  <line x1="700" y1="106" x2="700" y2="624" stroke="#e4e6eb"/>
+  <g transform="translate(556 122) scale(0.375)">
+    <rect width="64" height="64" rx="15" fill="#15171C"/>
+    <rect x="22" y="11" width="28" height="36" rx="5" fill="#7C8CE6" transform="rotate(10 36 29)"/>
+    <rect x="14" y="17" width="28" height="36" rx="5" fill="#FFFFFF"/>
+    <path d="M21 36l5.5 5.5L36 30" stroke="#3448C5" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text class="display" x="588" y="139" font-size="14">Productivity</text>
+
+  <rect x="550" y="164" width="140" height="30" rx="8" fill="#e8ebfb"/>
+  <rect x="562" y="173" width="12" height="12" rx="3" fill="#3448c5"/>
+  <text class="nav" x="584" y="184" font-weight="600" style="fill:#26379a">Board</text>
+  <g fill="#c9cdd6">
+    <rect x="562" y="207" width="12" height="12" rx="3"/>
+    <rect x="562" y="241" width="12" height="12" rx="3"/>
+    <rect x="562" y="275" width="12" height="12" rx="3"/>
+    <rect x="562" y="309" width="12" height="12" rx="3"/>
+    <rect x="562" y="343" width="12" height="12" rx="3"/>
+    <rect x="562" y="377" width="12" height="12" rx="3"/>
+    <rect x="562" y="411" width="12" height="12" rx="3"/>
+  </g>
+  <text class="nav" x="584" y="218">Backlog</text>
+  <text class="nav" x="584" y="252">Sprints</text>
+  <text class="nav" x="584" y="286">Timeline</text>
+  <text class="nav" x="584" y="320">Progress</text>
+  <text class="nav" x="584" y="354">Learn</text>
+  <text class="nav" x="584" y="388">Knowledge</text>
+  <text class="nav" x="584" y="422">Flashcards</text>
+
+  <!-- board header -->
+  <text class="display" x="716" y="140" font-size="20">Sprint 12</text>
+  <text class="muted" x="716" y="160" font-size="12">Dec 1 – Dec 7 · 18 of 24 h forecast</text>
+  <rect x="1064" y="128" width="136" height="8" rx="4" fill="#ebedf1"/>
+  <rect x="1064" y="128" width="102" height="8" rx="4" fill="#3448c5"/>
+  <text class="muted" x="1200" y="156" font-size="11" text-anchor="end">75% done</text>
+
+  <!-- columns -->
+  <g fill="#ebedf1">
+    <rect x="716" y="178" width="112" height="430" rx="10"/>
+    <rect x="840" y="178" width="112" height="430" rx="10"/>
+    <rect x="964" y="178" width="112" height="430" rx="10"/>
+    <rect x="1088" y="178" width="112" height="430" rx="10"/>
+  </g>
+  <circle cx="730" cy="197" r="4" fill="#8a909c"/><text class="col" x="740" y="201">Open</text><text class="count" x="816" y="201" text-anchor="end">3</text>
+  <circle cx="854" cy="197" r="4" fill="#2f6feb"/><text class="col" x="864" y="201">Doing</text><text class="count" x="940" y="201" text-anchor="end">2</text>
+  <circle cx="978" cy="197" r="4" fill="#1e7f4f"/><text class="col" x="988" y="201">Done</text><text class="count" x="1064" y="201" text-anchor="end">3</text>
+  <circle cx="1102" cy="197" r="4" fill="#c2410c"/><text class="col" x="1112" y="201">Failed</text><text class="count" x="1188" y="201" text-anchor="end">1</text>
+
+  <!-- cards: Open -->
+  <g>
+    <rect x="722" y="214" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="732" y="236">Write README</text>
+    <rect x="732" y="246" width="32" height="16" rx="8" fill="#ffedd5"/><text class="pill" x="748" y="257" text-anchor="middle" style="fill:#9a3412">High</text>
+    <text class="pill muted" x="772" y="257">2 h</text>
+
+    <rect x="722" y="280" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="732" y="302">Pick a license</text>
+    <rect x="732" y="312" width="32" height="16" rx="8" fill="#e8ebfb"/><text class="pill" x="748" y="323" text-anchor="middle" style="fill:#26379a">Med</text>
+    <text class="pill muted" x="772" y="323">½ h</text>
+
+    <rect x="722" y="346" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="732" y="368">Plan Q1 goals</text>
+    <rect x="732" y="378" width="32" height="16" rx="8" fill="#eef0f3"/><text class="pill" x="748" y="389" text-anchor="middle" style="fill:#3a3f4b">Low</text>
+    <text class="pill muted" x="772" y="389">4 h</text>
+  </g>
+
+  <!-- cards: Doing -->
+  <g>
+    <rect x="846" y="214" width="100" height="58" rx="8" fill="#fff" stroke="#2f6feb" stroke-width="1.5"/>
+    <text class="card-title" x="856" y="236">Gantt zoom</text>
+    <rect x="856" y="246" width="32" height="16" rx="8" fill="#ffedd5"/><text class="pill" x="872" y="257" text-anchor="middle" style="fill:#9a3412">High</text>
+    <text class="pill" x="896" y="257" style="fill:#c2410c">Dec 4</text>
+
+    <rect x="846" y="280" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="856" y="302">Restore drill</text>
+    <rect x="856" y="312" width="32" height="16" rx="8" fill="#e8ebfb"/><text class="pill" x="872" y="323" text-anchor="middle" style="fill:#26379a">Med</text>
+    <text class="pill muted" x="896" y="323">2 h</text>
+  </g>
+
+  <!-- cards: Done -->
+  <g>
+    <rect x="970" y="214" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="980" y="236">Forecast</text>
+    <rect x="980" y="246" width="40" height="16" rx="8" fill="#d9efe3"/><text class="pill" x="1000" y="257" text-anchor="middle" style="fill:#145234">✓ 4 h</text>
+
+    <rect x="970" y="280" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="980" y="302">Diagrams</text>
+    <rect x="980" y="312" width="40" height="16" rx="8" fill="#d9efe3"/><text class="pill" x="1000" y="323" text-anchor="middle" style="fill:#145234">✓ 2 h</text>
+
+    <rect x="970" y="346" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="980" y="368">Comments</text>
+    <rect x="980" y="378" width="40" height="16" rx="8" fill="#d9efe3"/><text class="pill" x="1000" y="389" text-anchor="middle" style="fill:#145234">✓ 8 h</text>
+  </g>
+
+  <!-- cards: Failed -->
+  <g>
+    <rect x="1094" y="214" width="100" height="58" rx="8" fill="#fff" stroke="#e4e6eb"/>
+    <text class="card-title" x="1104" y="236">Calendar sync</text>
+    <rect x="1104" y="246" width="52" height="16" rx="8" fill="#fde6d8"/><text class="pill" x="1130" y="257" text-anchor="middle" style="fill:#7c2d0a">Blocked</text>
+  </g>
+
+  <!-- floating: timeline -->
+  <g filter="url(#shadow-sm)">
+    <rect x="452" y="452" width="340" height="196" rx="14" fill="#ffffff"/>
+  </g>
+  <rect x="452.5" y="452.5" width="339" height="195" rx="14" fill="none" stroke="#e4e6eb"/>
+  <text class="display" x="472" y="480" font-size="14">Timeline</text>
+  <text class="muted" x="772" y="480" font-size="11" text-anchor="end">Dec 1 – 7</text>
+  <g stroke="#f0f1f4">
+    <line x1="560" y1="492" x2="560" y2="632"/>
+    <line x1="592" y1="492" x2="592" y2="632"/>
+    <line x1="624" y1="492" x2="624" y2="632"/>
+    <line x1="656" y1="492" x2="656" y2="632"/>
+    <line x1="688" y1="492" x2="688" y2="632"/>
+    <line x1="720" y1="492" x2="720" y2="632"/>
+    <line x1="752" y1="492" x2="752" y2="632"/>
+  </g>
+  <text class="muted" x="472" y="512" font-size="11">Docs</text>
+  <rect x="560" y="502" width="160" height="14" rx="7" fill="#7c8ce6"/>
+  <text class="muted" x="484" y="544" font-size="11">README</text>
+  <rect x="560" y="534" width="64" height="14" rx="7" fill="#2f6feb"/>
+  <text class="muted" x="484" y="576" font-size="11">License</text>
+  <rect x="624" y="566" width="48" height="14" rx="7" fill="#8a909c"/>
+  <text class="muted" x="472" y="608" font-size="11">Backup</text>
+  <rect x="592" y="598" width="96" height="14" rx="7" fill="#1e7f4f"/>
+  <path d="M624 541 H630 V573" fill="none" stroke="#8a909c" stroke-width="1.5"/>
+  <path d="M627 569 L630 574 L633 569" fill="none" stroke="#8a909c" stroke-width="1.5"/>
+  <line x1="704" y1="494" x2="704" y2="632" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="708" y="630" font-size="10" style="fill:#c2410c">today</text>
+
+  <!-- floating: ChatGPT proposal -->
+  <g filter="url(#shadow-sm)">
+    <rect x="1000" y="456" width="248" height="128" rx="14" fill="#ffffff"/>
+  </g>
+  <rect x="1000.5" y="456.5" width="247" height="127" rx="14" fill="none" stroke="#e4e6eb"/>
+  <circle cx="1030" cy="486" r="14" fill="#15171c"/>
+  <path d="M1023 481 h14 a2 2 0 0 1 2 2 v7 a2 2 0 0 1 -2 2 h-8 l-4 3 v-3 h-2 a2 2 0 0 1 -2 -2 v-7 a2 2 0 0 1 2 -2 z" fill="#ffffff"/>
+  <text x="1052" y="483" font-size="12" font-weight="600">ChatGPT proposed a plan</text>
+  <text class="muted" x="1052" y="499" font-size="11">for Sprint 13</text>
+  <text class="muted" x="1018" y="526" font-size="11.5">+3 tickets · 6 h · fits the forecast</text>
+  <rect x="1018" y="540" width="84" height="28" rx="8" fill="#3448c5"/>
+  <text x="1060" y="558" font-size="12" font-weight="600" text-anchor="middle" style="fill:#ffffff">Review</text>
+  <rect x="1110" y="540" width="76" height="28" rx="8" fill="#ffffff" stroke="#e4e6eb"/>
+  <text x="1148" y="558" font-size="12" font-weight="500" text-anchor="middle" style="fill:#3a3f4b">Later</text>
+</svg>

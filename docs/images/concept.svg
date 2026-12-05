@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-label="How it works: capture tickets, plan a sprint against a forecast, work the board, review progress; learn through skill maps, rubric-scored tests and a linked reading library; ChatGPT drafts and you decide">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#15171c" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#3448c5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1 L8 5 L1 9" fill="none" stroke="#8a909c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Inter Variable", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #15171c; }
+      .display { font-family: "Space Grotesk", Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-weight: 700; }
+      .muted { fill: #5f6573; }
+      .label { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; fill: #3448c5; }
+      .title { font-size: 18px; }
+      .desc { font-size: 13px; fill: #5f6573; }
+      .step { font-size: 13px; font-weight: 700; fill: #ffffff; }
+      .small { font-size: 11px; }
+      .tiny { font-size: 10px; }
+      .b { font-weight: 600; }
+      .card { fill: #ffffff; }
+      .area { fill: #f4f5f7; }
+      .edge { fill: none; stroke: #c9cdd6; stroke-width: 1.5; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="760" fill="#f4f5f7"/>
+
+  <text class="display" x="640" y="70" font-size="30" text-anchor="middle">From idea to done, and what you learn on the way</text>
+  <text class="muted" x="640" y="100" font-size="15" text-anchor="middle">Everything belongs to one owner. Work and learning share one reading library.</text>
+
+  <!-- ============ WORK ============ -->
+  <text class="label" x="72" y="150">WORK</text>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="72" y="166" width="262" height="210" rx="14"/>
+    <rect class="card" x="364" y="166" width="262" height="210" rx="14"/>
+    <rect class="card" x="656" y="166" width="262" height="210" rx="14"/>
+    <rect class="card" x="948" y="166" width="262" height="210" rx="14"/>
+  </g>
+
+  <!-- connectors between steps -->
+  <g>
+    <circle cx="349" cy="271" r="12" fill="#ffffff" stroke="#e4e6eb"/>
+    <path d="M346 266 L351 271 L346 276" fill="none" stroke="#3448c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="641" cy="271" r="12" fill="#ffffff" stroke="#e4e6eb"/>
+    <path d="M638 266 L643 271 L638 276" fill="none" stroke="#3448c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="933" cy="271" r="12" fill="#ffffff" stroke="#e4e6eb"/>
+    <path d="M930 266 L935 271 L930 276" fill="none" stroke="#3448c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 1 Capture -->
+  <circle cx="100" cy="196" r="13" fill="#3448c5"/><text class="step" x="100" y="201" text-anchor="middle">1</text>
+  <text class="display title" x="122" y="202">Capture</text>
+  <text class="desc" x="92" y="230">Tickets with subtasks, estimates</text>
+  <text class="desc" x="92" y="248">and start / due dates.</text>
+  <rect class="area" x="92" y="266" width="222" height="92" rx="10"/>
+  <rect x="104" y="276" width="150" height="24" rx="6" fill="#fff" stroke="#e4e6eb"/>
+  <text class="small b" x="114" y="292">Launch site</text>
+  <rect x="210" y="280" width="36" height="16" rx="8" fill="#ffedd5"/><text class="tiny b" x="228" y="291" text-anchor="middle" style="fill:#9a3412">High</text>
+  <path class="edge" d="M116 300 V315 H132 M116 315 V341 H132"/>
+  <rect x="132" y="304" width="150" height="22" rx="6" fill="#fff" stroke="#e4e6eb"/>
+  <text class="small" x="142" y="319">Write copy</text><text class="tiny muted" x="272" y="319" text-anchor="end">2 h</text>
+  <rect x="132" y="330" width="150" height="22" rx="6" fill="#fff" stroke="#e4e6eb"/>
+  <text class="small" x="142" y="345">Deploy</text><text class="tiny" x="272" y="345" text-anchor="end" style="fill:#c2410c">due Dec 9</text>
+
+  <!-- 2 Plan -->
+  <circle cx="392" cy="196" r="13" fill="#3448c5"/><text class="step" x="392" y="201" text-anchor="middle">2</text>
+  <text class="display title" x="414" y="202">Plan</text>
+  <text class="desc" x="384" y="230">Pull from a ranked backlog into</text>
+  <text class="desc" x="384" y="248">a sprint, against a forecast.</text>
+  <rect class="area" x="384" y="266" width="222" height="92" rx="10"/>
+  <text class="tiny muted" x="394" y="282">Backlog</text>
+  <g>
+    <rect x="394" y="290" width="96" height="16" rx="4" fill="#fff" stroke="#e4e6eb"/>
+    <text class="tiny muted" x="401" y="301">1</text><rect x="412" y="296" width="60" height="4" rx="2" fill="#c9cdd6"/>
+    <rect x="394" y="310" width="96" height="16" rx="4" fill="#fff" stroke="#e4e6eb"/>
+    <text class="tiny muted" x="401" y="321">2</text><rect x="412" y="316" width="48" height="4" rx="2" fill="#c9cdd6"/>
+    <rect x="394" y="330" width="96" height="16" rx="4" fill="#fff" stroke="#e4e6eb"/>
+    <text class="tiny muted" x="401" y="341">3</text><rect x="412" y="336" width="68" height="4" rx="2" fill="#c9cdd6"/>
+  </g>
+  <line x1="496" y1="312" x2="508" y2="312" stroke="#3448c5" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <rect x="514" y="276" width="82" height="72" rx="8" fill="#e8ebfb" stroke="#3448c5"/>
+  <text class="small b" x="524" y="294" style="fill:#26379a">Sprint 13</text>
+  <rect x="524" y="304" width="62" height="6" rx="3" fill="#ffffff"/>
+  <rect x="524" y="304" width="46" height="6" rx="3" fill="#3448c5"/>
+  <text class="tiny muted" x="524" y="326">18 / 24 h</text>
+  <text class="tiny muted" x="524" y="340">forecast</text>
+
+  <!-- 3 Do -->
+  <circle cx="684" cy="196" r="13" fill="#3448c5"/><text class="step" x="684" y="201" text-anchor="middle">3</text>
+  <text class="display title" x="706" y="202">Do</text>
+  <text class="desc" x="676" y="230">Drag cards across the board;</text>
+  <text class="desc" x="676" y="248">follow it on the Gantt timeline.</text>
+  <rect class="area" x="676" y="266" width="222" height="92" rx="10"/>
+  <g>
+    <rect x="686" y="274" width="48" height="76" rx="6" fill="#fff"/>
+    <rect x="740" y="274" width="48" height="76" rx="6" fill="#fff"/>
+    <rect x="794" y="274" width="48" height="76" rx="6" fill="#fff"/>
+    <rect x="848" y="274" width="44" height="76" rx="6" fill="#fff"/>
+    <circle cx="694" cy="284" r="3" fill="#8a909c"/><rect x="700" y="282" width="26" height="4" rx="2" fill="#e4e6eb"/>
+    <circle cx="748" cy="284" r="3" fill="#2f6feb"/><rect x="754" y="282" width="26" height="4" rx="2" fill="#e4e6eb"/>
+    <circle cx="802" cy="284" r="3" fill="#1e7f4f"/><rect x="808" y="282" width="26" height="4" rx="2" fill="#e4e6eb"/>
+    <circle cx="856" cy="284" r="3" fill="#c2410c"/><rect x="862" y="282" width="22" height="4" rx="2" fill="#e4e6eb"/>
+    <rect x="690" y="294" width="40" height="12" rx="3" fill="#f1f2f5"/>
+    <rect x="690" y="310" width="40" height="12" rx="3" fill="#f1f2f5"/>
+    <rect x="744" y="294" width="40" height="12" rx="3" fill="#dce7fd"/>
+    <rect x="798" y="294" width="40" height="12" rx="3" fill="#d9efe3"/>
+    <rect x="798" y="310" width="40" height="12" rx="3" fill="#d9efe3"/>
+    <rect x="798" y="326" width="40" height="12" rx="3" fill="#d9efe3"/>
+    <rect x="852" y="294" width="36" height="12" rx="3" fill="#fde6d8"/>
+    <!-- card being dragged -->
+    <rect x="720" y="318" width="40" height="12" rx="3" fill="#dce7fd" stroke="#2f6feb" transform="rotate(-6 740 324)"/>
+    <path d="M752 326 l0 14 l4 -4 l4 7 l3 -1.5 l-4 -7 l5.5 -0.5 z" fill="#15171c" stroke="#ffffff" stroke-width="1"/>
+  </g>
+
+  <!-- 4 Review -->
+  <circle cx="976" cy="196" r="13" fill="#3448c5"/><text class="step" x="976" y="201" text-anchor="middle">4</text>
+  <text class="display title" x="998" y="202">Review</text>
+  <text class="desc" x="968" y="230">Hours done against capacity,</text>
+  <text class="desc" x="968" y="248">and how far due dates slipped.</text>
+  <rect class="area" x="968" y="266" width="222" height="92" rx="10"/>
+  <line x1="980" y1="346" x2="1146" y2="346" stroke="#c9cdd6"/>
+  <g fill="#7c8ce6">
+    <rect x="986" y="306" width="18" height="40" rx="3"/>
+    <rect x="1016" y="294" width="18" height="52" rx="3"/>
+    <rect x="1046" y="300" width="18" height="46" rx="3"/>
+    <rect x="1076" y="288" width="18" height="58" rx="3"/>
+  </g>
+  <rect x="1106" y="312" width="18" height="34" rx="3" fill="#3448c5"/>
+  <line x1="980" y1="290" x2="1146" y2="290" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text class="tiny" x="1180" y="294" text-anchor="end" style="fill:#c2410c">capacity</text>
+  <text class="tiny muted" x="1180" y="326" text-anchor="end">slip</text>
+  <text class="tiny b" x="1180" y="340" text-anchor="end" style="fill:#1e7f4f">+0.5 d</text>
+
+  <!-- loop back -->
+  <path d="M1079 376 V402 H495 V384" fill="none" stroke="#3448c5" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <rect x="642" y="392" width="290" height="22" rx="11" fill="#f4f5f7"/>
+  <text class="small" x="787" y="407" text-anchor="middle" style="fill:#26379a">Close the sprint: unfinished tickets roll into the next one</text>
+
+  <!-- ============ LEARN ============ -->
+  <text class="label" x="72" y="452">LEARN</text>
+
+  <g filter="url(#shadow)">
+    <rect class="card" x="72" y="466" width="360" height="170" rx="14"/>
+    <rect class="card" x="462" y="466" width="360" height="170" rx="14"/>
+    <rect class="card" x="852" y="466" width="358" height="170" rx="14"/>
+  </g>
+
+  <!-- Skill map -->
+  <text class="display title" x="92" y="500">Skill map</text>
+  <text class="desc" x="92" y="522">A skill unlocks when its prerequisites pass at 70%.</text>
+  <rect class="area" x="92" y="538" width="320" height="82" rx="10"/>
+  <path class="edge" d="M184 579 C194 579 194 559 204 559 M184 579 C194 579 194 601 204 601 M284 559 C294 559 294 579 304 579 M284 601 C294 601 294 579 304 579" marker-end="url(#arrow-grey)"/>
+  <rect x="104" y="568" width="80" height="22" rx="11" fill="#d9efe3"/>
+  <text class="small b" x="144" y="583" text-anchor="middle" style="fill:#145234">✓ Basics</text>
+  <rect x="204" y="548" width="80" height="22" rx="11" fill="#d9efe3"/>
+  <text class="small b" x="244" y="563" text-anchor="middle" style="fill:#145234">✓ Queries</text>
+  <rect x="204" y="590" width="80" height="22" rx="11" fill="#ffffff" stroke="#3448c5" stroke-width="1.5"/>
+  <text class="small b" x="244" y="605" text-anchor="middle" style="fill:#26379a">Indexes</text>
+  <rect x="304" y="568" width="96" height="22" rx="11" fill="#ebedf1"/>
+  <g transform="translate(316 573)">
+    <rect x="0" y="5" width="10" height="7" rx="1.5" fill="#8a909c"/>
+    <path d="M2.5 5 V3.5 a2.5 2.5 0 0 1 5 0 V5" fill="none" stroke="#8a909c" stroke-width="1.5"/>
+  </g>
+  <text class="small b" x="332" y="583" style="fill:#8a909c">Tuning</text>
+
+  <!-- Test & evaluate -->
+  <text class="display title" x="482" y="500">Test &amp; evaluate</text>
+  <text class="desc" x="482" y="522">Open answers scored by rubric, by you or ChatGPT.</text>
+  <rect class="area" x="482" y="538" width="320" height="82" rx="10"/>
+  <text class="small b" x="494" y="557">Why does an index speed up this query?</text>
+  <g>
+    <rect x="494" y="567" width="10" height="10" rx="2" fill="#1e7f4f"/>
+    <path d="M496.5 572 l2 2 l3.5 -4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+    <text class="small muted" x="512" y="576">Names the B-tree lookup</text>
+    <rect x="494" y="583" width="10" height="10" rx="2" fill="#1e7f4f"/>
+    <path d="M496.5 588 l2 2 l3.5 -4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+    <text class="small muted" x="512" y="592">Explains selectivity</text>
+    <rect x="494.5" y="599.5" width="9" height="9" rx="2" fill="#fff" stroke="#c9cdd6"/>
+    <text class="small muted" x="512" y="608">Notes the write cost</text>
+  </g>
+  <circle cx="762" cy="582" r="22" fill="none" stroke="#ebedf1" stroke-width="6"/>
+  <circle cx="762" cy="582" r="22" fill="none" stroke="#1e7f4f" stroke-width="6" stroke-linecap="round" stroke-dasharray="113.3 138.2" transform="rotate(-90 762 582)"/>
+  <text class="small b" x="762" y="586" text-anchor="middle">82%</text>
+  <text class="tiny b" x="762" y="617" text-anchor="middle" style="fill:#1e7f4f">test passed</text>
+
+  <!-- Library -->
+  <text class="display title" x="872" y="500">Reading library</text>
+  <text class="desc" x="872" y="522">Research linked to tickets and skills.</text>
+  <rect class="area" x="872" y="538" width="318" height="82" rx="10"/>
+  <rect x="884" y="546" width="150" height="66" rx="6" fill="#fff" stroke="#e4e6eb"/>
+  <text class="small b" x="894" y="562">Postgres indexing</text>
+  <rect x="894" y="570" width="124" height="4" rx="2" fill="#e4e6eb"/>
+  <rect x="894" y="578" width="100" height="4" rx="2" fill="#e4e6eb"/>
+  <text class="tiny b" x="894" y="598" style="fill:#3448c5">## B-trees</text>
+  <rect x="958" y="590" width="40" height="12" rx="6" fill="#f1f2f5"/><text class="tiny muted" x="978" y="599" text-anchor="middle">db</text>
+  <path class="edge" d="M1034 579 C1044 579 1044 563 1054 563 M1034 579 C1044 579 1044 595 1054 595"/>
+  <rect x="1054" y="552" width="124" height="22" rx="11" fill="#e8ebfb"/>
+  <text class="small" x="1116" y="567" text-anchor="middle" style="fill:#26379a">Ticket · Deploy</text>
+  <rect x="1054" y="584" width="124" height="22" rx="11" fill="#e8ebfb"/>
+  <text class="small" x="1116" y="599" text-anchor="middle" style="fill:#26379a">Skill · Indexes</text>
+
+  <!-- ============ ChatGPT ============ -->
+  <rect x="72" y="664" width="1138" height="64" rx="14" fill="#15171c"/>
+  <circle cx="108" cy="696" r="17" fill="#ffffff"/>
+  <path d="M100 689 h16 a2 2 0 0 1 2 2 v8 a2 2 0 0 1 -2 2 h-9 l-4.5 3.5 v-3.5 h-2.5 a2 2 0 0 1 -2 -2 v-8 a2 2 0 0 1 2 -2 z" fill="#15171c"/>
+  <text x="140" y="691" font-size="15" font-weight="600" style="fill:#ffffff">ChatGPT drafts. You decide.</text>
+  <text x="140" y="712" font-size="13" style="fill:#c9cdd6">Optional: it creates tickets, proposes sprint plans, maps skills, grades answers and saves research. Deleting and applying stay in the app.</text>
+</svg>
