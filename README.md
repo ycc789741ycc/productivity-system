@@ -37,7 +37,7 @@ each user captures, organises and tracks their own work.
   secure tunnel, so ChatGPT can list and edit tickets, propose sprint plans,
   draft learning maps, grade open answers and save research. Destructive
   actions (deleting, starting/closing sprints, applying proposals) stay in
-  the app. See [docs/chatgpt-connector.md](docs/chatgpt-connector.md).
+  the app. See [docs/features/chatgpt-connector.md](docs/features/chatgpt-connector.md).
 
 ## How it works
 
@@ -138,7 +138,7 @@ tunnel-client/   Image for OpenAI's tunnel client
 db-backup/       Hourly Postgres dump and off-site copy (production)
 deploy/          Docker Compose files, one folder per machine
 scripts/         Helpers used by the Makefile
-docs/            Architecture, runbooks and decision records (ADRs)
+docs/            Features, architecture, decision records (ADRs) and runbooks
 ```
 
 ## Quick start (Docker)
@@ -177,42 +177,27 @@ frontend reload on save.
 Stop with `make stop-app && make stop-infra`. `make help` lists every target.
 
 To run the ChatGPT connector locally as well, follow
-[docs/chatgpt-connector.md](docs/chatgpt-connector.md) and start with
+[docs/features/chatgpt-connector.md](docs/features/chatgpt-connector.md) and start with
 `COMPOSE_PROFILES=chatgpt make start-app`.
-
-## Development without Docker
-
-```bash
-make start-infra                  # Postgres only
-
-cd backend
-uv sync
-uv run alembic upgrade head
-uv run uvicorn productivity_system.main:app --reload
-
-cd ../frontend
-npm install
-npm run dev                       # proxies /api/v1 to the backend
-```
 
 ## Tests and checks
 
-Tests run on the host. Integration tests start their own Postgres with
-testcontainers, so they need Docker but not a running stack.
+Everything runs in containers: the host needs Docker and Make, nothing else.
+`make build-app` builds each project's `test` image with the source baked in,
+so rebuild after editing before you test (ADR 0016).
 
 ```bash
-make test               # everything
-make test-unit          # fast, no Docker
-make test-integration   # real Postgres via testcontainers
+make build-app
+make lint typecheck     # check, never fix
+make test-unit          # no network, nothing running
+
+make start-infra && make migrate-up
+make test-integration   # against the stack's Postgres, in a throwaway database
 ```
 
-Linting, formatting and type checks:
-
-```bash
-cd backend    && uv run ruff check && uv run ruff format --check && uv run mypy src tests
-cd mcp-server && uv run ruff check && uv run mypy src tests
-cd frontend   && npm run lint && npm run format:check && npm run type-check
-```
+Narrow a run with `PART=backend|frontend|mcp` and `PATTERN=<expr>`, e.g.
+`make test-unit PART=backend PATTERN=lifecycle`. `make scan` audits what
+ships; it reads the prod images, so it runs in CI or on a deployed checkout.
 
 ## Deploying
 
@@ -227,7 +212,7 @@ Releases are `vX.Y.Z` tags: `make release BUMP=patch|minor|major` in a
 development checkout, then `make roll-out` in the deployed checkout. See
 [ADR 0001](docs/decisions/0001-keep-each-machines-shape-in-its-own-deploy-folder.md),
 [ADR 0002](docs/decisions/0002-release-a-version-tag-built-on-the-machine.md)
-and [docs/production-database.md](docs/production-database.md).
+and the runbooks in [docs/runbooks/](docs/runbooks/).
 
 For any deployment reachable beyond localhost, set `ENVIRONMENT=prod`,
 `COOKIE_SECURE=true` (behind HTTPS), a strong `POSTGRES_PASSWORD` and
@@ -235,21 +220,25 @@ For any deployment reachable beyond localhost, set `ENVIRONMENT=prod`,
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — topology, data model and
-  module responsibilities
-- [docs/chatgpt-connector.md](docs/chatgpt-connector.md) — connector setup
-  and the tools ChatGPT can use
-- [docs/production-database.md](docs/production-database.md) — backups and
-  restore runbook
-- [docs/decisions/](docs/decisions/) — architecture decision records
-- [CLAUDE.md](CLAUDE.md) — the authoritative product description and
-  project conventions
+Everything lives under [docs/](docs/), in four folders, each with an index:
+
+- [docs/features/](docs/features/): what the system does, one document per
+  feature, including the [ChatGPT connector](docs/features/chatgpt-connector.md)
+- [docs/architecture/](docs/architecture/): how it is put together: topology,
+  data model, modules and request flows
+- [docs/decisions/](docs/decisions/): why, as architecture decision records
+- [docs/runbooks/](docs/runbooks/): releasing, rolling back, backups and
+  restores
+
+`docs/images/` holds this README's illustrations. [CLAUDE.md](CLAUDE.md) is the
+authoritative product description and the project's conventions.
 
 ## Contributing
 
 Issues and pull requests are welcome. Before opening a PR:
 
-- Run `make test` and the lint/type checks above; both test tiers must pass.
+- Run `make lint typecheck test-unit test-integration` (see above); CI runs
+  the same targets.
 - Add a unit test for new logic and an integration test for any new endpoint
   or user-visible flow; a bug fix comes with a regression test.
 - Don't edit a migration that has shipped; add a new one.

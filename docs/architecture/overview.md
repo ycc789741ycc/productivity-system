@@ -24,7 +24,7 @@ Each machine has a folder in `deploy/` (ADR 0001) whose app and infra files
 checkout uses. `local` runs the `dev` image stage (live-reload dev servers)
 with its own Postgres; `compute-m5pro-48gb` is production, running the `prod`
 stage (built images, nginx-served frontend) with its own Postgres, copied
-hourly to Neon by `db-backup` (ADR 0014; `docs/production-database.md`), from
+hourly to Neon by `db-backup` (ADR 0014; `docs/runbooks/production-database.md`), from
 its own checkout at a release tag (ADR 0002).
 
 ```
@@ -66,7 +66,7 @@ its own checkout at a release tag (ADR 0002).
 
 `mcp-server` and `tunnel-client` publish no ports and run on production; on
 `local` they are opt-in (`COMPOSE_PROFILES=chatgpt`). Setup and threat model:
-`docs/chatgpt-connector.md`.
+`docs/features/chatgpt-connector.md`.
 
 ### 1.3 Lifespan & startup
 
@@ -553,10 +553,17 @@ The current chain (newest last):
 
 (See `CLAUDE.md` for full conventions.)
 
-- **Unit**: `backend/tests/unit/`, `frontend/src/**/*.test.{ts,tsx}`.
-  Pure logic, lifecycle rules, components in isolation. No network/DB.
-- **Integration**: `backend/tests/integration/` against a real Postgres
-  via testcontainers. Exercises the full FastAPI + DB + auth stack.
+Both tiers run through make, in each project's `test` image, never on the
+host (ADR 0016):
+
+- **Unit** (`make test-unit`): `backend/tests/unit/`, `mcp-server/tests/unit/`,
+  `frontend/src/**/*.test.{ts,tsx}`. Pure logic, lifecycle rules, components
+  in isolation, in a container with no network.
+- **Integration** (`make test-integration`, after `start-infra` and
+  `migrate-up`): `backend/tests/integration/` on the stack's network, against
+  its Postgres, in a throwaway database the suite creates and drops; exercises
+  the full FastAPI + DB + auth stack. `mcp-server/tests/integration/` serves
+  real HTTP over loopback against a stand-in backend.
 
 A new feature lands with one unit test for the logic and one
 integration test for the user-visible flow it exposes. A bug fix lands
@@ -576,4 +583,4 @@ The places designed to be extended:
 | Additional CSRF origins       | `CSRF_ALLOWED_ORIGINS` env var (comma-separated or JSON list).        |
 
 Out-of-scope (per `CLAUDE.md`): multi-user sharing, assignees, roles,
-sprints/epics, attachments, notifications, external integrations.
+epics, attachments, notifications, external integrations.

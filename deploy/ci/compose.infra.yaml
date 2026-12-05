@@ -1,4 +1,4 @@
-# CI's infra (ADR 0015): its own throwaway Postgres for `make migrate` and the
+# CI's infra (ADR 0015): its own throwaway Postgres for `make migrate-up` and the
 # prod images' start. Nothing is published, and nothing is backed up: the
 # runner, and the volume, are gone when the job ends.
 

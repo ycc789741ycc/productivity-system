@@ -1,12 +1,13 @@
 import asyncio
 import os
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import URL, make_url, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     async_sessionmaker,
@@ -17,16 +18,48 @@ from testcontainers.postgres import PostgresContainer
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
+async def _execute_autocommit(url: URL, statement: str) -> None:
+    # CREATE and DROP DATABASE refuse to run inside a transaction.
+    eng = create_async_engine(url, isolation_level="AUTOCOMMIT")
+    try:
+        async with eng.connect() as conn:
+            await conn.execute(text(statement))
+    finally:
+        await eng.dispose()
+
+
 @pytest.fixture(scope="session")
-def _postgres() -> Iterator[PostgresContainer]:
-    with PostgresContainer("postgres:16-alpine", driver="asyncpg") as container:
-        yield container
+def _database_url() -> Iterator[str]:
+    """A database of this run's own, dropped when the run ends.
+
+    `make test-integration` passes .env's DATABASE_URL, the running stack's
+    Postgres (ADR 0016): the suite creates a throwaway database beside the
+    developer's, so their data is never read or truncated and the run can be
+    repeated without wiping anything. Run without one (pytest by hand, outside
+    make), it starts its own Postgres with testcontainers instead.
+    """
+    server_url = os.environ.get("DATABASE_URL")
+    if not server_url:
+        with PostgresContainer("postgres:16-alpine", driver="asyncpg") as container:
+            yield container.get_connection_url()
+        return
+
+    url = make_url(server_url)
+    name = f"{url.database}_it_{uuid.uuid4().hex[:12]}"
+    maintenance = url.set(database="postgres")
+    asyncio.run(_execute_autocommit(maintenance, f'CREATE DATABASE "{name}"'))
+    try:
+        yield url.set(database=name).render_as_string(hide_password=False)
+    finally:
+        asyncio.run(
+            _execute_autocommit(maintenance, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        )
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _env(_postgres: PostgresContainer) -> Iterator[None]:
+def _env(_database_url: str) -> Iterator[None]:
     overrides = {
-        "DATABASE_URL": _postgres.get_connection_url(),
+        "DATABASE_URL": _database_url,
         "ADMIN_USERNAME": "tester",
         "ADMIN_PASSWORD": "supersecret-please-change",
         "COOKIE_SECURE": "false",

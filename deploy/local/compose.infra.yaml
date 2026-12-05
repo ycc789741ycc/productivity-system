@@ -19,7 +19,7 @@ services:
     cpus: 1.0
     ports:
       - "127.0.0.1:24882:5432"
-    # A named volume, so `make clean-up-infra` really does wipe it.
+    # A named volume, so `make reset-infra` really does wipe it.
     volumes:
       - pgdata:/var/lib/postgresql/data
 

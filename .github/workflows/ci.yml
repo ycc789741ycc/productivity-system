@@ -1,11 +1,11 @@
 # The pipeline runs the same `make` targets a developer runs, in the same order
 # (docs/decisions/0015).
 #
-# Tests and the lint/typecheck gates run on the host with uv and npm, as they
-# do on a laptop (ADR 0001's accepted deviation), so this sets up uv and Node
-# and nothing else: every tool's version comes from a lockfile. Everything
-# that runs as a container (the stack, the scanner) is the same image a laptop
-# builds.
+# Everything runs in containers, as on a laptop (ADR 0016): the tests and the
+# lint/typecheck gates in each project's `test` image, the stack in the prod
+# images, the scanner in its pinned image. The runner needs Docker, make and
+# Python 3 (ci-env.sh) and nothing else; every tool's version comes from a
+# lockfile or an image.
 #
 # The runner is the `ci` machine (deploy/ci/), which ci-env.sh writes into
 # .machine: the prod images, nothing mounted, its own throwaway Postgres. The
@@ -34,10 +34,6 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-env:
-  # The Python the images run (python:3.13-slim), not whatever the runner has.
-  UV_PYTHON: '3.13'
-
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -49,26 +45,15 @@ jobs:
           # The commit and its first parent: scan-gate.sh compares the two.
           fetch-depth: 2
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2: no moving major tag is published
-        with:
-          # Pinned, like every other tool; bumped on purpose.
-          version: '0.12.17'
-          enable-cache: true
-          cache-dependency-glob: '**/uv.lock'
-
-      - uses: actions/setup-node@v7
-        with:
-          # The Node the frontend image builds with (node:22-alpine).
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
       - name: Create the environment file
         # Every environment supplies the same variable names from .env.example,
         # only the values differ. CI is no exception.
         run: ./.github/workflows/ci-env.sh
 
-      - run: make deps
+      - run: make build-infra
+
+      - name: Build the prod and test images
+        run: make build-app
 
       - name: Lint
         run: make lint
@@ -79,18 +64,19 @@ jobs:
       - name: Unit tests
         run: make test-unit
 
-      - name: Integration tests
-        # testcontainers starts its own Postgres per run, so these need no
-        # start-infra first (ADR 0001).
-        run: make test-integration
-
-      - run: make build-infra
-      - run: make build-app
       - run: make start-infra
 
-      - name: Migrate and start the prod images
-        # start-app runs migrate first, then waits until every service is
-        # healthy, and fails if one is not.
+      - name: Migrate
+        # The prod images migrate a fresh database, as a release would.
+        run: make migrate-up
+
+      - name: Integration tests
+        # On the ci network, against its Postgres, in a database of their own.
+        run: make test-integration
+
+      - name: Start the prod images
+        # start-app runs migrate-up first (a no-op now), then waits until every
+        # service is healthy, and fails if one is not.
         run: make start-app
 
       # The scan blocks a version tag, and any change to what it reads; on any

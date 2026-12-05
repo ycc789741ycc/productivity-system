@@ -12,7 +12,7 @@ backend ──► postgres:5432 ──► db-backup ──► /backups volume (n
 ## Everyday
 
 - Run one pass now: `make backup`.
-- Logs: `docker compose --env-file .env -f deploy/compute-m5pro-48gb/compose.infra.yaml logs db-backup`.
+- Logs: `make logs SERVICE=db-backup FOLLOW=no`.
   A pass logs `dumped …`, then `replica replaced with …` or `replica sync disabled`.
 - `make ps` shows `db-backup` as unhealthy once no pass has succeeded for two hours.
 

@@ -23,9 +23,6 @@ concurrency:
   group: scan
   cancel-in-progress: false
 
-env:
-  UV_PYTHON: '3.13'
-
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -37,18 +34,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2: no moving major tag is published
-        with:
-          version: '0.12.17'
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
       - name: Create the environment file
         run: ./.github/workflows/ci-env.sh
 
-      - run: make build-app
+      - name: Build the prod and test images
+        # The audits run in the test images (ADR 0016).
+        run: make build-app
 
       - name: Dependency and image scan
         id: scan
