@@ -3,9 +3,10 @@
 # machine builds and runs, and what `make scan` scans. No tunnel-client: CI
 # has no tunnel to serve, and it is OpenAI's release, not our code.
 #
-# Names end in `-ci`, so a clone set to `ci` runs beside a `local` one, and
-# beside the deployed stack, on the same host. Nothing is published: start-app
-# waits on the healthchecks inside the network.
+# Names end in `-ci`, and the images are tagged `:ci`, not `:prod`, so a clone
+# set to `ci` runs beside a `local` one, and beside the deployed stack, on the
+# same host without replacing the images production starts from. Nothing is
+# published: start-app waits on the healthchecks inside the network.
 
 name: productivity-system-app-ci
 
@@ -19,14 +20,14 @@ services:
   migrate:
     extends: {file: ../compose.app.base.yaml, service: migrate}
     build: {target: prod}
-    image: productivity-system-backend:prod
+    image: productivity-system-backend:ci
     mem_limit: 512m
     memswap_limit: 512m
 
   backend:
     extends: {file: ../compose.app.base.yaml, service: backend}
     build: {target: prod}
-    image: productivity-system-backend:prod
+    image: productivity-system-backend:ci
     mem_limit: 1g
     memswap_limit: 1g
     cpus: 1.0
@@ -34,7 +35,7 @@ services:
   frontend:
     extends: {file: ../compose.app.base.yaml, service: frontend}
     build: {target: prod}
-    image: productivity-system-frontend:prod
+    image: productivity-system-frontend:ci
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 0.5
@@ -52,7 +53,7 @@ services:
     extends: {file: ../compose.app.base.yaml, service: mcp-server}
     profiles: ["chatgpt"]
     build: {target: prod}
-    image: productivity-system-mcp-server:prod
+    image: productivity-system-mcp-server:ci
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 0.5

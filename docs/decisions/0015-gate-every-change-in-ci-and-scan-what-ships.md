@@ -29,7 +29,8 @@ built on the machine that runs them (ADR 0002), so nothing is pushed from CI.
   Node 22, as a laptop does; Python 3.13 matches the images. Each tool's version comes from
   `uv.lock` or `package-lock.json`.
 - **A `ci` machine** (`deploy/ci/`): the prod images, nothing mounted, nothing published, its own
-  throwaway Postgres, names ending in `-ci`. `.github/workflows/ci-env.sh` writes `ci` to
+  throwaway Postgres, names ending in `-ci` and images tagged `:ci`, so a `ci` checkout on the
+  compute machine never replaces the `:prod` images production starts from. `.github/workflows/ci-env.sh` writes `ci` to
   `.machine` and builds `.env` from `.env.example` with random secrets, failing on any required
   name it gives no value. A release that would not build, migrate or boot fails in CI before it
   reaches the compute machine.

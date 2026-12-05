@@ -46,14 +46,21 @@ COMPOSE_INFRA := docker compose --env-file $(ENV_FILE) -f $(INFRA_COMPOSE_FILE)
 # Every profile, the one-off `migrate` included: what builds and stops use.
 ALL_PROFILES  := --profile '*'
 
-# check-env runs in this machine's backend image, which has sh and awk.
-CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),dev,prod)
+# The tag this machine's images carry: local's `dev` stage is `:dev`; every
+# other machine runs the `prod` stage, tagged `:prod` where it is deployed and
+# `:ci` on ci, so a ci checkout never replaces a deployed machine's images on
+# a shared host.
+IMAGE_TAG := $(if $(filter local,$(MACHINE)),dev,$(if $(filter ci,$(MACHINE)),ci,prod))
 
-# What `make scan` reads (docs/decisions/0015). The prod images are what the
-# compute machine runs, so they are what is scanned; tool versions are pinned
-# here, where Dependabot does not reach, and bumped on purpose.
-PROD_IMAGES       := productivity-system-backend:prod productivity-system-frontend:prod \
-                     productivity-system-mcp-server:prod
+# check-env runs in this machine's backend image, which has sh and awk.
+CHECK_ENV_IMAGE := productivity-system-backend:$(IMAGE_TAG)
+
+# What `make scan` reads (docs/decisions/0015). The `prod` stage is what the
+# compute machine runs, so it is what is scanned: this machine's images, built
+# from it on ci and the compute machine. Tool versions are pinned here, where
+# Dependabot does not reach, and bumped on purpose.
+PROD_IMAGES       := productivity-system-backend:$(IMAGE_TAG) productivity-system-frontend:$(IMAGE_TAG) \
+                     productivity-system-mcp-server:$(IMAGE_TAG)
 SCANNER_IMAGE     := aquasec/trivy:0.74.0
 PIP_AUDIT_VERSION := 2.10.1
 TRIVY_IGNORE      := .trivyignore.yaml
@@ -339,6 +346,9 @@ typecheck:
 # It always exits non-zero on a finding. Whether that blocks a pull request is
 # CI's decision (.github/workflows/scan-gate.sh), not this target's.
 scan:
+	@[ "$(IMAGE_TAG)" != dev ] || { \
+	  echo "ERROR: scan covers the prod stage; local has only the dev images."; \
+	  echo "  Run it in a checkout whose .machine is ci (CI does)."; exit 1; }
 	@for image in $(PROD_IMAGES); do \
 	  docker image inspect $$image >/dev/null 2>&1 || { \
 	    echo "ERROR: $$image is missing; scan covers the prod images."; \
