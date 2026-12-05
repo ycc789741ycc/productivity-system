@@ -1,0 +1,121 @@
+# The pipeline runs the same `make` targets a developer runs, in the same order
+# (docs/decisions/0015).
+#
+# Tests and the lint/typecheck gates run on the host with uv and npm, as they
+# do on a laptop (ADR 0001's accepted deviation), so this sets up uv and Node
+# and nothing else: every tool's version comes from a lockfile. Everything
+# that runs as a container (the stack, the scanner) is the same image a laptop
+# builds.
+#
+# The runner is the `ci` machine (deploy/ci/), which ci-env.sh writes into
+# .machine: the prod images, nothing mounted, its own throwaway Postgres. The
+# job builds them, migrates a fresh database with them and starts them, so a
+# release that would not build, migrate or boot fails here first.
+#
+# Every pull request and every push to master runs the gates. The scan among
+# them blocks only a version tag or a change to what it reads; the daily scan
+# on master is scan.yml. A release is still built on the machine that runs it
+# (ADR 0002): nothing is pushed from here.
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that PR's run still in progress: only
+# its newest commit can merge. Pushes to master and tags each get a group of
+# their own, so no gate run there is ever cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # The Python the images run (python:3.13-slim), not whatever the runner has.
+  UV_PYTHON: '3.13'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit and its first parent: scan-gate.sh compares the two.
+          fetch-depth: 2
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          # Pinned, like every other tool; bumped on purpose.
+          version: '0.12.17'
+          enable-cache: true
+          cache-dependency-glob: '**/uv.lock'
+
+      - uses: actions/setup-node@v7
+        with:
+          # The Node the frontend image builds with (node:22-alpine).
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Create the environment file
+        # Every environment supplies the same variable names from .env.example,
+        # only the values differ. CI is no exception.
+        run: ./.github/workflows/ci-env.sh
+
+      - run: make deps
+
+      - name: Lint
+        run: make lint
+
+      - name: Typecheck
+        run: make typecheck
+
+      - name: Unit tests
+        run: make test-unit
+
+      - name: Integration tests
+        # testcontainers starts its own Postgres per run, so these need no
+        # start-infra first (ADR 0001).
+        run: make test-integration
+
+      - run: make build-infra
+      - run: make build-app
+      - run: make start-infra
+
+      - name: Migrate and start the prod images
+        # start-app runs migrate first, then waits until every service is
+        # healthy, and fails if one is not.
+        run: make start-app
+
+      # The scan blocks a version tag, and any change to what it reads; on any
+      # other change a finding is news about master, which the daily scan
+      # (scan.yml) owns, so it is reported here and does not fail the run.
+      - name: Decide whether the scan blocks
+        id: scan-gate
+        run: ./.github/workflows/scan-gate.sh
+
+      - name: Dependency and image scan
+        id: scan
+        continue-on-error: ${{ steps.scan-gate.outputs.blocking != 'true' }}
+        run: make scan
+
+      - name: Report an advisory scan finding
+        if: steps.scan.outcome == 'failure' && steps.scan-gate.outputs.blocking != 'true'
+        run: |
+          msg='make scan found a vulnerability this change does not touch. It does not block this run; the daily scan on master tracks it in an issue.'
+          echo "::warning title=Advisory scan finding::$msg"
+          { echo '### Advisory scan finding'; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: make logs FOLLOW=no || true
+
+      - name: Stop
+        if: always()
+        run: make stop-app || true; make stop-infra || true

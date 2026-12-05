@@ -1,0 +1,108 @@
+# Dependabot: what it watches, and how its pull requests look
+# (docs/decisions/0015).
+#
+# Security updates (on in the repo's settings) open a PR as soon as an advisory
+# names a dependency we lock, whatever the schedule below says. Version
+# updates are the weekly PRs configured here: minor and patch bumps grouped
+# into one PR per ecosystem, majors one PR each.
+#
+# Every PR it opens runs CI's `verify` like any other: lint, typecheck, both
+# test tiers, the prod images' build and start, and `make scan`. Its PRs change
+# lockfiles, so the scan blocks them.
+#
+# What moves only on purpose, never from a Dependabot PR: the language each
+# image runs (python, node: patch bumps only).
+#
+# Not watched, because Dependabot cannot read them or they move by hand: the
+# tool versions pinned in the Makefile (Trivy, pip-audit) and in the workflows
+# (uv, Node), and tunnel-client/Dockerfile, OpenAI's pinned release, whose
+# upgrade steps are at the top of that file.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    # A new release waits a week before it is proposed, so one pulled or
+    # compromised in its first days never reaches a PR. Security updates skip it.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(no-ticket)
+    groups:
+      # ESLint and its plugins only work at matching majors, so they move in
+      # one PR, majors included. `frontend` excludes them by name: Dependabot
+      # gives a package to the group it calls more specific, not the first
+      # listed.
+      eslint:
+        patterns: [eslint, "@eslint/*", typescript-eslint, "eslint-plugin-*"]
+      frontend:
+        update-types: [minor, patch]
+        exclude-patterns: [eslint, "@eslint/*", typescript-eslint, "eslint-plugin-*"]
+
+  - package-ecosystem: uv
+    directories: [/backend, /mcp-server]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(no-ticket)
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  # Base images in each Dockerfile's FROM lines, and the uv binary they copy in.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /mcp-server, /db-backup]
+    # Python 3.13 -> 3.14 counts as a minor bump here, but it is a language
+    # upgrade: requires-python, uv.lock and every wheel move with it.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(no-ticket)
+    groups:
+      base-images:
+        update-types: [minor, patch]
+
+  # Infra images pinned in deploy/compose.infra.base.yaml: Postgres.
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    # Postgres 16 -> 17 is a data upgrade (dump and restore), never a bump.
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(no-ticket)
+    groups:
+      infra-images:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(no-ticket)
+    groups:
+      actions:
+        update-types: [minor, patch]

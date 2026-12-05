@@ -1,0 +1,22 @@
+# CI's infra (ADR 0015): its own throwaway Postgres for `make migrate` and the
+# prod images' start. Nothing is published, and nothing is backed up: the
+# runner, and the volume, are gone when the job ends.
+
+name: productivity-system-infra-ci
+
+networks:
+  default:
+    name: productivity_system_net_ci
+    external: true
+
+services:
+  postgres:
+    extends: {file: ../compose.infra.base.yaml, service: postgres}
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

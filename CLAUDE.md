@@ -130,8 +130,9 @@ Full stack via Docker. Run from repo root. Which stack a checkout runs is its **
 
 - `local` (`cp .machine.example .machine`): a development checkout. Its own Postgres in a named volume, the `dev` stage of `backend/Dockerfile` and `frontend/Dockerfile`, source bind-mounted: uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load. URLs: `http://localhost:24880` (frontend), `:24881` (backend), `:24882` (Postgres), loopback only.
 - `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`~/repo/production/productivity-system`, where every project's production clone lives), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), with its own Postgres in a named volume, which `db-backup` dumps hourly to a local volume and copies to Neon (`REPLICA_DATABASE_URL`; ADR 0014, runbook in `docs/production-database.md`). URLs: `http://<mac>:8088` and `:8009`.
+- `ci`: CI's runner (ADR 0015), written to `.machine` by `.github/workflows/ci-env.sh` with a throwaway `.env`. The `prod` images, nothing mounted or published, its own throwaway Postgres; names end in `-ci`.
 - Compose files: `deploy/compose.app.base.yaml` / `deploy/compose.infra.base.yaml` hold what every machine shares; `deploy/<machine>/compose.{app,infra}.yaml` `extend` them with names, image stage, ports, ceilings and mounts. `.env` holds only what the app reads, plus secrets; ports and sizes live in the machine's files.
-- The two machines use different compose project names (`-local` suffix on local), so they run side by side, and every target refuses a stack another checkout started.
+- Each machine uses its own compose project names (`-local` suffix on local, `-ci` on ci), so they run side by side, and every target refuses a stack another checkout started.
 
 - Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
 - Apply migrations against a running stack: `make migrate`
@@ -147,6 +148,12 @@ Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
 
 - In a development checkout: `make release BUMP=patch|minor|major` tags `origin/master` and pushes the tag.
 - In production's checkout: `make roll-out` checks out the newest release, builds the infra and prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
+
+CI (ADR 0015, `.github/workflows/`): every pull request, push to master and version tag runs one `verify` job: `make deps lint typecheck test-unit test-integration`, then `build-infra build-app start-infra start-app` on the `ci` machine, then `make scan`. Run the same targets before pushing.
+
+- `make deps`: installs the locked dependencies (`uv sync --frozen`, `npm ci`). `make lint` / `make typecheck`: check, never fix (`npm run format` / `uv run ruff format` fix).
+- `make scan`: pip-audit and npm audit on production dependencies, Trivy on the prod images (needs `make build-app` on a `ci` checkout). It blocks CI only on a version tag or a change to what it reads (`scan-gate.sh`); otherwise it warns, and the daily `scan.yml` keeps one issue open while master fails it. Time-boxed exceptions: `.trivyignore.yaml`, `<project>/pip-audit-ignore.txt`.
+- Dependabot opens weekly grouped minor/patch PRs (`.github/dependabot.yml`).
 
 Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start-infra` first.
 

@@ -13,6 +13,8 @@
 #   compute-m5pro-48gb  production on the operator's Mac: the `prod` images
 #                       and its own Postgres, backed up off-site (ADR 0014),
 #                       from a release tag
+#   ci                  CI's runner (ADR 0015): the `prod` images, nothing
+#                       mounted, its own throwaway Postgres
 # .env holds only what the application reads, and secrets; nothing about the
 # machine's shape. The machine decides the image too, so there is no MODE.
 # Deploying is `make release` in a development checkout, then `make roll-out`
@@ -47,11 +49,21 @@ ALL_PROFILES  := --profile '*'
 # check-env runs in this machine's backend image, which has sh and awk.
 CHECK_ENV_IMAGE := productivity-system-backend:$(if $(filter local,$(MACHINE)),dev,prod)
 
+# What `make scan` reads (docs/decisions/0015). The prod images are what the
+# compute machine runs, so they are what is scanned; tool versions are pinned
+# here, where Dependabot does not reach, and bumped on purpose.
+PROD_IMAGES       := productivity-system-backend:prod productivity-system-frontend:prod \
+                     productivity-system-mcp-server:prod
+SCANNER_IMAGE     := aquasec/trivy:0.74.0
+PIP_AUDIT_VERSION := 2.10.1
+TRIVY_IGNORE      := .trivyignore.yaml
+
 .PHONY: help require-env require-machine require-own-stack require-machine-images \
         require-infra-images require-infra-up require-local require-backup \
         build-infra build-app start-infra start-app stop-app stop-infra \
         require-backend-up require-chatgpt-env start-mcp stop-mcp restart-mcp \
         migrate migration rollback backup logs ps check-env clean-up-infra release roll-out \
+        deps lint typecheck scan \
         test test-unit test-integration \
         test-backend test-backend-unit test-backend-integration \
         test-frontend test-frontend-unit \
@@ -62,8 +74,10 @@ help:
 	@echo "Standard targets:"
 	@echo "  build-infra build-app start-infra start-app stop-app stop-infra"
 	@echo "  test-unit test-integration"
+	@echo "Gates (what CI runs, docs/decisions/0015):"
+	@echo "  deps lint typecheck scan"
 	@echo "Supporting targets:"
-	@echo "  migrate migration name=\"...\" (local) rollback backup logs ps check-env"
+	@echo "  migrate migration name=\"...\" (local) rollback backup logs [FOLLOW=no] ps check-env"
 	@echo "  clean-up-infra (local, destructive: wipes the local database)"
 	@echo "ChatGPT connector, beside a running start-app (docs/chatgpt-connector.md):"
 	@echo "  start-mcp stop-mcp restart-mcp   mcp-server + tunnel-client only"
@@ -211,8 +225,11 @@ stop-mcp: require-own-stack
 	$(COMPOSE_MCP) stop $(MCP_SERVICES)
 	$(COMPOSE_MCP) rm -f $(MCP_SERVICES)
 
+# Follows by default; FOLLOW=no prints what is there and exits, which is how
+# CI dumps a failed run's logs.
+FOLLOW ?= yes
 logs: require-machine
-	$(COMPOSE_APP) $(ALL_PROFILES) logs --tail 100 -f
+	$(COMPOSE_APP) $(ALL_PROFILES) logs --tail 100 $(if $(filter no,$(FOLLOW)),,-f)
 
 ps: require-machine
 	@$(COMPOSE_INFRA) ps
@@ -282,6 +299,63 @@ release:
 # TAG=vX.Y.Z (how a rollback is done). Does nothing if it already runs it.
 roll-out: require-machine
 	@scripts/roll-out.sh "$(TAG)"
+
+# --- Gates (docs/decisions/0015) ------------------------------------------
+# Like the tests, these run on the host with uv and npm (ADR 0001's accepted
+# deviation), each tool at the version its lockfile pins. None of them needs
+# anything running.
+
+# Installs exactly what the lockfiles say, for the host-run tests and gates.
+# `uv run` would sync on its own; npm does not.
+deps:
+	cd backend && uv sync --frozen
+	cd mcp-server && uv sync --frozen
+	cd frontend && npm ci
+
+# Lint and formatting, checked, never applied.
+lint:
+	cd backend && uv run --frozen ruff check && uv run --frozen ruff format --check
+	cd mcp-server && uv run --frozen ruff check && uv run --frozen ruff format --check
+	cd frontend && npm run lint && npm run format:check
+
+typecheck:
+	cd backend && uv run --frozen mypy src tests
+	cd mcp-server && uv run --frozen mypy src tests
+	cd frontend && npm run type-check
+
+# Dependencies and the prod images. Only what ships is audited: pip-audit reads
+# each uv project's runtime lockfile set (scripts/audit-python.sh), and npm
+# audit skips devDependencies, so a finding in pytest or Vite never blocks a
+# release; Trivy scans the prod images whole. The prod images are built by
+# `make build-app` on a machine that runs them (ci, or the compute machine).
+#
+# A finding that cannot be fixed yet is excepted, with a reason and an expiry,
+# in .trivyignore.yaml or <project>/pip-audit-ignore.txt; npm audit has none,
+# so a transitive fix is forced with `overrides` in frontend/package.json.
+#
+# The images reach Trivy as a `docker save` stream on stdin, not by mounting
+# the Docker socket, which would hand the scanner root on the host.
+#
+# It always exits non-zero on a finding. Whether that blocks a pull request is
+# CI's decision (.github/workflows/scan-gate.sh), not this target's.
+scan:
+	@for image in $(PROD_IMAGES); do \
+	  docker image inspect $$image >/dev/null 2>&1 || { \
+	    echo "ERROR: $$image is missing; scan covers the prod images."; \
+	    echo "  Run make build-app in a checkout whose .machine is ci (CI does)."; exit 1; }; \
+	done
+	scripts/audit-python.sh backend $(PIP_AUDIT_VERSION)
+	scripts/audit-python.sh mcp-server $(PIP_AUDIT_VERSION)
+	cd frontend && npm audit --omit=dev --audit-level=high
+	@for image in $(PROD_IMAGES); do \
+	  echo "trivy: $$image"; \
+	  docker save $$image | docker run --rm -i -e TRIVY_IGNORE_YAML="$$(cat $(TRIVY_IGNORE))" \
+	    --entrypoint sh $(SCANNER_IMAGE) -c \
+	    'cat > /tmp/image.tar && printf "%s\n" "$$TRIVY_IGNORE_YAML" > /tmp/ignore.yaml \
+	     && trivy image --quiet --input /tmp/image.tar --ignorefile /tmp/ignore.yaml \
+	       --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed' \
+	    || exit 1; \
+	done
 
 # --- Tests ---------------------------------------------------------------
 # Tests run on the host using uv (backend) and npm (frontend), an accepted
