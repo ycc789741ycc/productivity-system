@@ -7,6 +7,8 @@
 #   deps   toolchain and lockfile
 #   dev    every dependency; the source is bind-mounted at /app/src by
 #          deploy/local/ and uvicorn --reload picks up a save
+#   test   every dependency with the source and tests baked in, for make's
+#          test targets and gates (ADR 0016)
 #   build  production dependencies and the project, baked in
 #   prod   a slim runtime with build's virtualenv, run as a non-root user
 
@@ -38,6 +40,25 @@ ENV PATH="/app/.venv/bin:$PATH" \
 EXPOSE 8000
 
 CMD ["uvicorn", "productivity_system_mcp.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--reload", "--reload-dir", "/app/src"]
+
+# --- test --------------------------------------------------------------------
+# Every dependency with the source and tests baked in: what `make test-*`,
+# `lint` and `typecheck` run, with nothing mounted (ADR 0016).
+FROM deps AS test
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project
+
+COPY src ./src
+COPY tests ./tests
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 # --- build -------------------------------------------------------------------
 FROM deps AS build

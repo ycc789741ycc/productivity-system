@@ -1,6 +1,6 @@
 # 0001. Each machine's shape lives in its own folder in deploy/, named by .machine
 
-**Status:** Accepted — 2026-11-08. Production's hosted database is replaced by ADR 0014; ADR 0015 adds a `ci` machine.
+**Status:** Accepted — 2026-11-08. Production's hosted database is replaced by ADR 0014; ADR 0015 adds a `ci` machine; ADR 0016 moves the tests into containers and renames `clean-up-infra` to `reset-infra`.
 
 ## Context
 

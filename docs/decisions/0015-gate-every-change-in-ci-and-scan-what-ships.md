@@ -1,6 +1,6 @@
 # 0015. CI gates every change through the make targets, and the scan blocks only where a change is responsible
 
-**Status:** Accepted — 2026-12-06. Adds a `ci` machine to ADR 0001's.
+**Status:** Accepted — 2026-12-06. Adds a `ci` machine to ADR 0001's. Its host toolchain and `deps` are replaced by ADR 0016.
 
 ## Context
 
