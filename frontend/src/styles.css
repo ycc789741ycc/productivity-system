@@ -5108,3 +5108,10 @@ a.priority-row-text {
   border-left: 2px solid var(--border);
   white-space: pre-wrap;
 }
+
+.skill-reading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

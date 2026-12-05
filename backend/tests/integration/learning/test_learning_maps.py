@@ -31,6 +31,9 @@ def _choice(prompt: str, correct: int = 1) -> dict[str, Any]:
     }
 
 
+# Every skill in a map needs something to read (ADR 0012).
+READING = [{"title": "Notes", "body": "## Basics\nThe basics."}]
+
 OPEN = {"kind": "Open", "prompt": "Explain it.", "rubric": ["One", "Two", "Three", "Four"]}
 
 
@@ -45,10 +48,28 @@ def _map() -> dict[str, Any]:
                 "title": "Distributed Systems",
                 "requires": ["backend", "db"],
                 "questions": test,
+                "materials": READING,
             },
-            {"key": "programming", "title": "Programming", "questions": [_choice("Only")]},
-            {"key": "backend", "title": "Backend", "requires": ["programming"], "questions": test},
-            {"key": "db", "title": "Databases", "requires": ["programming"], "questions": test},
+            {
+                "key": "programming",
+                "title": "Programming",
+                "questions": [_choice("Only")],
+                "materials": READING,
+            },
+            {
+                "key": "backend",
+                "title": "Backend",
+                "requires": ["programming"],
+                "questions": test,
+                "materials": READING,
+            },
+            {
+                "key": "db",
+                "title": "Databases",
+                "requires": ["programming"],
+                "questions": test,
+                "materials": READING,
+            },
         ],
     }
 
@@ -125,7 +146,16 @@ async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClie
 
 async def test_map_is_replaceable_only_while_draft(authed_client: AsyncClient) -> None:
     goal = await _create_goal(authed_client)
-    smaller = {"skills": [{"key": "only", "title": "Only skill", "questions": [_choice("Q")]}]}
+    smaller = {
+        "skills": [
+            {
+                "key": "only",
+                "title": "Only skill",
+                "questions": [_choice("Q")],
+                "materials": READING,
+            }
+        ]
+    }
 
     replaced = await authed_client.put(f"{API}/learning-goals/{goal['id']}/map", json=smaller)
     assert replaced.status_code == 200
@@ -439,7 +469,9 @@ async def test_low_first_score_keeps_the_other_answers_queued(authed_client: Asy
     open_q = {"kind": "Open", "prompt": "Explain.", "rubric": ["One", "Two", "Three", "Four"]}
     body = {
         "title": "Two open questions",
-        "skills": [{"key": "only", "title": "Only", "questions": [open_q, open_q]}],
+        "skills": [
+            {"key": "only", "title": "Only", "questions": [open_q, open_q], "materials": READING}
+        ],
     }
     chatgpt = _fresh(authed_client)
     headers = await _token(authed_client, ALL_LEARN)

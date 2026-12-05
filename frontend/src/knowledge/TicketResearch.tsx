@@ -1,15 +1,10 @@
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Markdown } from "../markdown";
 import { READ_STATE_LABEL } from "./format";
-import {
-  useMaterial,
-  useMaterials,
-  useSetMaterialRead,
-  useSetTicketLink,
-  useTicketMaterials,
-} from "./queries";
+import { LinkPicker } from "./LinkPicker";
+import { useMaterial, useSetMaterialRead, useSetTicketLink, useTicketMaterials } from "./queries";
 import type { TicketMaterial } from "./types";
 
 /** A material read in place, beside the ticket it informs. */
@@ -54,7 +49,7 @@ function ReadingPanel({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function LinkPicker({
+function TicketLinkPicker({
   ticketId,
   linkedIds,
   onDone,
@@ -63,52 +58,14 @@ function LinkPicker({
   linkedIds: Set<string>;
   onDone: () => void;
 }) {
-  const [query, setQuery] = useState("");
-  const q = useDeferredValue(query.trim());
-  const results = useMaterials({ q: q || undefined, limit: 8 });
   const link = useSetTicketLink(ticketId);
-  const candidates = results.data?.items.filter((m) => !linkedIds.has(m.id)) ?? [];
-
   return (
-    <div className="link-picker">
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search your materials"
-        aria-label="Search materials to link"
-        autoFocus
-      />
-      {results.isPending ? (
-        <p className="muted">Searching…</p>
-      ) : candidates.length === 0 ? (
-        <p className="muted">
-          No materials to link. <Link to="/knowledge/new">Add one</Link>
-        </p>
-      ) : (
-        <ul className="link-picker-results">
-          {candidates.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() =>
-                  link.mutate({ materialId: m.id, isLinked: true }, { onSuccess: onDone })
-                }
-                disabled={link.isPending}
-              >
-                {m.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {link.error ? (
-        <p role="alert" className="error">
-          {link.error.detail ?? "Could not link the material."}
-        </p>
-      ) : null}
-    </div>
+    <LinkPicker
+      linkedIds={linkedIds}
+      onLink={(materialId) => link.mutate({ materialId, isLinked: true }, { onSuccess: onDone })}
+      isPending={link.isPending}
+      error={link.error}
+    />
   );
 }
 
@@ -186,7 +143,7 @@ export function TicketResearch({ ticketId }: { ticketId: string }) {
         </button>
       </div>
       {isPicking ? (
-        <LinkPicker
+        <TicketLinkPicker
           ticketId={ticketId}
           linkedIds={new Set(items.filter((m) => m.linked_from === "ticket").map((m) => m.id))}
           onDone={() => setPicking(false)}

@@ -145,6 +145,7 @@ async def test_a_bad_citation_or_unknown_material_saves_nothing(
         json=_map([{"material_id": str(uuid.uuid4())}], None),
         headers=headers,
     )
+    no_reading = await chatgpt.post(f"{API}/learning-goals", json=_map([], None), headers=headers)
     past_the_list = await chatgpt.post(
         f"{API}/learning-goals",
         json=_map([{"title": "MVCC"}], {"material": 3}),
@@ -155,6 +156,9 @@ async def test_a_bad_citation_or_unknown_material_saves_nothing(
     assert "row-versions" in missing_section.json()["detail"]
     assert unknown.status_code == 422
     assert past_the_list.status_code == 422
+    # Every skill needs something to read before its test.
+    assert no_reading.status_code == 422
+    assert "materials" in no_reading.text
     assert (await authed_client.get(f"{API}/learning-goals")).json()["items"] == []
     assert (await authed_client.get(f"{API}/materials")).json()["total"] == 0
 
@@ -162,7 +166,7 @@ async def test_a_bad_citation_or_unknown_material_saves_nothing(
 async def test_a_new_test_cites_the_skills_current_reading_list(
     authed_client: AsyncClient,
 ) -> None:
-    goal = await _goal(authed_client, _map([], None))
+    goal = await _goal(authed_client, _map([{"title": "Intro"}], None))
     skill_id = goal["skills"][0]["id"]
     material = (
         await authed_client.post(f"{API}/materials", json={"title": "MVCC", "body": BODY})
@@ -175,7 +179,8 @@ async def test_a_new_test_cites_the_skills_current_reading_list(
         "kind": "Open",
         "prompt": "Explain the horizon.",
         "rubric": ["Long transactions"],
-        "citation": {"material": 0, "section": "the-xmin-horizon"},
+        # The linked material comes after the map's own, at index 1.
+        "citation": {"material": 1, "section": "the-xmin-horizon"},
     }
 
     replaced = await chatgpt.put(
@@ -186,7 +191,7 @@ async def test_a_new_test_cites_the_skills_current_reading_list(
     assert replaced.status_code == 200, replaced.text
     assert replaced.json()["questions"][0]["citation"]["material_id"] == material["id"]
 
-    question["citation"] = {"material": 1}
+    question["citation"] = {"material": 2}
     beyond = await chatgpt.put(
         f"{API}/learning-skills/{skill_id}/questions",
         json={"questions": [question]},
@@ -203,19 +208,19 @@ async def test_revising_a_draft_keeps_its_materials_in_the_library(
 
     revised = await chatgpt.put(
         f"{API}/learning-goals/{goal['id']}/map",
-        json={"skills": _map([], None)["skills"]},
+        json={"skills": _map([{"title": "Indexes"}], None)["skills"]},
         headers=headers,
     )
 
     assert revised.status_code == 200, revised.text
     library = (await authed_client.get(f"{API}/materials")).json()["items"]
-    assert [(m["title"], m["skill_count"]) for m in library] == [("MVCC", 0)]
+    assert [(m["title"], m["skill_count"]) for m in library] == [("Indexes", 1), ("MVCC", 0)]
 
 
 async def test_linking_a_skill_takes_the_browser_and_an_owned_skill(
     authed_client: AsyncClient,
 ) -> None:
-    goal = await _goal(authed_client, _map([], None))
+    goal = await _goal(authed_client, _map([{"title": "Intro"}], None))
     skill_id = goal["skills"][0]["id"]
     material = (await authed_client.post(f"{API}/materials", json={"title": "MVCC"})).json()
     chatgpt, headers = await _chatgpt(authed_client)
@@ -227,4 +232,4 @@ async def test_linking_a_skill_takes_the_browser_and_an_owned_skill(
     assert (await authed_client.put(path)).status_code == 204
     assert (await authed_client.delete(path)).status_code == 204
     reading = await authed_client.get(f"{API}/materials", params={"learning_skill_id": skill_id})
-    assert reading.json()["items"] == []
+    assert [m["title"] for m in reading.json()["items"]] == ["Intro"]

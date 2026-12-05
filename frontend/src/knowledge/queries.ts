@@ -9,6 +9,7 @@ import {
   listMaterials,
   listTicketMaterials,
   setMaterialRead,
+  setSkillLink,
   setTicketLink,
   updateMaterial,
 } from "./api";
@@ -95,6 +96,14 @@ export function useSetTicketLink(ticketId: string) {
   const invalidate = useInvalidateKnowledge();
   return useMutation<void, ApiError, { materialId: string; isLinked: boolean }>({
     mutationFn: ({ materialId, isLinked }) => setTicketLink(ticketId, materialId, isLinked),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetSkillLink(skillId: string) {
+  const invalidate = useInvalidateKnowledge();
+  return useMutation<void, ApiError, { materialId: string; isLinked: boolean }>({
+    mutationFn: ({ materialId, isLinked }) => setSkillLink(skillId, materialId, isLinked),
     onSuccess: invalidate,
   });
 }

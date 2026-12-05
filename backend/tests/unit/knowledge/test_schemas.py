@@ -86,3 +86,10 @@ def test_a_question_cites_one_of_its_skills_materials() -> None:
 def test_a_citation_past_the_reading_list_is_refused() -> None:
     with pytest.raises(ValidationError, match="has 1 materials"):
         SkillInput.model_validate(_skill(materials=[{"title": "Only"}]))
+
+
+def test_every_skill_needs_a_reading_list() -> None:
+    with pytest.raises(ValidationError, match="materials"):
+        SkillInput.model_validate(
+            _skill(materials=[], questions=[{"kind": "Open", "prompt": "Why?", "rubric": ["One"]}])
+        )

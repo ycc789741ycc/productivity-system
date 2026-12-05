@@ -45,13 +45,13 @@ learn. Then propose a map of skills (usually 4 to 15), each with \
 prerequisites ("requires", by key) so the map reads from basics to advanced, \
 and a short test per skill: two to five Choice questions plus one Open \
 question whose rubric lists what a good answer covers, one point per item \
-(two to four items). Give each skill the materials to read before its test \
-(see Reading materials) and cite them from its questions. Show the user the \
-map and get their go-ahead, then call create_learning_map. It is saved as a \
-Draft; tell the user to review and accept it in the web app under Learn > \
-Goals. Use revise_learning_map to change a Draft, and \
-replace_skill_questions to write a fresh test for a skill (for example after \
-a failed attempt).
+(two to four items). Every skill needs at least one material to read before \
+its test (see Reading materials), and each question should cite the material \
+and section it draws on. Show the user the map and get their go-ahead, then \
+call create_learning_map. It is saved as a Draft; tell the user to review \
+and accept it in the web app under Learn > Goals. Use revise_learning_map to \
+change a Draft, and replace_skill_questions to write a fresh test for a \
+skill (for example after a failed attempt).
 
 Grading: the user may ask you to evaluate their pending Learn answers. Call \
 list_pending_evaluations, then for each answer call submit_evaluation with \
@@ -159,9 +159,14 @@ class SkillInput(BaseModel):
     materials: Annotated[
         list[SkillMaterialInput],
         Field(
-            max_length=MAX_SKILL_MATERIALS, description="What to read before the test, in order."
+            min_length=1,
+            max_length=MAX_SKILL_MATERIALS,
+            description=(
+                "What to read before the test, in order; at least one. Reuse the user's "
+                "materials by material_id where they fit."
+            ),
         ),
-    ] = Field(default_factory=list)
+    ]
 
 
 class MapReceipt(BaseModel):

@@ -75,10 +75,9 @@ class SkillInput(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     requires: list[SkillKey] = Field(default_factory=list, max_length=MAX_PREREQUISITES)
     questions: list[QuestionInput] = Field(min_length=1, max_length=MAX_QUESTIONS)
-    # What to read before the test, in order (ADR 0012).
-    materials: list[SkillMaterialInput] = Field(
-        default_factory=list, max_length=MAX_SKILL_MATERIALS
-    )
+    # What to read before the test, in order: every skill in a map comes with
+    # at least one material, so its test has something to study (ADR 0012).
+    materials: list[SkillMaterialInput] = Field(min_length=1, max_length=MAX_SKILL_MATERIALS)
 
     @model_validator(mode="after")
     def _check_citations(self) -> SkillInput:

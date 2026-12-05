@@ -43,8 +43,11 @@ are text.
   repeats) is computed by `backend/.../knowledge/sections.py` and mirrored in
   `frontend/src/knowledge/sections.ts`, which gives the rendered heading that
   id. The two must change together.
-- **A learning map carries reading lists.** Each skill may list up to 10
-  materials, existing ones by id or new ones written out, and a question may
+- **A learning map carries reading lists.** Each skill lists 1 to 10
+  materials, existing ones by id or new ones written out: a map with a skill
+  that has nothing to read is refused (422), so every test has references to
+  study. The owner can add or remove a skill's materials in the skill panel
+  (maps saved before this rule may start empty). A question may
   cite one of them by its index in the list plus an optional section (slug or
   heading words). The server resolves it to a **snapshot**
   `{material_id, material_title, section, section_title, excerpt}` stored on
