@@ -314,6 +314,18 @@ async def delete_material(db: AsyncSession, material: Material) -> None:
     await db.flush()
 
 
+async def delete_materials(db: AsyncSession, owner_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> int:
+    """Deletes the owner's materials among ids in one statement; returns how
+    many. Links go with them (FK CASCADE); citations are snapshots and stay."""
+    deleted = await db.scalars(
+        delete(Material)
+        .where(Material.owner_id == owner_id, Material.id.in_(set(ids)))
+        .returning(Material.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted.all())
+
+
 async def update_material_read(db: AsyncSession, material: Material, *, is_read: bool) -> Material:
     # Reading isn't an edit, so updated_at (the library's order) stays put.
     material.read_at = now() if is_read else None

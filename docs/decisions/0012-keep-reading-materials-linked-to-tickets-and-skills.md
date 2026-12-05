@@ -72,7 +72,9 @@ are text.
   ticket's material list (`GET /tickets/{id}/materials`, titles only, no
   bodies) takes `tickets:read`, so `get_ticket` shows it. Editing, deleting,
   read state and linking or unlinking by hand stay **cookie-only**: ChatGPT
-  adds to the library and never curates it.
+  adds to the library and never curates it. The library deletes in bulk too
+  (`POST /materials/bulk-delete`, up to 100 ids, only those on screen),
+  cookie-only like the rest; ids that aren't the caller's are skipped.
 - **ChatGPT tools.** `save_material`, `search_materials` and `get_material`;
   `create_learning_map` / `revise_learning_map` / `replace_skill_questions`
   accept reading lists and citations. The instructions steer bodies to `##`

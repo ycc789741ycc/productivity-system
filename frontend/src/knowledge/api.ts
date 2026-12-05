@@ -35,6 +35,14 @@ export async function deleteMaterial(id: string): Promise<void> {
   return apiRequest<void>(`${MATERIALS}/${id}`, { method: "DELETE" });
 }
 
+/** Deletes up to 100 of your materials at once; returns how many went. */
+export async function deleteMaterials(ids: string[]): Promise<{ deleted: number }> {
+  return apiRequest<{ deleted: number }>(`${MATERIALS}/bulk-delete`, {
+    method: "POST",
+    body: { ids },
+  });
+}
+
 export async function setMaterialRead(id: string, isRead: boolean): Promise<Material> {
   return apiRequest<Material>(`${MATERIALS}/${id}/read`, { method: isRead ? "PUT" : "DELETE" });
 }

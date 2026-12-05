@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../Icon";
 import { READ_STATE_LABEL, formatDate } from "./format";
 import { LinkedToFilter, type LinkedTo } from "./LinkedToFilter";
-import { useMaterials, useSetMaterialRead } from "./queries";
+import { useDeleteMaterials, useMaterials, useSetMaterialRead } from "./queries";
 import type { MaterialSummary, ReadFilter } from "./types";
 
 const FILTERS: { value: ReadFilter | "all"; label: string }[] = [
@@ -16,9 +16,12 @@ const FILTERS: { value: ReadFilter | "all"; label: string }[] = [
 function MaterialCard({
   material,
   onTag,
+  selection,
 }: {
   material: MaterialSummary;
   onTag: (tag: string) => void;
+  /** Present while selecting materials to delete. */
+  selection?: { isSelected: boolean; onToggle: () => void };
 }) {
   const setRead = useSetMaterialRead();
   const isRead = material.read_state === "read";
@@ -32,8 +35,18 @@ function MaterialCard({
   ].filter(Boolean);
 
   return (
-    <li className={`card material-card is-${material.read_state}`}>
+    <li
+      className={`card material-card is-${material.read_state}${selection?.isSelected ? " is-selected" : ""}`}
+    >
       <div className="material-card-head">
+        {selection ? (
+          <input
+            type="checkbox"
+            checked={selection.isSelected}
+            onChange={selection.onToggle}
+            aria-label={`Select ${material.title}`}
+          />
+        ) : null}
         <Link to={`/knowledge/${material.id}`} className="material-card-title">
           {material.title}
         </Link>
@@ -61,16 +74,100 @@ function MaterialCard({
         <span className="muted">
           {[...uses, `updated ${formatDate(material.updated_at)}`].join(" · ")}
         </span>
-        <button
-          type="button"
-          className="ghost material-card-read"
-          onClick={() => setRead.mutate({ id: material.id, isRead: !isRead })}
-          disabled={setRead.isPending}
-        >
-          {isRead ? "Mark unread" : "Mark read"}
-        </button>
+        {selection ? null : (
+          <button
+            type="button"
+            className="ghost material-card-read"
+            onClick={() => setRead.mutate({ id: material.id, isRead: !isRead })}
+            disabled={setRead.isPending}
+          >
+            {isRead ? "Mark unread" : "Mark read"}
+          </button>
+        )}
       </div>
     </li>
+  );
+}
+
+function SelectionBar({
+  shownIds,
+  selected,
+  onSelected,
+  onDone,
+}: {
+  shownIds: string[];
+  selected: Set<string>;
+  onSelected: (next: Set<string>) => void;
+  onDone: () => void;
+}) {
+  const remove = useDeleteMaterials();
+  const [isConfirming, setConfirming] = useState(false);
+  // Only what's on screen: a material a filter hides is never deleted unseen.
+  const ids = shownIds.filter((id) => selected.has(id));
+  const count = ids.length;
+  const label = `${count} material${count === 1 ? "" : "s"}`;
+  const isAll = count > 0 && count === shownIds.length;
+
+  return (
+    <div className="card material-selection" role="region" aria-label="Selected materials">
+      {isConfirming ? (
+        <>
+          <span>
+            Delete {label}? Their links to tickets and skills go too; tests that cite them keep
+            their quoted excerpts.
+          </span>
+          <div className="row">
+            <button
+              type="button"
+              className="danger-solid"
+              disabled={remove.isPending}
+              onClick={() =>
+                remove.mutate(ids, {
+                  onSuccess: () => {
+                    setConfirming(false);
+                    onDone();
+                  },
+                })
+              }
+            >
+              {remove.isPending ? "Deleting…" : `Delete ${label}`}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <span>{count ? `${label} selected` : "Select materials to delete"}</span>
+          <div className="row">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => onSelected(new Set(isAll ? [] : shownIds))}
+            >
+              {isAll ? "Clear selection" : `Select all ${shownIds.length} shown`}
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={count === 0}
+              onClick={() => setConfirming(true)}
+            >
+              Delete…
+            </button>
+            <button type="button" className="ghost" onClick={onDone}>
+              Done
+            </button>
+          </div>
+        </>
+      )}
+      {remove.error ? (
+        <p role="alert" className="error">
+          {remove.error.detail ?? "Could not delete the materials."}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -78,6 +175,8 @@ export function KnowledgePage() {
   const [read, setRead] = useState<ReadFilter | "all">("all");
   const [tag, setTag] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // null while not selecting.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
   const q = useDeferredValue(query.trim());
   // In the URL, so a ticket or skill can link to its slice of the library.
   const [params, setParams] = useSearchParams();
@@ -116,6 +215,11 @@ export function KnowledgePage() {
           </span>
         </div>
         <div className="page-header-actions">
+          {selected ? null : (
+            <button type="button" className="secondary" onClick={() => setSelected(new Set())}>
+              Select
+            </button>
+          )}
           <Link to="/knowledge/new" className="button">
             <Icon name="plus" /> New material
           </Link>
@@ -160,6 +264,15 @@ export function KnowledgePage() {
         ) : null}
       </div>
 
+      {selected && materials.data?.items.length ? (
+        <SelectionBar
+          shownIds={materials.data.items.map((m) => m.id)}
+          selected={selected}
+          onSelected={setSelected}
+          onDone={() => setSelected(null)}
+        />
+      ) : null}
+
       {materials.isPending ? (
         <p className="loading">Loading materials…</p>
       ) : materials.error ? (
@@ -184,7 +297,23 @@ export function KnowledgePage() {
       ) : (
         <ul className="material-list">
           {materials.data.items.map((m) => (
-            <MaterialCard key={m.id} material={m} onTag={setTag} />
+            <MaterialCard
+              key={m.id}
+              material={m}
+              onTag={setTag}
+              selection={
+                selected
+                  ? {
+                      isSelected: selected.has(m.id),
+                      onToggle: () => {
+                        const next = new Set(selected);
+                        if (!next.delete(m.id)) next.add(m.id);
+                        setSelected(next);
+                      },
+                    }
+                  : undefined
+              }
+            />
           ))}
         </ul>
       )}

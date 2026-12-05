@@ -5,6 +5,7 @@ import type { ApiError } from "../api/client";
 import {
   createMaterial,
   deleteMaterial,
+  deleteMaterials,
   getMaterial,
   listMaterials,
   listTicketMaterials,
@@ -82,6 +83,14 @@ export function useUpdateMaterial(id: string) {
 export function useDeleteMaterial() {
   const invalidate = useInvalidateKnowledge();
   return useMutation<void, ApiError, string>({ mutationFn: deleteMaterial, onSuccess: invalidate });
+}
+
+export function useDeleteMaterials() {
+  const invalidate = useInvalidateKnowledge();
+  return useMutation<{ deleted: number }, ApiError, string[]>({
+    mutationFn: deleteMaterials,
+    onSuccess: invalidate,
+  });
 }
 
 export function useSetMaterialRead() {

@@ -6,8 +6,8 @@ Token access, so ChatGPT can save and look up material but not curate it:
 - ``knowledge:write``: save a new material, optionally linked to tickets.
 - ``tickets:read``: a ticket's materials (titles and read state, no bodies).
 
-Editing and deleting a material, marking it read or unread, and linking or
-unlinking it by hand are cookie-only.
+Editing and deleting a material (one, or many with bulk-delete), marking it
+read or unread, and linking or unlinking it by hand are cookie-only.
 """
 
 import uuid
@@ -27,6 +27,8 @@ from productivity_system.knowledge.library import (
 )
 from productivity_system.knowledge.models import Material, MaterialOrigin
 from productivity_system.knowledge.schemas import (
+    MaterialBulkDelete,
+    MaterialBulkDeleteResult,
     MaterialCreate,
     MaterialListResponse,
     MaterialRead,
@@ -39,6 +41,7 @@ from productivity_system.knowledge.service import (
     create_skill_link,
     create_ticket_link,
     delete_material,
+    delete_materials,
     delete_skill_link,
     delete_ticket_link,
     get_material_read,
@@ -129,6 +132,15 @@ async def create_material_endpoint(
     except KnowledgeNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return await get_material_read(db, material)
+
+
+@materials_router.post("/bulk-delete", response_model=MaterialBulkDeleteResult)
+async def delete_materials_endpoint(
+    payload: MaterialBulkDelete, db: DbDep, current_user: UserDep
+) -> MaterialBulkDeleteResult:
+    return MaterialBulkDeleteResult(
+        deleted=await delete_materials(db, current_user.id, payload.ids)
+    )
 
 
 @materials_router.get("/{material_id}", response_model=MaterialRead)

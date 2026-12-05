@@ -26,6 +26,7 @@ MAX_TAGS = 20
 MAX_TAG_LENGTH = 50
 MAX_TICKET_LINKS = 20
 MAX_EXCERPT_CHARS = 300
+MAX_BULK_DELETE = 100
 
 ReadState = Literal["unread", "read", "updated"]
 ReadFilter = Literal["unread", "read"]
@@ -191,6 +192,19 @@ class MaterialSummary(BaseModel):
 class MaterialListResponse(BaseModel):
     items: list[MaterialSummary]
     total: int
+
+
+class MaterialBulkDelete(BaseModel):
+    """Materials to delete at once: as many as the library shows on a page."""
+
+    model_config = ConfigDict(extra="forbid")
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK_DELETE)
+
+
+class MaterialBulkDeleteResult(BaseModel):
+    # Ids that aren't the caller's materials (or are gone) are skipped, not
+    # reported: telling them apart would leak another user's ids.
+    deleted: int
 
 
 class SectionRead(BaseModel):

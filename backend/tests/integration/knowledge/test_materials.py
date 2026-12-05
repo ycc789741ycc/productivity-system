@@ -319,3 +319,43 @@ async def test_deleting_a_ticket_deletes_materials_created_for_it_unless_used_el
     assert kept["created_for"] is None
     assert [t["title"] for t in kept["tickets"]] == ["Billing"]
     assert (await authed_client.get(f"{API}/materials/{from_library['id']}")).status_code == 200
+
+
+async def test_owner_deletes_many_materials_at_once(authed_client: AsyncClient) -> None:
+    ticket = await _ticket(authed_client)
+    first = await _material(authed_client, title="First", ticket_ids=[ticket["id"]])
+    second = await _material(authed_client, title="Second")
+    kept = await _material(authed_client, title="Kept")
+    other = await _other_user(authed_client)
+    theirs = (await other.post(f"{API}/materials", json={"title": "Theirs"})).json()
+
+    resp = await authed_client.post(
+        f"{API}/materials/bulk-delete",
+        json={"ids": [first["id"], second["id"], theirs["id"], str(uuid.uuid4())]},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"deleted": 2}
+    listed = (await authed_client.get(f"{API}/materials")).json()
+    assert [m["id"] for m in listed["items"]] == [kept["id"]]
+    research = (await authed_client.get(f"{API}/tickets/{ticket['id']}/materials")).json()
+    assert research["items"] == []
+    # Another user's id is skipped, never deleted.
+    assert (await other.get(f"{API}/materials/{theirs['id']}")).status_code == 200
+
+
+async def test_bulk_delete_is_cookie_only_and_bounded(authed_client: AsyncClient) -> None:
+    material = await _material(authed_client)
+    headers = await _token(authed_client, ["knowledge:read", "knowledge:write"])
+    bot = _fresh(authed_client)
+
+    refused = await bot.post(
+        f"{API}/materials/bulk-delete", json={"ids": [material["id"]]}, headers=headers
+    )
+    assert refused.status_code == 401
+    empty = await authed_client.post(f"{API}/materials/bulk-delete", json={"ids": []})
+    assert empty.status_code == 422
+    too_many = [str(uuid.uuid4()) for _ in range(101)]
+    over = await authed_client.post(f"{API}/materials/bulk-delete", json={"ids": too_many})
+    assert over.status_code == 422
+    assert (await authed_client.get(f"{API}/materials/{material['id']}")).status_code == 200

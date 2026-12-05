@@ -4875,6 +4875,19 @@ a.priority-row-text {
   margin-left: auto;
 }
 
+.material-card.is-selected {
+  border-color: var(--accent);
+}
+
+.material-selection {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .material-state.is-unread,
 .material-state.is-updated {
   background: var(--accent-subtle);

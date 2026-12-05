@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -117,5 +117,62 @@ describe("KnowledgePage", () => {
       expect(seen.at(-1)?.get("learning_goal_id")).toBeNull();
     });
     expect(await screen.findByRole("heading", { name: "Nothing matches" })).toBeVisible();
+  });
+
+  it("deletes the selected materials at once, after confirming", async () => {
+    let shown = [
+      makeMaterialSummary({ id: "m1", title: "First" }),
+      makeMaterialSummary({ id: "m2", title: "Second" }),
+      makeMaterialSummary({ id: "m3", title: "Third" }),
+    ];
+    let sent: unknown = null;
+    fetchMock.mockImplementation(
+      routeFetch({
+        ...LINK_TARGETS,
+        "GET /api/v1/materials": () => ({ items: shown, total: shown.length }),
+        "POST /api/v1/materials/bulk-delete": (init: RequestInit | undefined) => {
+          sent = JSON.parse(String(init?.body));
+          shown = shown.filter((m) => m.id === "m3");
+          return { deleted: 2 };
+        },
+      }),
+    );
+    renderWithProviders(<KnowledgePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select First" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Second" }));
+    const bar = screen.getByRole("region", { name: "Selected materials" });
+    expect(bar).toHaveTextContent("2 materials selected");
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete…" }));
+    expect(within(bar).getByText(/Their links to tickets and skills go too/)).toBeVisible();
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete 2 materials" }));
+
+    await vi.waitFor(() => expect(screen.queryByText("First")).toBeNull());
+    expect(sent).toEqual({ ids: ["m1", "m2"] });
+    expect(screen.getByText("Third")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Selected materials" })).toBeNull();
+  });
+
+  it("selects every material shown in one click", async () => {
+    fetchMock.mockImplementation(
+      routeFetch({
+        ...LINK_TARGETS,
+        "GET /api/v1/materials": {
+          items: [
+            makeMaterialSummary({ id: "m1", title: "First" }),
+            makeMaterialSummary({ id: "m2", title: "Second" }),
+          ],
+          total: 2,
+        },
+      }),
+    );
+    renderWithProviders(<KnowledgePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Select all 2 shown" }));
+    expect(screen.getByRole("checkbox", { name: "Select First" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Second" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Clear selection" })).toBeVisible();
   });
 });
