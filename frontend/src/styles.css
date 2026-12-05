@@ -4797,6 +4797,17 @@ a.priority-row-text {
   cursor: zoom-in;
 }
 
+/* The frame is a button only for zooming: keep the global button hover
+   (accent fill, white text) off it, which showed through the diagram's
+   transparent background. Only the border hints that it is clickable. */
+.mermaid-diagram-frame:hover:not(:disabled),
+.mermaid-diagram-frame:active,
+.mermaid-diagram-frame:focus-visible {
+  background: #fff;
+  color: inherit;
+  border-color: var(--accent);
+}
+
 .mermaid-diagram-frame img {
   display: block;
   max-width: 100%;
