@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { MaterialPicker } from "../knowledge";
 import { MarkdownField } from "../markdown";
 import { fromDateInputValue, toDateInputValue } from "./dateUtils";
 import { EstimatePicker } from "./EstimatePicker";
@@ -80,6 +81,11 @@ export function TicketEditForm({ ticket, onDone }: Props) {
         onChange={setDescription}
         maxLength={10000}
         rows={4}
+      />
+      <MaterialPicker
+        onPick={(link) =>
+          setDescription((d) => (d.trim() ? `${d}${/\s$/.test(d) ? "" : " "}${link}` : link))
+        }
       />
       <label>
         <span>Priority</span>

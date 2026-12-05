@@ -50,16 +50,18 @@ Description = Annotated[
 TICKET_INSTRUCTIONS = """\
 Tickets are the user's own to-do items. Each has a status: Open -> Doing -> \
 Done or Failed; Doing can go back to Open, and Done or Failed can only be \
-reopened to Open. Priority is Low, Medium or High. estimate_minutes is one of \
-30, 60, 120, 240, 480 or 960 (half an hour to 16 hours) or empty. Tickets nest \
-through parent_id. Dates are ISO 8601 with a UTC offset; ask the user for \
-their time zone if you need one and do not know it.
+reopened to Open. Priority is Low, Medium or High. estimate_minutes is one \
+of 30, 60, 120, 240, 480 or 960 (half an hour to 16 hours) or empty. Tickets \
+nest through parent_id. Dates are ISO 8601 with a UTC offset; ask the user \
+for their time zone if you need one and do not know it.
 
 Use list_tickets (with query to search titles) and get_ticket to look things \
-up. Before create_ticket, update_ticket, change_ticket_status or \
+up. A description can link a reading material as [words](material:<id>) or \
+[words](material:<id>#<section>); doing so links the material to the ticket. \
+Before create_ticket, update_ticket, change_ticket_status or \
 set_ticket_archived, tell the user exactly what you are about to change and \
-get their go-ahead. Tickets cannot be deleted from here; the user can archive \
-one instead, or delete it in the web app.
+get their go-ahead. Tickets cannot be deleted from here; the user can \
+archive one instead, or delete it in the web app.
 """
 
 
@@ -103,10 +105,26 @@ class TicketEvent(BaseModel):
     created_at: str
 
 
+class TicketMaterial(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    title: str
+    read_state: str
+    linked_from: Literal["ticket", "ancestor"]
+    ancestor_title: str | None
+
+
 class TicketDetail(BaseModel):
     ticket: Ticket
     history: list[TicketEvent] = Field(description="Most recent last.")
     is_history_truncated: bool
+    materials: list[TicketMaterial] = Field(
+        description=(
+            "Reading materials linked to this ticket or to a parent of it. "
+            "get_material reads one in full."
+        )
+    )
 
 
 class NewTicket(BaseModel):
@@ -186,7 +204,8 @@ def _get_tool_error(error: Exception, *, if_unavailable: str) -> ToolError:
         return ToolError(
             "productivity-system refused this connector's API token. The owner needs a token "
             "with the scopes this tool uses (tickets:read and tickets:write for tickets and "
-            "sprints; learn:read, learn:write and learn:evaluate for learning maps), set in "
+            "sprints; learn:read, learn:write and learn:evaluate for learning maps; "
+            "knowledge:read and knowledge:write for reading materials), set in "
             "Settings -> API tokens and in the MCP server's configuration."
         )
     if isinstance(error, BackendRejectedError):
@@ -275,17 +294,22 @@ def create_ticket_tools(server: MCPServer, backend: BackendClient) -> None:
         annotations=get_annotations("Get a ticket", is_read_only=True),
     )
     async def get_ticket(ticket_id: TicketId) -> TicketDetail:
-        """One ticket in full, with its history of status changes and edits."""
+        """One ticket in full, with its history of status changes and edits and
+        the reading materials linked to it or to its parents."""
 
         async def call(audit: ToolCallAudit) -> TicketDetail:
             ticket = await backend.get_ticket(str(ticket_id), request_id=audit.trace_id)
             events = await backend.list_ticket_events(str(ticket_id), request_id=audit.trace_id)
+            materials = await backend.list_ticket_materials(
+                str(ticket_id), request_id=audit.trace_id
+            )
             items = events["items"]
             audit.item_count = 1
             return TicketDetail(
                 ticket=Ticket.model_validate(ticket),
                 history=[TicketEvent.model_validate(e) for e in items[-MAX_EVENTS_RETURNED:]],
                 is_history_truncated=len(items) > MAX_EVENTS_RETURNED,
+                materials=[TicketMaterial.model_validate(m) for m in materials["items"]],
             )
 
         return await execute_call("get_ticket", RETRY_READ, call)

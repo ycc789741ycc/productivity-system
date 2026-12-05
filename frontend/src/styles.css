@@ -3583,26 +3583,6 @@ a.priority-row-text {
   margin: 0;
 }
 
-.learning-draft {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-
-.learning-draft p {
-  margin: 4px 0 0;
-}
-
-.learning-draft-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
 .goal-grid {
   list-style: none;
   margin: 0;
@@ -3662,11 +3642,6 @@ a.priority-row-text {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-}
-
-.goal-badge.is-draft {
-  background: var(--status-open-bg);
-  color: var(--status-open-fg);
 }
 
 .goal-badge.is-learning {
@@ -4775,5 +4750,420 @@ a.priority-row-text {
 
 .markdown-field-hint {
   font-size: 11px;
+  color: var(--muted);
+}
+
+/* Knowledge: materials, research and reading (ADR 0012) */
+
+.material-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+  text-decoration: none;
+}
+
+.material-link::before {
+  content: "📖";
+  font-size: 0.85em;
+}
+
+.material-link:hover {
+  text-decoration: underline;
+}
+
+.material-link.is-broken {
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+
+.mermaid-diagram {
+  margin: 0 0 0.75em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mermaid-diagram-frame {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  cursor: zoom-in;
+}
+
+/* The frame is a button only for zooming: keep the global button hover
+   (accent fill, white text) off it, which showed through the diagram's
+   transparent background. Only the border hints that it is clickable. */
+.mermaid-diagram-frame:hover:not(:disabled),
+.mermaid-diagram-frame:active,
+.mermaid-diagram-frame:focus-visible {
+  background: #fff;
+  color: inherit;
+  border-color: var(--accent);
+}
+
+.mermaid-diagram-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+}
+
+.mermaid-diagram.is-full-size .mermaid-diagram-frame {
+  max-height: 85vh;
+  overflow: auto;
+  cursor: zoom-out;
+}
+
+.mermaid-diagram.is-full-size .mermaid-diagram-frame img {
+  max-width: none;
+  max-height: none;
+}
+
+.mermaid-diagram details summary {
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mermaid-diagram figcaption {
+  font-size: 12px;
+}
+
+.knowledge-search {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+
+.tag-filter {
+  border: 0;
+  cursor: pointer;
+  min-height: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tag-filter.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+}
+
+.material-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.material-card {
+  gap: 6px;
+  padding: 16px 20px;
+}
+
+.material-card.is-unread,
+.material-card.is-updated {
+  border-left: 3px solid var(--accent);
+}
+
+.material-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.material-card-title {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.material-card-title:hover {
+  color: var(--accent);
+}
+
+.material-card-excerpt {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.material-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.material-card-read {
+  margin-left: auto;
+}
+
+.material-card.is-selected {
+  border-color: var(--accent);
+}
+
+.material-selection {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.material-state.is-unread,
+.material-state.is-updated {
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+}
+
+.material-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.material-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 28px 32px;
+}
+
+.material-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.material-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+}
+
+.material-header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.material-body :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 16px;
+}
+
+.material-body :is(h1, h2, h3, h4, h5, h6):target {
+  background: var(--accent-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.material-side {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.material-side-section {
+  gap: 8px;
+  padding: 16px 18px;
+}
+
+.material-side-section p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.material-contents,
+.material-sources,
+.material-links,
+.research-list,
+.link-picker-results,
+.skill-reading {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.material-links li,
+.research-row,
+.skill-reading li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.link-remove {
+  margin-left: auto;
+  min-height: 0;
+  padding: 0 6px;
+  color: var(--muted);
+}
+
+.material-form {
+  max-width: 860px;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.read-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.read-dot.is-read {
+  background: var(--border);
+}
+
+.research-title {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.research-title:hover,
+.research-title[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.research-via {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.reading-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+  max-height: 480px;
+  overflow: auto;
+}
+
+.reading-panel-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.reading-panel-head h3 {
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: 15px;
+}
+
+.link-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.link-picker input {
+  width: 100%;
+}
+
+.link-picker p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.material-picker-open {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+.citation-link {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.citation-excerpt summary {
+  cursor: pointer;
+}
+
+.citation-excerpt p {
+  margin: 4px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  white-space: pre-wrap;
+}
+
+.skill-reading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-panel-delete {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.goal-delete {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.linked-to-filter {
+  max-width: 260px;
+}
+
+.research-library-link {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.material-created-for {
   color: var(--muted);
 }

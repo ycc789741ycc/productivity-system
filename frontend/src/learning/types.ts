@@ -1,3 +1,6 @@
+import type { Citation } from "../knowledge";
+
+// "Draft" only on goals saved before ADR 0013; migration 0022 made them all Active.
 export type GoalStatus = "Draft" | "Active";
 export type SkillStatus = "Locked" | "Available" | "Awaiting evaluation" | "Completed";
 export type AttemptStatus = "Awaiting evaluation" | "Passed" | "Failed";
@@ -58,6 +61,8 @@ export interface Question {
   prompt: string;
   options: string[] | null;
   rubric: string[] | null;
+  /** The material this question draws on, snapshotted when it was written. */
+  citation: Citation | null;
 }
 
 export interface SkillTest {
@@ -88,6 +93,7 @@ export interface Answer {
   feedback: string | null;
   override_reason: string | null;
   confirmed_at: string | null;
+  citation: Citation | null;
 }
 
 export interface Attempt extends AttemptSummary {

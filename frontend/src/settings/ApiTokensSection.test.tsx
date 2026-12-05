@@ -97,6 +97,8 @@ describe("ApiTokensSection", () => {
     await user.click(screen.getByRole("checkbox", { name: /Read learning goals/ }));
     await user.click(screen.getByRole("checkbox", { name: /Save learning maps/ }));
     await user.click(screen.getByRole("checkbox", { name: /Score open answers/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Read reading materials/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Save reading materials/ }));
     await user.click(screen.getByRole("button", { name: "Create token" }));
 
     const notice = await screen.findByRole("status", { name: "New API token" });

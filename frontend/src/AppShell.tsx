@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { useCurrentSession, useLogout } from "./auth";
 import { useDueFlashcards } from "./flashcards";
+import { useMaterials } from "./knowledge";
 import { useEvaluations } from "./learning";
 import { AppMark } from "./AppMark";
 import { Icon, type IconName } from "./Icon";
@@ -52,6 +53,9 @@ export function AppShell() {
   // Open answers waiting for a score or for the user to confirm ChatGPT's.
   const evaluations = useEvaluations({ enabled: isAuthenticated });
   const evaluateCount = evaluations.data?.items.length ?? 0;
+  // New and changed materials: ChatGPT saves them from another app.
+  const unread = useMaterials({ read: "unread", limit: 1 }, { enabled: isAuthenticated });
+  const unreadCount = unread.data?.total ?? 0;
 
   if (!session.data) {
     return (
@@ -86,6 +90,16 @@ export function AppShell() {
     { to: "/flashcards/stats", label: "Stats", icon: "stats" },
   ];
 
+  const knowledge: NavItem[] = [
+    {
+      to: "/knowledge",
+      label: "Materials",
+      icon: "book",
+      count: unreadCount,
+      countLabel: "unread",
+    },
+  ];
+
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
@@ -96,6 +110,7 @@ export function AppShell() {
         <nav className="app-nav" aria-label="Primary">
           <NavGroup label="Work" items={work} />
           <NavGroup label="Learn" items={learn} />
+          <NavGroup label="Knowledge" items={knowledge} />
         </nav>
         <div className="app-sidebar-footer">
           <span className="avatar" aria-hidden="true">

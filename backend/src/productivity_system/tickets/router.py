@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +10,10 @@ from productivity_system.api_tokens import ApiTokenScope, require_scope
 from productivity_system.auth import get_current_user
 from productivity_system.auth.models import User
 from productivity_system.db import get_session
+from productivity_system.knowledge.library import (
+    create_referenced_ticket_links,
+    get_request_origin,
+)
 from productivity_system.sprints.models import Sprint
 from productivity_system.tickets.comment_service import (
     create_ticket_comment,
@@ -74,7 +78,7 @@ TicketWriterDep = Annotated[User, Depends(require_scope(ApiTokenScope.TICKETS_WR
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=TicketRead)
 async def create_ticket_endpoint(
-    payload: TicketCreate, db: DbDep, current_user: TicketWriterDep
+    payload: TicketCreate, request: Request, db: DbDep, current_user: TicketWriterDep
 ) -> TicketRead:
     try:
         ticket = await create_ticket(
@@ -92,6 +96,10 @@ async def create_ticket_endpoint(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+    # A description that references a material links it (ADR 0012).
+    await create_referenced_ticket_links(
+        db, current_user.id, ticket.id, ticket.description, get_request_origin(request)
+    )
     return TicketRead.model_validate(ticket)
 
 
@@ -198,6 +206,7 @@ async def list_ticket_events_endpoint(
 async def update_ticket_endpoint(
     ticket_id: uuid.UUID,
     payload: TicketUpdate,
+    request: Request,
     db: DbDep,
     current_user: TicketWriterDep,
 ) -> TicketRead:
@@ -228,6 +237,10 @@ async def update_ticket_endpoint(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+    if "description" in data:
+        await create_referenced_ticket_links(
+            db, current_user.id, ticket.id, ticket.description, get_request_origin(request)
+        )
     return TicketRead.model_validate(ticket)
 
 

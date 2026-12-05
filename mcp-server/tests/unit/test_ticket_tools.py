@@ -81,12 +81,14 @@ async def test_tool_set_has_no_delete_and_honest_hints() -> None:
         "list_pending_evaluations",
         "submit_evaluation",
     }
+    knowledge_tools = {"search_materials", "get_material", "save_material", "update_material"}
     assert set(tools) == (
         {"create_flashcards", "list_flashcard_tags"}
         | READ_TOOLS
         | WRITE_TOOLS
         | sprint_tools
         | learning_tools
+        | knowledge_tools
     )
     assert not any("delete" in name for name in tools)
     for name in READ_TOOLS:
@@ -156,9 +158,24 @@ async def test_get_ticket_joins_ticket_and_recent_history() -> None:
         for i in range(MAX_EVENTS_RETURNED + 3)
     ]
 
+    materials = [
+        {
+            "id": "m1",
+            "title": "MVCC and vacuum",
+            "origin": "ChatGPT",
+            "tags": [],
+            "read_state": "unread",
+            "linked_from": "ancestor",
+            "ancestor_ticket_id": "p1",
+            "ancestor_title": "Performance pass",
+        }
+    ]
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/events"):
             return httpx.Response(200, json={"items": events})
+        if request.url.path.endswith("/materials"):
+            return httpx.Response(200, json={"items": materials})
         return httpx.Response(200, json=_ticket())
 
     result, backend = await _call(handler, "get_ticket", {"ticket_id": TICKET_ID})
@@ -168,9 +185,19 @@ async def test_get_ticket_joins_ticket_and_recent_history() -> None:
     assert out["ticket"]["title"] == "Write the report"
     assert len(out["history"]) == MAX_EVENTS_RETURNED
     assert out["is_history_truncated"] is True
+    assert out["materials"] == [
+        {
+            "id": "m1",
+            "title": "MVCC and vacuum",
+            "read_state": "unread",
+            "linked_from": "ancestor",
+            "ancestor_title": "Performance pass",
+        }
+    ]
     assert [r.url.path for r in backend.requests] == [
         f"{TICKETS}/{TICKET_ID}",
         f"{TICKETS}/{TICKET_ID}/events",
+        f"{TICKETS}/{TICKET_ID}/materials",
     ]
 
 

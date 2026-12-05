@@ -75,6 +75,7 @@ const PATHS = {
   ),
   hourglass: <path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" />,
   goal: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+  book: <path d="M4 5a2 2 0 012-2h13v15H6a2 2 0 00-2 2zM4 20a2 2 0 002 2h13v-4M8 7h7" />,
   evaluate: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="2" />

@@ -20,7 +20,7 @@ function summary(overrides: Parameters<typeof makeGoal>[0] = {}) {
 }
 
 describe("GoalsPage", () => {
-  it("links each goal to its map and flags drafts waiting for review", async () => {
+  it("links each goal to its map with its progress", async () => {
     fetchMock.mockImplementation(
       routeFetch({
         "GET /api/v1/learning-goals": {
@@ -28,7 +28,6 @@ describe("GoalsPage", () => {
             summary({
               id: "g2",
               title: "Postgres internals",
-              status: "Draft",
               completed_count: 0,
               awaiting_count: 0,
             }),
@@ -39,16 +38,11 @@ describe("GoalsPage", () => {
     );
     renderWithProviders(<GoalsPage />);
 
-    expect(
-      await screen.findByText(
-        /A learning map from ChatGPT is waiting for review: “Postgres internals”/,
-      ),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: /Software engineering path/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /Software engineering path/ })).toHaveAttribute(
       "href",
       "/learn/goals/g1",
     );
-    expect(screen.getByRole("link", { name: /Postgres internals/ })).toHaveTextContent("Draft");
+    expect(screen.getByRole("link", { name: /Postgres internals/ })).toHaveTextContent("Learning");
     expect(screen.getByText("1 awaiting evaluation")).toBeVisible();
   });
 
