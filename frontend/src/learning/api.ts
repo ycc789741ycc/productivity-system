@@ -23,10 +23,6 @@ export async function getGoal(id: string, signal?: AbortSignal): Promise<Goal> {
   return apiRequest<Goal>(`${GOALS}/${id}`, { signal });
 }
 
-export async function acceptGoal(id: string): Promise<Goal> {
-  return apiRequest<Goal>(`${GOALS}/${id}/accept`, { method: "POST" });
-}
-
 export async function deleteGoal(id: string): Promise<void> {
   return apiRequest<void>(`${GOALS}/${id}`, { method: "DELETE" });
 }

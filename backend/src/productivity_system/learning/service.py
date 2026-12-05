@@ -2,9 +2,10 @@
 
 Rules beyond scoring.py:
 
-- ChatGPT creates a goal with its whole map in one call, as a Draft. The
-  map can be replaced only while the goal is a Draft; accepting it is the
-  user's act and makes its starting skills available.
+- ChatGPT creates a goal with its whole map in one call, Active at once: its
+  starting skills are available straight away (ADR 0013; ADR 0009 had a
+  Draft the user accepted). The whole map can be replaced until the user
+  makes the first attempt on any of its skills, so no attempt is ever lost.
 - A test is taken on an Available skill, or retaken on a Completed one,
   never while an attempt awaits evaluation. Every question is answered once.
 - An open answer is scored by ticking its rubric, by whoever the attempt
@@ -519,7 +520,8 @@ async def create_goal(
         owner_id=owner_id,
         title=payload.title,
         description=payload.description,
-        status=GoalStatus.DRAFT,
+        status=GoalStatus.ACTIVE,
+        accepted_at=_now(),
     )
     db.add(goal)
     await db.flush()
@@ -531,22 +533,21 @@ async def create_goal(
 async def update_goal_map(
     db: AsyncSession, goal: LearningGoal, payload: MapReplace, origin: MaterialOrigin
 ) -> LearningGoal:
-    if goal.status is not GoalStatus.DRAFT:
-        raise LearningConflictError("Only a Draft goal's map can be replaced")
+    started = await db.scalar(
+        select(SkillAttempt.id)
+        .join(LearningSkill, LearningSkill.id == SkillAttempt.learning_skill_id)
+        .where(LearningSkill.learning_goal_id == goal.id)
+        .limit(1)
+    )
+    if started is not None:
+        raise LearningConflictError(
+            "The user has started this map, so it can't be replaced: write a new test for "
+            "one skill with replace_skill_questions, or ask the user to change the map in the app"
+        )
     # Materials stay in the library; only the old skills' links go.
     await db.execute(delete(LearningSkill).where(LearningSkill.learning_goal_id == goal.id))
     await _create_map(db, goal, payload.skills, origin)
     goal.updated_at = _now()
-    await db.flush()
-    await db.refresh(goal)
-    return goal
-
-
-async def update_goal_accepted(db: AsyncSession, goal: LearningGoal) -> LearningGoal:
-    if goal.status is not GoalStatus.DRAFT:
-        raise LearningConflictError("This goal is already accepted")
-    goal.status = GoalStatus.ACTIVE
-    goal.accepted_at = _now()
     await db.flush()
     await db.refresh(goal)
     return goal
@@ -561,7 +562,7 @@ async def delete_goal(db: AsyncSession, goal: LearningGoal) -> None:
 
 
 async def delete_skill(db: AsyncSession, skill: LearningSkill, goal: LearningGoal) -> None:
-    """Removes one skill from a map, Draft or Active.
+    """Removes one skill from a map.
 
     Its questions, attempts, prerequisite edges and reading links go with it
     (FK cascades); its materials stay in the library. A skill that required it

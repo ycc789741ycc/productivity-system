@@ -52,7 +52,7 @@ async def _call(handler: Any, tool: str, args: dict[str, Any] | None = None) -> 
 
 
 def _goal(**overrides: Any) -> dict[str, Any]:
-    return {"id": GOAL_ID, "title": "Path", "status": "Draft", "skills": [{}, {}], **overrides}
+    return {"id": GOAL_ID, "title": "Path", "status": "Active", "skills": [{}, {}], **overrides}
 
 
 async def test_tool_hints_never_let_chatgpt_act_as_the_learner() -> None:
@@ -88,7 +88,7 @@ async def test_create_learning_map_sends_the_whole_map() -> None:
     # Absent fields stay absent rather than null.
     assert "options" not in sent["skills"][1]["questions"][0]
     receipt = result.structured_content
-    assert receipt["status"] == "Draft"
+    assert receipt["status"] == "Active"
     assert receipt["skill_count"] == 2
     assert "Learn > Goals" in receipt["next_step"]
 

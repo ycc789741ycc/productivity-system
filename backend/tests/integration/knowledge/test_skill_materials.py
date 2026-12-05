@@ -109,7 +109,6 @@ async def test_an_attempt_keeps_the_citation_after_the_material_changes(
         ),
     )
     skill_id = goal["skills"][0]["id"]
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
     test = (await authed_client.get(f"{API}/learning-skills/{skill_id}/test")).json()
     material_id = test["questions"][0]["citation"]["material_id"]
     attempt = await authed_client.post(

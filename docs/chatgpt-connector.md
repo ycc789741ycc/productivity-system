@@ -35,8 +35,8 @@ Nothing here publishes a port or a public URL. ChatGPT sees twenty-one tools:
 | `propose_sprint_plan` | Sends a proposed sprint plan (an optional one-sprint capacity adjustment and an ordered ticket list) for you to review under Backlog; changes nothing by itself | Yes, ChatGPT asks first |
 | `list_learning_goals` | Your learning goals, with how many skills are completed, awaiting evaluation or available (ADR 0009) | No (read-only) |
 | `get_learning_goal` | One goal's skill map: each skill's status, prerequisites, test size, attempts and best score | No (read-only) |
-| `create_learning_map` | Saves a goal with its skills, prerequisites, reading lists (at least one material per skill) and tests as a Draft for you to accept under Learn > Goals; a question can cite the material section it draws on | Yes, ChatGPT asks first |
-| `revise_learning_map` | Replaces a Draft's whole map; refused once you accepted it | Yes, ChatGPT asks first |
+| `create_learning_map` | Saves a goal with its skills, prerequisites, reading lists (at least one material per skill) and tests, ready to learn at once under Learn > Goals; a question can cite the material section it draws on | Yes, ChatGPT asks first |
+| `revise_learning_map` | Replaces a goal's whole map; refused once you've taken a test in it | Yes, ChatGPT asks first |
 | `replace_skill_questions` | Writes a new test for one skill, e.g. for a retake; old attempts keep their questions | Yes, ChatGPT asks first |
 | `list_pending_evaluations` | Open answers you asked ChatGPT to grade that nobody has scored yet | No (read-only) |
 | `submit_evaluation` | Scores one open answer by ticking its rubric, with feedback; you can confirm or override it in Evaluate | Yes, ChatGPT asks first |

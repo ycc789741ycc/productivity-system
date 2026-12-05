@@ -1,5 +1,6 @@
 import type { Citation } from "../knowledge";
 
+// "Draft" only on goals saved before ADR 0013; migration 0022 made them all Active.
 export type GoalStatus = "Draft" | "Active";
 export type SkillStatus = "Locked" | "Available" | "Awaiting evaluation" | "Completed";
 export type AttemptStatus = "Awaiting evaluation" | "Passed" | "Failed";

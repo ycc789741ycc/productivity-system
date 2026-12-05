@@ -3,7 +3,6 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { ApiError } from "../api/client";
 import {
-  acceptGoal,
   confirmEvaluation,
   createAttempt,
   createOverride,
@@ -77,11 +76,6 @@ export function useEvaluations(options?: {
     refetchOnWindowFocus: true,
     enabled: options?.enabled ?? true,
   });
-}
-
-export function useAcceptGoal() {
-  const invalidate = useInvalidateLearning();
-  return useMutation<Goal, ApiError, string>({ mutationFn: acceptGoal, onSuccess: invalidate });
 }
 
 export function useDeleteGoal() {

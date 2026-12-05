@@ -127,7 +127,7 @@ async def test_an_unknown_material_says_how_to_find_one() -> None:
 
 
 async def test_a_learning_map_carries_reading_lists_and_citations() -> None:
-    goal = {"id": "g1", "title": "Postgres", "status": "Draft", "skills": [{}]}
+    goal = {"id": "g1", "title": "Postgres", "status": "Active", "skills": [{}]}
     skill = {
         "key": "mvcc",
         "title": "MVCC",

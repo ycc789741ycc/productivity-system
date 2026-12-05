@@ -1,11 +1,11 @@
-"""The learning-map tools ChatGPT sees (ADR 0009).
+"""The learning-map tools ChatGPT sees (ADRs 0009, 0013).
 
 ChatGPT plans: it turns a goal the user discussed into a map of skills with
-prerequisites and a short test per skill, saved as a Draft the user accepts
-in the web app. It may also grade: it reads the queue of open answers the
+prerequisites and a short test per skill, ready to learn at once in the web
+app. It may also grade: it reads the queue of open answers the
 user asked it to grade and scores each by ticking its rubric.
 
-It never acts as the learner. Accepting a map, taking a test and confirming
+It never acts as the learner. Taking a test, deleting a skill or goal, and confirming
 or overriding a score happen only in the web app; the backend refuses a
 token on those routes.
 
@@ -39,26 +39,27 @@ MAX_SKILL_MATERIALS = 10
 ShortText = Annotated[str, Field(min_length=1, max_length=300)]
 
 LEARNING_INSTRUCTIONS = """\
-Learning maps: when the user wants to learn something, first discuss the \
-goal: what they already know, how much time they have, how they like to \
-learn. Then propose a map of skills (usually 4 to 15), each with \
-prerequisites ("requires", by key) so the map reads from basics to advanced, \
-and a short test per skill: two to five Choice questions plus one Open \
-question whose rubric lists what a good answer covers, one point per item \
-(two to four items). Every skill needs at least one material to read before \
-its test (see Reading materials), and each question should cite the material \
-and section it draws on. Show the user the map and get their go-ahead, then \
-call create_learning_map. It is saved as a Draft; tell the user to review \
-and accept it in the web app under Learn > Goals. Use revise_learning_map to \
-change a Draft, and replace_skill_questions to write a fresh test for a \
-skill (for example after a failed attempt).
+Learning maps: when the user wants to learn something, first discuss the goal: \
+what they already know, how much time they have, how they like to learn. \
+Then propose a map of skills (usually 4 to 15), each with prerequisites \
+("requires", by key) so the map reads from basics to advanced, and a short \
+test per skill: two to five Choice questions plus one Open question whose \
+rubric lists what a good answer covers, one point per item (two to four \
+items). Every skill needs at least one material to read before its test (see \
+Reading materials), and each question should cite the material and section \
+it draws on. Show the user the map and get their go-ahead, then call \
+create_learning_map. It is ready to learn at once in the web app under Learn \
+> Goals; nobody needs to accept it. Until the user takes a test in it, \
+revise_learning_map replaces the whole map; after that, use \
+replace_skill_questions to write a fresh test for one skill (for example \
+after a failed attempt), and the user changes the map itself (deleting \
+skills) in the app.
 
 Grading: the user may ask you to evaluate their pending Learn answers. Call \
 list_pending_evaluations, then for each answer call submit_evaluation with \
 one tick per rubric item, true only when the answer clearly covers it, and \
 short feedback naming what is missing. The score is the number of ticks; the \
-user can confirm or override it in the app. Never take tests or accept maps \
-for the user.
+user can confirm or override it in the app. Never take tests for the user.
 """
 
 RETRY_CREATE_MAP = (
@@ -269,9 +270,9 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
         skills: Annotated[list[SkillInput], Field(min_length=1, max_length=MAX_SKILLS)],
         description: Annotated[str, Field(max_length=5000)] | None = None,
     ) -> MapReceipt:
-        """Save a new learning goal with its map of skills and tests, as a Draft
-        the user reviews and accepts in the web app. Only call after the user
-        agreed to the map you showed them."""
+        """Save a new learning goal with its map of skills and tests. It is ready
+        to learn at once in the web app. Only call after the user agreed to the
+        map you showed them."""
         payload: dict[str, Any] = {"title": title, "skills": _dump(skills)}
         if description is not None:
             payload["description"] = description
@@ -281,7 +282,7 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
             audit.item_count = len(skills)
             return _get_map_receipt(
                 goal,
-                "Ask the user to review and accept the map in the web app, under Learn > Goals.",
+                "The map is ready to learn in the web app, under Learn > Goals.",
             )
 
         return await _execute_learning_call(
@@ -290,21 +291,22 @@ def create_learning_tools(server: MCPServer, backend: BackendClient) -> None:
 
     @server.tool(
         name="revise_learning_map",
-        title="Revise a draft learning map",
-        annotations=get_annotations("Revise a draft learning map", is_read_only=False),
+        title="Revise a learning map",
+        annotations=get_annotations("Revise a learning map", is_read_only=False),
     )
     async def revise_learning_map(
         goal_id: GoalId,
         skills: Annotated[list[SkillInput], Field(min_length=1, max_length=MAX_SKILLS)],
     ) -> MapReceipt:
-        """Replace a Draft goal's whole map. Refused once the user accepted it."""
+        """Replace a goal's whole map. Refused once the user has taken a test in
+        it: then write a new test for one skill with replace_skill_questions."""
 
         async def call(audit: ToolCallAudit) -> MapReceipt:
             goal = await backend.update_learning_map(
                 str(goal_id), _dump(skills), request_id=audit.trace_id
             )
             audit.item_count = len(skills)
-            return _get_map_receipt(goal, "Ask the user to review the revised map in the web app.")
+            return _get_map_receipt(goal, "The revised map is ready in the web app.")
 
         return await _execute_learning_call(
             "revise_learning_map",

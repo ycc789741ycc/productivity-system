@@ -3,12 +3,12 @@
 Token access, so ChatGPT can plan and grade but never act as the learner:
 
 - ``learn:read``: goals, a skill's test and its attempts.
-- ``learn:write``: create a goal as a Draft, replace a Draft's map, replace
-  a skill's questions.
+- ``learn:write``: create a goal (Active at once, ADR 0013), replace its map
+  until the user starts it, replace a skill's questions.
 - ``learn:evaluate``: the evaluation queue, and scoring an open answer. The
   ChatGPT score route takes a token only, never the session cookie.
 
-Accepting or deleting a goal, taking a test, switching an attempt from
+Deleting a goal or a skill, taking a test, switching an attempt from
 ChatGPT to self-review, grading your own answer and confirming or
 overriding ChatGPT's score are cookie-only.
 """
@@ -64,7 +64,6 @@ from productivity_system.learning.service import (
     list_evaluations,
     list_goal_summaries,
     update_attempt_self_review,
-    update_goal_accepted,
     update_goal_map,
     update_skill_questions,
 )
@@ -139,16 +138,6 @@ async def update_goal_map_endpoint(
         raise _conflict(exc) from exc
     except InvalidMapError as exc:
         raise _unprocessable(exc) from exc
-    return await get_goal_read(db, goal)
-
-
-@goals_router.post("/{goal_id}/accept", response_model=GoalRead)
-async def accept_goal_endpoint(goal_id: uuid.UUID, db: DbDep, current_user: UserDep) -> GoalRead:
-    goal = await _require_goal(db, current_user, goal_id)
-    try:
-        goal = await update_goal_accepted(db, goal)
-    except LearningConflictError as exc:
-        raise _conflict(exc) from exc
     return await get_goal_read(db, goal)
 
 

@@ -3583,26 +3583,6 @@ a.priority-row-text {
   margin: 0;
 }
 
-.learning-draft {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-
-.learning-draft p {
-  margin: 4px 0 0;
-}
-
-.learning-draft-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
 .goal-grid {
   list-style: none;
   margin: 0;
@@ -3662,11 +3642,6 @@ a.priority-row-text {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-}
-
-.goal-badge.is-draft {
-  background: var(--status-open-bg);
-  color: var(--status-open-fg);
 }
 
 .goal-badge.is-learning {

@@ -18,3 +18,4 @@ new record that supersedes the old one.
 | [0010](0010-keep-ticket-comments-in-the-app-and-send-lineage-with-the-ticket.md) | Ticket comments are plain-text notes kept in the app; a ticket's detail carries its whole ancestor chain | Accepted |
 | [0011](0011-render-user-text-as-markdown-in-the-browser.md) | Ticket descriptions, comments and flashcards are stored as Markdown source and rendered safely in the browser (replaces 0010's plain-text comment display) | Accepted |
 | [0012](0012-keep-reading-materials-linked-to-tickets-and-skills.md) | Reading materials live in one library, linked to tickets and learning skills; ChatGPT saves them directly and test questions cite them (amends 0011: `material:` links and Mermaid) | Accepted |
+| [0013](0013-chatgpt-learning-maps-are-active-at-once.md) | ChatGPT's learning maps are active at once, with no Draft to accept; a map can be replaced until the user starts it (amends 0009) | Accepted |

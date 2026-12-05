@@ -111,16 +111,15 @@ async def _attempt(
 
 
 async def _accepted(client: AsyncClient) -> dict[str, Any]:
-    goal = await _create_goal(client)
-    resp = await client.post(f"{API}/learning-goals/{goal['id']}/accept")
-    assert resp.status_code == 200, resp.text
-    return dict(resp.json())
+    """A map ready to learn: ChatGPT's maps are Active at once (ADR 0013)."""
+    return await _create_goal(client)
 
 
-async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClient) -> None:
+async def test_chatgpt_creates_a_map_ready_to_learn(authed_client: AsyncClient) -> None:
     goal = await _create_goal(authed_client)
 
-    assert goal["status"] == "Draft"
+    assert goal["status"] == "Active"
+    assert goal["accepted_at"] is not None
     skills = _skills(goal)
     # Stored in dependency order, whatever order ChatGPT sent.
     assert [s["title"] for s in goal["skills"]][0] == "Programming"
@@ -128,11 +127,9 @@ async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClie
         skills["Backend"]["id"],
         skills["Databases"]["id"],
     }
-    assert {s["status"] for s in goal["skills"]} == {"Locked"}
     assert skills["Backend"]["max_points"] == 6
 
-    accepted = (await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")).json()
-    statuses = {s["title"]: s["status"] for s in accepted["skills"]}
+    statuses = {s["title"]: s["status"] for s in goal["skills"]}
     assert statuses == {
         "Programming": "Available",
         "Backend": "Locked",
@@ -144,7 +141,7 @@ async def test_chatgpt_creates_a_draft_the_user_accepts(authed_client: AsyncClie
     assert listed[0]["available_count"] == 1
 
 
-async def test_map_is_replaceable_only_while_draft(authed_client: AsyncClient) -> None:
+async def test_map_is_replaceable_until_the_user_starts_it(authed_client: AsyncClient) -> None:
     goal = await _create_goal(authed_client)
     smaller = {
         "skills": [
@@ -161,9 +158,14 @@ async def test_map_is_replaceable_only_while_draft(authed_client: AsyncClient) -
     assert replaced.status_code == 200
     assert [s["title"] for s in replaced.json()["skills"]] == ["Only skill"]
 
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
+    await _attempt(authed_client, replaced.json()["skills"][0]["id"])
     again = await authed_client.put(f"{API}/learning-goals/{goal['id']}/map", json=smaller)
     assert again.status_code == 409
+    assert "replace_skill_questions" in again.json()["detail"]
+    assert (await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")).status_code in (
+        404,
+        405,
+    )
 
 
 async def test_cyclic_map_is_rejected(authed_client: AsyncClient) -> None:
@@ -412,12 +414,9 @@ async def test_token_cannot_act_as_the_learner(authed_client: AsyncClient) -> No
     chatgpt = _fresh(authed_client)
     headers = await _token(authed_client, ALL_LEARN)
 
-    accept = await chatgpt.post(f"{API}/learning-goals/{goal['id']}/accept", headers=headers)
-    assert accept.status_code == 401
     deleted = await chatgpt.delete(f"{API}/learning-goals/{goal['id']}", headers=headers)
     assert deleted.status_code == 401
 
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
     programming = _skills(goal)["Programming"]["id"]
     attempt = await chatgpt.post(
         f"{API}/learning-skills/{programming}/attempts",
@@ -476,7 +475,6 @@ async def test_low_first_score_keeps_the_other_answers_queued(authed_client: Asy
     chatgpt = _fresh(authed_client)
     headers = await _token(authed_client, ALL_LEARN)
     goal = (await chatgpt.post(f"{API}/learning-goals", json=body, headers=headers)).json()
-    await authed_client.post(f"{API}/learning-goals/{goal['id']}/accept")
     attempt = await _attempt(authed_client, goal["skills"][0]["id"], grader="ChatGPT")
     assert attempt["status"] == "Awaiting evaluation"
 

@@ -109,34 +109,33 @@ describe("GoalPage", () => {
     expect(row).toHaveTextContent("5/6 · 83%");
   });
 
-  it("lets the user accept a draft map", async () => {
-    let accepted = false;
-    const draft = makeGoal({
-      status: "Draft",
-      skills: [makeSkill({ status: "Locked" })],
-      skill_count: 1,
+  it("opens a new map from ChatGPT ready to learn, with no accept step", async () => {
+    const fresh = makeGoal({
+      skills: [
+        makeSkill(),
+        makeSkill({
+          id: "backend",
+          title: "Backend",
+          prerequisite_ids: ["programming"],
+          status: "Locked",
+        }),
+      ],
+      skill_count: 2,
       completed_count: 0,
       awaiting_count: 0,
-      available_count: 0,
+      available_count: 1,
     });
     fetchMock.mockImplementation(
-      routeFetch({
-        ...NO_READING,
-        "GET /api/v1/learning-goals/g1": () => (accepted ? makeGoal() : draft),
-        "POST /api/v1/learning-goals/g1/accept": () => {
-          accepted = true;
-          return makeGoal();
-        },
-      }),
+      routeFetch({ ...NO_READING, "GET /api/v1/learning-goals/g1": fresh }),
     );
     renderGoal();
 
-    const banner = await screen.findByRole("region", { name: "Draft map" });
-    expect(screen.getByText("Accept the map to start learning.")).toBeVisible();
-    await userEvent.click(within(banner).getByRole("button", { name: "Accept map" }));
-
-    expect(await screen.findByRole("button", { name: "Backend, Available" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Draft map" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Take test" })).toHaveAttribute(
+      "href",
+      "/learn/skills/programming/test",
+    );
+    expect(screen.queryByRole("button", { name: "Accept map" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete goal" })).toBeVisible();
   });
 
   it("shows a skill's reading list and points a missed answer at what to review", async () => {

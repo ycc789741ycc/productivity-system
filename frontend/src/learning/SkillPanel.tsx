@@ -9,7 +9,6 @@ import type { Attempt, Skill } from "./types";
 interface Props {
   skill: Skill;
   skillsById: Map<string, Skill>;
-  isDraft: boolean;
   onSelect: (skillId: string) => void;
   onDeleted: () => void;
 }
@@ -126,7 +125,7 @@ function DeleteSkill({
   );
 }
 
-export function SkillPanel({ skill, skillsById, isDraft, onSelect, onDeleted }: Props) {
+export function SkillPanel({ skill, skillsById, onSelect, onDeleted }: Props) {
   const attempts = useAttempts(skill.attempt_count > 0 ? skill.id : undefined);
   const missing = skill.prerequisite_ids
     .map((id) => skillsById.get(id))
@@ -198,9 +197,7 @@ export function SkillPanel({ skill, skillsById, isDraft, onSelect, onDeleted }: 
       ) : null}
 
       <div className="skill-panel-actions">
-        {isDraft ? (
-          <p className="muted">Accept the map to start learning.</p>
-        ) : skill.status === "Locked" ? (
+        {skill.status === "Locked" ? (
           <>
             <button type="button" disabled>
               Take test

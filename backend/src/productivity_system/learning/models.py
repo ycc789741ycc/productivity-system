@@ -31,6 +31,9 @@ from productivity_system.learning.scoring import AttemptStatus
 
 
 class GoalStatus(enum.StrEnum):
+    # No longer written: ChatGPT's maps are Active at once (ADR 0013), and
+    # migration 0022 made every Draft Active. Kept because the database enum
+    # still has the value.
     DRAFT = "Draft"
     ACTIVE = "Active"
 
