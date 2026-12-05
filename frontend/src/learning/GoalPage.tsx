@@ -86,7 +86,7 @@ function DraftBanner({ goal }: { goal: Goal }) {
       <div className="learning-draft-actions">
         {isConfirmingDelete ? (
           <>
-            <span>Delete this goal?</span>
+            <span>Delete this goal and the reading written for it?</span>
             <button
               type="button"
               className="danger-solid"
@@ -129,8 +129,8 @@ function DeleteGoal({ goal }: { goal: Goal }) {
       {isConfirming ? (
         <>
           <span>
-            Delete “{goal.title}” with its {goal.skill_count} skills, tests and attempts? Its
-            reading stays in your library.
+            Delete “{goal.title}” with its {goal.skill_count} skills, tests and attempts? Reading
+            written for this goal goes too, unless it is used elsewhere.
           </span>
           <button
             type="button"

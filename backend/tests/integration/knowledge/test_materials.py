@@ -292,3 +292,30 @@ async def test_a_project_filter_covers_the_ticket_and_its_subtasks(
     other = await _other_user(authed_client)
     leaked = await other.get(f"{API}/materials", params={"ticket_id": project["id"]})
     assert leaked.json()["items"] == []
+
+
+async def test_deleting_a_ticket_deletes_materials_created_for_it_unless_used_elsewhere(
+    authed_client: AsyncClient,
+) -> None:
+    project = await _ticket(authed_client, title="Performance pass")
+    other = await _ticket(authed_client, title="Billing")
+    only_here = await _material(authed_client, title="Only here", ticket_ids=[project["id"]])
+    shared = await _material(authed_client, title="Shared", ticket_ids=[project["id"]])
+    await authed_client.put(f"{API}/tickets/{other['id']}/materials/{shared['id']}")
+    from_library = await _material(authed_client, title="From the library")
+    await authed_client.put(f"{API}/tickets/{project['id']}/materials/{from_library['id']}")
+
+    assert only_here["created_for"] == {
+        "kind": "ticket",
+        "id": project["id"],
+        "title": "Performance pass",
+    }
+    assert from_library["created_for"] is None
+
+    assert (await authed_client.delete(f"{API}/tickets/{project['id']}")).status_code == 204
+
+    assert (await authed_client.get(f"{API}/materials/{only_here['id']}")).status_code == 404
+    kept = (await authed_client.get(f"{API}/materials/{shared['id']}")).json()
+    assert kept["created_for"] is None
+    assert [t["title"] for t in kept["tickets"]] == ["Billing"]
+    assert (await authed_client.get(f"{API}/materials/{from_library['id']}")).status_code == 200

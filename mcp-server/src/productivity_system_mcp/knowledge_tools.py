@@ -177,7 +177,13 @@ def create_knowledge_tools(server: MCPServer, backend: BackendClient) -> None:
         | None = None,
         ticket_ids: Annotated[
             list[uuid.UUID],
-            Field(max_length=MAX_TICKET_LINKS, description="Tickets to link it to."),
+            Field(
+                max_length=MAX_TICKET_LINKS,
+                description=(
+                    "Tickets to link it to. The first is the one it is saved for: deleting "
+                    "that ticket deletes the material too, unless it is used elsewhere."
+                ),
+            ),
         ]
         | None = None,
     ) -> SavedMaterial:

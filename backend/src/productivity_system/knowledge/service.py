@@ -33,6 +33,7 @@ from productivity_system.knowledge.models import (
 from productivity_system.knowledge.schemas import (
     MAX_EXCERPT_CHARS,
     CitingQuestionRead,
+    CreatedForRead,
     LinkedSkillRead,
     LinkedTicketRead,
     MaterialCreate,
@@ -177,6 +178,22 @@ async def list_materials(
     return [_get_summary(m, tickets, skills) for m, tickets, skills in rows], total
 
 
+async def _get_created_for(db: AsyncSession, material: Material) -> CreatedForRead | None:
+    if material.created_for_ticket_id is not None:
+        title = await db.scalar(
+            select(Ticket.title).where(Ticket.id == material.created_for_ticket_id)
+        )
+        if title is not None:
+            return CreatedForRead(kind="ticket", id=material.created_for_ticket_id, title=title)
+    if material.created_for_goal_id is not None:
+        title = await db.scalar(
+            select(LearningGoal.title).where(LearningGoal.id == material.created_for_goal_id)
+        )
+        if title is not None:
+            return CreatedForRead(kind="goal", id=material.created_for_goal_id, title=title)
+    return None
+
+
 async def get_material_read(db: AsyncSession, material: Material) -> MaterialRead:
     tickets = (
         await db.execute(
@@ -210,6 +227,7 @@ async def get_material_read(db: AsyncSession, material: Material) -> MaterialRea
     summary = _get_summary(material, len(tickets), len(skills))
     return MaterialRead(
         **summary.model_dump(),
+        created_for=await _get_created_for(db, material),
         body=material.body,
         body_updated_at=material.body_updated_at,
         sections=[SectionRead(slug=s.slug, title=s.title) for s in get_sections(material.body)],
@@ -258,7 +276,15 @@ async def create_material_with_links(
     fields = MaterialFields(
         title=payload.title, body=payload.body, sources=payload.sources, tags=payload.tags
     )
-    material = await create_material(db, owner_id, fields, origin)
+    # The first ticket is the one it was saved for: deleting that ticket
+    # deletes the material, unless it is used elsewhere by then.
+    material = await create_material(
+        db,
+        owner_id,
+        fields,
+        origin,
+        created_for_ticket_id=payload.ticket_ids[0] if payload.ticket_ids else None,
+    )
     for ticket_id in dict.fromkeys(payload.ticket_ids):
         await insert_ticket_link(db, ticket_id, material.id, origin)
     return material

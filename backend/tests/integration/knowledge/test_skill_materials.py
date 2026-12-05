@@ -246,3 +246,51 @@ async def test_a_goal_filter_covers_every_skills_reading(authed_client: AsyncCli
     listed = await authed_client.get(f"{API}/materials", params={"learning_goal_id": goal["id"]})
 
     assert sorted(m["title"] for m in listed.json()["items"]) == ["MVCC", "Vacuum notes"]
+
+
+async def test_deleting_a_goal_deletes_the_reading_its_map_wrote_unless_used_elsewhere(
+    authed_client: AsyncClient,
+) -> None:
+    existing = (await authed_client.post(f"{API}/materials", json={"title": "Docs"})).json()
+    goal = await _goal(
+        authed_client,
+        _map(
+            [
+                {"material_id": existing["id"]},
+                {"title": "Written for the goal"},
+                {"title": "Also used"},
+            ],
+            None,
+        ),
+    )
+    skill_id = goal["skills"][0]["id"]
+    reading = (
+        await authed_client.get(f"{API}/materials", params={"learning_skill_id": skill_id})
+    ).json()["items"]
+    written, also_used = reading[1]["id"], reading[2]["id"]
+    detail = (await authed_client.get(f"{API}/materials/{written}")).json()
+    assert detail["created_for"] == {
+        "kind": "goal",
+        "id": goal["id"],
+        "title": "Postgres internals",
+    }
+    ticket = (await authed_client.post(f"{API}/tickets", json={"title": "Use it"})).json()
+    await authed_client.put(f"{API}/tickets/{ticket['id']}/materials/{also_used}")
+
+    assert (await authed_client.delete(f"{API}/learning-goals/{goal['id']}")).status_code == 204
+
+    library = (await authed_client.get(f"{API}/materials")).json()["items"]
+    assert sorted(m["title"] for m in library) == ["Also used", "Docs"]
+
+
+async def test_deleting_a_skill_keeps_the_goals_materials(authed_client: AsyncClient) -> None:
+    payload = _map([{"title": "MVCC"}], None)
+    payload["skills"].append(
+        dict(payload["skills"][0], key="vacuum", title="Vacuum", materials=[{"title": "Vacuum"}])
+    )
+    goal = await _goal(authed_client, payload)
+
+    await authed_client.delete(f"{API}/learning-skills/{goal['skills'][1]['id']}")
+
+    titles = [m["title"] for m in (await authed_client.get(f"{API}/materials")).json()["items"]]
+    assert sorted(titles) == ["MVCC", "Vacuum"]

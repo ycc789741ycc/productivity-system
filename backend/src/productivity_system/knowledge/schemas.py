@@ -93,6 +93,8 @@ class MaterialFields(BaseModel):
 
 
 class MaterialCreate(MaterialFields):
+    # The first is the ticket it is created for: deleting that ticket deletes
+    # the material too, unless something else uses it by then.
     ticket_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_TICKET_LINKS)
 
 
@@ -220,7 +222,17 @@ class CitingQuestionRead(BaseModel):
     section_title: str | None
 
 
+class CreatedForRead(BaseModel):
+    """The ticket or learning goal a material was created for; it is deleted
+    with it unless something else uses it."""
+
+    kind: Literal["ticket", "goal"]
+    id: uuid.UUID
+    title: str
+
+
 class MaterialRead(MaterialSummary):
+    created_for: CreatedForRead | None
     body: str | None
     body_updated_at: datetime
     sections: list[SectionRead]

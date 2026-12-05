@@ -42,7 +42,7 @@ Nothing here publishes a port or a public URL. ChatGPT sees twenty-one tools:
 | `submit_evaluation` | Scores one open answer by ticking its rubric, with feedback; you can confirm or override it in Evaluate | Yes, ChatGPT asks first |
 | `search_materials` | Your reading materials by text, tag or read state, with short excerpts | No (read-only) |
 | `get_material` | One material in full, with its sections and the tickets, skills and test questions using it | No (read-only) |
-| `save_material` | Saves research to your library: a Markdown body under `##` sections, sources and tags, optionally linked to tickets. It shows as unread | Yes, ChatGPT asks first |
+| `save_material` | Saves research to your library: a Markdown body under `##` sections, sources and tags, optionally linked to tickets. It shows as unread, and is deleted with the first ticket it was saved for unless used elsewhere | Yes, ChatGPT asks first |
 | `list_flashcard_tags` | Your existing tags, so new cards reuse them | No (read-only) |
 | `create_flashcards` | Saves 1–50 cards, all or none | Yes, ChatGPT asks first |
 

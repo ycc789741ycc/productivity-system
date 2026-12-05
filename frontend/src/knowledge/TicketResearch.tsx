@@ -136,6 +136,9 @@ export function TicketResearch({ ticketId }: { ticketId: string }) {
         <Link to={`/knowledge?project=${ticketId}`} className="research-library-link">
           In library
         </Link>
+        <Link to={`/knowledge/new?ticket=${ticketId}`} className="button secondary">
+          New material
+        </Link>
         <button
           type="button"
           className="secondary"

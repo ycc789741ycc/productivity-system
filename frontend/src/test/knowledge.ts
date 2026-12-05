@@ -23,6 +23,7 @@ export function makeMaterialSummary(overrides: Partial<MaterialSummary> = {}): M
 export function makeMaterial(overrides: Partial<Material> = {}): Material {
   return {
     ...makeMaterialSummary(),
+    created_for: null,
     body: "## Row versions\nAn UPDATE writes a new version.\n\n## The xmin horizon\nVACUUM waits.",
     body_updated_at: "2026-12-01T09:00:00Z",
     sections: [

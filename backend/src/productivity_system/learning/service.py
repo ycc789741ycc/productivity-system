@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from productivity_system.knowledge.library import (
     KnowledgeNotFoundError,
     create_skill_materials,
+    delete_materials_created_for_goal,
     list_skill_materials,
 )
 from productivity_system.knowledge.models import Material, MaterialOrigin
@@ -502,7 +503,7 @@ async def _create_map(
             )
         try:
             materials = await create_skill_materials(
-                db, goal.owner_id, ids[key], source.materials, origin
+                db, goal.owner_id, ids[key], goal.id, source.materials, origin
             )
         except KnowledgeNotFoundError as exc:
             raise InvalidMapError(str(exc)) from exc
@@ -552,6 +553,9 @@ async def update_goal_accepted(db: AsyncSession, goal: LearningGoal) -> Learning
 
 
 async def delete_goal(db: AsyncSession, goal: LearningGoal) -> None:
+    """Deletes the goal with its skills and attempts, and the materials its map
+    created that nothing outside the goal uses (ADR 0012)."""
+    await delete_materials_created_for_goal(db, goal.id)
     await db.delete(goal)
     await db.flush()
 

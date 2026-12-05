@@ -56,7 +56,15 @@ export interface CitingQuestion {
   section_title: string | null;
 }
 
+/** What a material was created for; deleting that deletes it, unless it is used elsewhere. */
+export interface CreatedFor {
+  kind: "ticket" | "goal";
+  id: string;
+  title: string;
+}
+
 export interface Material extends MaterialSummary {
+  created_for: CreatedFor | null;
   body: string | null;
   body_updated_at: string;
   sections: Section[];
@@ -106,6 +114,8 @@ export interface MaterialInput {
   body: string | null;
   sources: { url: string; title?: string | null }[];
   tags: string[];
+  /** The first is the ticket it is created for. Only on create. */
+  ticket_ids?: string[];
 }
 
-export type MaterialUpdate = Partial<MaterialInput>;
+export type MaterialUpdate = Partial<Omit<MaterialInput, "ticket_ids">>;

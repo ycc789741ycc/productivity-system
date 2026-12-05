@@ -60,6 +60,15 @@ class Material(Base):
     )
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     origin: Mapped[MaterialOrigin] = mapped_column(_origin_enum(), nullable=False)
+    # What it was created for, if anything: deleting that ticket or goal deletes
+    # the material too, unless it is used elsewhere by then (then it is kept and
+    # this is cleared by the FK).
+    created_for_ticket_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tickets.id", ondelete="SET NULL"), nullable=True
+    )
+    created_for_goal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("learning_goals.id", ondelete="SET NULL"), nullable=True
+    )
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the body last changed; read_at before it means "updated since read".
     body_updated_at: Mapped[datetime] = mapped_column(
@@ -77,6 +86,8 @@ class Material(Base):
         # The library lists newest-updated first, per owner.
         Index("ix_materials_owner_updated", "owner_id", "updated_at"),
         Index("ix_materials_tags", "tags", postgresql_using="gin"),
+        Index("ix_materials_created_for_ticket", "created_for_ticket_id"),
+        Index("ix_materials_created_for_goal", "created_for_goal_id"),
         CheckConstraint("length(btrim(title)) > 0", name="ck_materials_title_not_blank"),
     )
 

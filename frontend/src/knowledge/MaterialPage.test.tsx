@@ -34,6 +34,7 @@ describe("MaterialPage", () => {
     fetchMock.mockImplementation(
       routeFetch({
         [`GET ${PATH}`]: makeMaterial({
+          created_for: { kind: "goal", id: "g1", title: "Postgres internals" },
           citations: [
             {
               learning_skill_id: "s1",
@@ -60,6 +61,11 @@ describe("MaterialPage", () => {
       "/tickets/t1",
     );
     expect(screen.getByText(/MVCC · question 2/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Postgres internals" })).toHaveAttribute(
+      "href",
+      "/learn/goals/g1",
+    );
+    expect(screen.getByText(/deleted with it unless used elsewhere/)).toBeVisible();
     expect(screen.getByText("Saved by ChatGPT", { exact: false })).toBeVisible();
   });
 

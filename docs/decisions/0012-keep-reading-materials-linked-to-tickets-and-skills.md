@@ -33,7 +33,16 @@ are text.
   `skill_materials` (with a reading-order `position`). Deleting a ticket,
   skill or material deletes only the link. A ticket also **inherits its
   ancestors' materials** (nearest parent first, own links win), so research
-  linked to a project reaches every subtask. The other way round, the
+  linked to a project reaches every subtask.
+- **A material can belong to what it was created for.** One saved for a
+  ticket (the first of its `ticket_ids`, from ChatGPT or from New material on
+  the ticket's Research) records that ticket; one a learning map writes
+  records the goal. Deleting that ticket or goal deletes it too, **unless it
+  is used elsewhere** (linked to another ticket, or read by another goal's
+  skill): then it stays in the library and the pointer is cleared (FK
+  `SET NULL`). Materials added from the library page, or reused by id, belong
+  to nothing and are never deleted that way. Deleting one skill keeps the
+  goal's materials. The other way round, the
   library filters by project (a ticket and all its subtasks) or by learning
   goal or skill.
 - **A description can reference a material** as `[text](material:<id>)` or

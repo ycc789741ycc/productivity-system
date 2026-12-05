@@ -198,7 +198,10 @@ export function TicketDetailPage() {
                 </button>
               )}
             </div>
-            <p className="side-note">Deleting keeps the subtasks; they become top-level tickets.</p>
+            <p className="side-note">
+              Deleting keeps the subtasks; they become top-level tickets. Materials created for this
+              ticket are deleted too, unless they are used elsewhere.
+            </p>
             {del.error ? (
               <p role="alert" className="error">
                 {del.error.detail ?? "Could not delete."}

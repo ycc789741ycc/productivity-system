@@ -187,6 +187,21 @@ export function MaterialPage() {
                   ? ` · body changed ${formatDate(m.body_updated_at)}`
                   : ""}
               </span>
+              {m.created_for ? (
+                <span className="material-created-for">
+                  Created for{" "}
+                  <Link
+                    to={
+                      m.created_for.kind === "ticket"
+                        ? `/tickets/${m.created_for.id}`
+                        : `/learn/goals/${m.created_for.id}`
+                    }
+                  >
+                    {m.created_for.title}
+                  </Link>
+                  : deleted with it unless used elsewhere
+                </span>
+              ) : null}
               {m.tags.map((tag) => (
                 <span key={tag} className="badge badge-tag">
                   #{tag}

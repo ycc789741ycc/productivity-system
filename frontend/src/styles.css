@@ -5141,3 +5141,7 @@ a.priority-row-text {
   margin-left: auto;
   font-size: 13px;
 }
+
+.material-created-for {
+  color: var(--muted);
+}
