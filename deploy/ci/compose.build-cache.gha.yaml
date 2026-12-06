@@ -1,0 +1,22 @@
+# Added by `make build-app BUILD_CACHE=gha` (docs/decisions/0015), never on its
+# own: keeps each prod image's layers in GitHub Actions' cache, so a CI run
+# rebuilds only what its change touched. One scope per image, so the images do
+# not evict each other's entries; `mode=max` keeps the intermediate stages
+# (deps, build) too, which is where the time goes.
+
+services:
+  migrate:
+    build:
+      cache_from: ["type=gha,scope=backend-prod"]
+  backend:
+    build:
+      cache_from: ["type=gha,scope=backend-prod"]
+      cache_to: ["type=gha,mode=max,scope=backend-prod"]
+  frontend:
+    build:
+      cache_from: ["type=gha,scope=frontend-prod"]
+      cache_to: ["type=gha,mode=max,scope=frontend-prod"]
+  mcp-server:
+    build:
+      cache_from: ["type=gha,scope=mcp-server-prod"]
+      cache_to: ["type=gha,mode=max,scope=mcp-server-prod"]

@@ -78,7 +78,23 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH"
 
-RUN groupadd --system --gid 1000 app \
+# Packages the base ships carry HIGH CVEs whose fixes Debian has released;
+# they are upgraded here until a python:3.13-slim build ships them, then each
+# goes, and `make scan` shows it is safe to drop (docs/decisions/0015):
+#   openssl, libssl3t64, openssl-provider-legacy 3.5.9   CVE-2026-107494
+#   libzstd1 1.5.7+dfsg-1                                CVE-2026-124851
+# Named, not pinned: Debian keeps only the newest security build, so a pin
+# stops resolving when the next one lands.
+#
+# pip goes: the app runs from the venv the build stage made, and pip's own
+# vendored urllib3 and msgpack carry HIGH CVEs nothing here ever runs.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+         openssl libssl3t64 openssl-provider-legacy libzstd1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/bin/pip* /usr/local/lib/python3.13/site-packages/pip \
+              /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+    && groupadd --system --gid 1000 app \
     && useradd --system --uid 1000 --gid app --home /app --shell /sbin/nologin app
 
 WORKDIR /app

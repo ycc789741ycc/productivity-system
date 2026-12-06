@@ -17,11 +17,16 @@ built on the machine that runs them (ADR 0002), so nothing is pushed from CI.
 
 ## Decision
 
-- **One `verify` job on every pull request, every push to master and every version tag**
-  (`.github/workflows/ci.yml`). It runs the targets a developer runs: `deps`, `lint`, `typecheck`,
-  `test-unit`, `test-integration`, then `build-infra`, `build-app`, `start-infra`, `start-app`
-  (which migrates first) and `scan`. A step the pipeline needs becomes a make target, never a
-  CI-only command.
+- **Two jobs, side by side, on every pull request, every push to master and every version tag**
+  (`.github/workflows/ci.yml`). `checks` runs `build-app`, `lint`, `typecheck` and `test-unit`;
+  `integration` runs `build-infra`, `build-app`, `start-infra`, `migrate-up`, `test-integration`,
+  `start-app` and `scan`. The suites are CPU-bound and a runner has two cores, so two runners
+  halve the wait. Each runs the targets a developer runs, in a developer's order. A step the
+  pipeline needs becomes a make target, never a CI-only command.
+- **Layers are cached between runs.** `make build-app BUILD_CACHE=gha` keeps each image's layers
+  in GitHub Actions' cache (`deploy/ci/compose.build-cache.gha.yaml` for the prod images, flags on
+  the test images' builds), so a run rebuilds only what its change touched. Without the variable
+  the build is a laptop's. Trivy's database is kept in a named volume between its runs.
 - **Gates are make targets.** `lint` checks ruff (lint and format) for backend and mcp-server and
   ESLint and Prettier for the frontend, never applying a fix. `typecheck` runs mypy on both Python
   projects and `tsc` on the frontend. `deps` installs exactly what the lockfiles pin.
@@ -66,7 +71,7 @@ Easier:
 Harder:
 
 - **A green run is not yet a merge requirement.** The repository is private on a plan without
-  branch protection, so a red `verify` warns but does not stop a merge. `make roll-out` does not
+  branch protection, so a red run warns but does not stop a merge. `make roll-out` does not
   read CI's result either: a version tag's red scan is a signal to fix and tag again, not a lock.
 - **Master can hold a known vulnerability between releases.** The daily issue says so.
 - **The host toolchain is a second source of versions.** uv and Node are pinned in the workflows
@@ -74,7 +79,10 @@ Harder:
   would remove that, and remains the separate change ADR 0001 names.
 - **The scanned paths are listed by hand** in `scan-gate.sh`. A new Dockerfile or manifest must be
   added there, or changes to it are only advised on.
-- **Every run builds the prod images** and starts them, which is the slowest part of the job.
+- **Every run builds the prod images** and starts them, and both jobs build the images they
+  need. A change to a lockfile or a base image misses the cache and pays the full build in both.
+- **The Actions cache holds 10 GB per repository** and evicts the oldest entries beyond it; the
+  cache scopes are written by hand, one per image.
 
 ## Alternatives considered
 

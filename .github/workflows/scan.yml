@@ -37,9 +37,13 @@ jobs:
       - name: Create the environment file
         run: ./.github/workflows/ci-env.sh
 
+      # Reuses the layers master's CI runs leave in the Actions cache.
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
+
       - name: Build the prod and test images
         # The audits run in the test images (ADR 0016).
-        run: make build-app
+        run: make build-app BUILD_CACHE=gha
 
       - name: Dependency and image scan
         id: scan

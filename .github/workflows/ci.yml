@@ -8,9 +8,14 @@
 # lockfile or an image.
 #
 # The runner is the `ci` machine (deploy/ci/), which ci-env.sh writes into
-# .machine: the prod images, nothing mounted, its own throwaway Postgres. The
-# job builds them, migrates a fresh database with them and starts them, so a
-# release that would not build, migrate or boot fails here first.
+# .machine: the prod images, nothing mounted, its own throwaway Postgres.
+#
+# Two jobs run side by side, each on its own runner, because the suites are
+# CPU-bound and a runner has two cores: `checks` (lint, typecheck, unit tests)
+# and `integration` (migrate a fresh database with the prod images, the
+# integration tests, start the prod images, scan them), so a release that would
+# not build, migrate or boot fails here first. Both build the images with
+# BUILD_CACHE=gha, so a run rebuilds only the layers its change touched.
 #
 # Every pull request and every push to master runs the gates. The scan among
 # them blocks only a version tag or a change to what it reads; the daily scan
@@ -35,7 +40,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  # Hermetic gates: nothing running, no network in the test containers.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the environment file
+        # Every environment supplies the same variable names from .env.example,
+        # only the values differ. CI is no exception.
+        run: ./.github/workflows/ci-env.sh
+
+      # BUILD_CACHE=gha needs a buildx builder that can export a cache, and
+      # the Actions runtime token in the environment to reach it.
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      - name: Build the test images
+        run: make build-app BUILD_CACHE=gha
+
+      - name: Lint
+        run: make lint
+
+      - name: Typecheck
+        run: make typecheck
+
+      - name: Unit tests
+        run: make test-unit
+
+  # Real boundaries: the ci machine's Postgres, the prod images, the scan.
+  integration:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -46,23 +82,15 @@ jobs:
           fetch-depth: 2
 
       - name: Create the environment file
-        # Every environment supplies the same variable names from .env.example,
-        # only the values differ. CI is no exception.
         run: ./.github/workflows/ci-env.sh
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
 
       - run: make build-infra
 
       - name: Build the prod and test images
-        run: make build-app
-
-      - name: Lint
-        run: make lint
-
-      - name: Typecheck
-        run: make typecheck
-
-      - name: Unit tests
-        run: make test-unit
+        run: make build-app BUILD_CACHE=gha
 
       - run: make start-infra
 

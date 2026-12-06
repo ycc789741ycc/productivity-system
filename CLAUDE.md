@@ -134,7 +134,7 @@ Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
 - In a development checkout: `make release BUMP=patch|minor|major` tags `origin/master` and pushes the tag.
 - In production's checkout: `make roll-out` checks out the newest release, builds the infra and prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
 
-CI (ADR 0015, `.github/workflows/`): every pull request, push to master and version tag runs one `verify` job on the `ci` machine: `make build-infra build-app lint typecheck test-unit start-infra migrate-up test-integration start-app`, then `make scan`. Run the same targets before pushing.
+CI (ADR 0015, `.github/workflows/`): every pull request, push to master and version tag runs two jobs side by side on the `ci` machine: `checks` (`make build-app lint typecheck test-unit`) and `integration` (`make build-infra build-app start-infra migrate-up test-integration start-app`, then `make scan`). Both build with `BUILD_CACHE=gha` (layers kept in the Actions cache; CI only). Run the same targets before pushing.
 
 - `make lint` / `make typecheck`: check, never fix (`make format` fixes, on local).
 - `make scan`: pip-audit and npm audit on production dependencies (in the test images), Trivy on the prod images (needs `make build-app` on a `ci` checkout). It blocks CI only on a version tag or a change to what it reads (`scan-gate.sh`); otherwise it warns, and the daily `scan.yml` keeps one issue open while master fails it. Time-boxed exceptions: `.trivyignore.yaml`, `<project>/pip-audit-ignore.txt`.
