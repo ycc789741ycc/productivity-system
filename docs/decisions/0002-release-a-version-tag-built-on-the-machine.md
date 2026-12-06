@@ -1,6 +1,6 @@
 # 0002. A release is a version tag on master, built and rolled out on the machine that runs it
 
-**Status:** Accepted — 2026-11-08.
+**Status:** Accepted — 2026-11-08. `make rollback` on a deployed machine is removed by ADR 0016.
 
 ## Context
 

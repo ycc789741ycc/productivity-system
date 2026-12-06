@@ -1,6 +1,8 @@
 """Personal API tokens: management, scope enforcement, and the boundary that
 keeps a token away from every route that did not opt in (ADR 0003)."""
 
+from typing import Any
+
 from httpx import ASGITransport, AsyncClient
 
 API = "/api/v1"
@@ -14,13 +16,13 @@ def _fresh(client: AsyncClient) -> AsyncClient:
     return AsyncClient(transport=transport, base_url=str(client.base_url))
 
 
-async def _create_token(client: AsyncClient, scopes: list[str] | None = None) -> dict[str, str]:
+async def _create_token(client: AsyncClient, scopes: list[str] | None = None) -> dict[str, Any]:
     resp = await client.post(
         f"{API}/api-tokens",
         json={"name": "ChatGPT", "scopes": scopes or ALL_FLASHCARD_SCOPES},
     )
     assert resp.status_code == 201, resp.text
-    body: dict[str, str] = resp.json()
+    body: dict[str, Any] = resp.json()
     return body
 
 

@@ -103,44 +103,30 @@ Multi-user accounts, sharing, assignees/reporters, roles & permissions, epics, c
 
 <!-- The handful of commands used daily. Keep this list short and current. -->
 
-All backend commands run from `backend/`.
+Every command is a `make` target run from the repo root, and runs in a container: the host needs Docker and Make only (ADR 0016). `make help` lists them all.
 
-- Install dependencies: `uv sync`
-- Start local Postgres: `make start-infra` (from repo root; published on `127.0.0.1:24882`)
-- Apply migrations: `uv run alembic upgrade head`
-- Create a new migration: `uv run alembic revision -m "describe change"` (append `--autogenerate` to diff models)
-- Run locally: `uv run uvicorn productivity_system.main:app --reload`
-- Run unit tests: `uv run pytest tests/unit`
-- Run integration tests (requires Docker): `uv run pytest tests/integration`
-- Lint: `uv run ruff check`
-- Format: `uv run ruff format`
-- Type check: `uv run mypy src tests`
-
-Frontend commands run from `frontend/`.
-
-- Install dependencies: `npm install`
-- Run dev server (proxies `/api/v1` to backend): `npm run dev`
-- Run unit tests: `npm run test:unit`
-- Lint: `npm run lint`
-- Format: `npm run format` (use `format:check` in CI)
-- Type check: `npm run type-check`
-- Production build: `npm run build`
+- Run the app locally: see "Full stack via Docker" below (source bind-mounted, uvicorn `--reload` and Vite HMR).
+- Write a new migration by hand in `backend/alembic/versions/`, following the newest one; apply it: `make migrate-up`; undo it while writing it: `make migrate-down [STEPS=n]` (local only).
+- Check: `make lint`, `make typecheck` (never fix). Fix formatting: `make format` (local only, writes to the source).
+- Test: `make test-unit`, `make test-integration`. Narrow with `PART=backend|frontend|mcp` and `PATTERN=<expr>` (pytest `-k`, vitest `-t`).
+- Tests and gates run the `test` image `make build-app` builds, with the source baked in: rebuild after editing.
+- `uv` and `npm` stay the package managers inside the images; on the host they are only for your editor's tooling, never the contract.
 
 Full stack via Docker. Run from repo root. Which stack a checkout runs is its **machine**: one line in the git-ignored `.machine` naming a folder in `deploy/` (ADR 0001, `docs/decisions/`). There is no `MODE`; passing it fails.
 
 - `local` (`cp .machine.example .machine`): a development checkout. Its own Postgres in a named volume, the `dev` stage of `backend/Dockerfile` and `frontend/Dockerfile`, source bind-mounted: uvicorn `--reload` watches `backend/src`, Vite HMR watches `frontend/src`. React runs its development build, so StrictMode double-mounts and queries fire twice per page load. URLs: `http://localhost:24880` (frontend), `:24881` (backend), `:24882` (Postgres), loopback only.
-- `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`~/repo/production/productivity-system`, where every project's production clone lives), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), with its own Postgres in a named volume, which `db-backup` dumps hourly to a local volume and copies to Neon (`REPLICA_DATABASE_URL`; ADR 0014, runbook in `docs/production-database.md`). URLs: `http://<mac>:8088` and `:8009`.
+- `compute-m5pro-48gb`: production on the operator's Mac, from **its own clone** (`~/repo/production/productivity-system`, where every project's production clone lives), never this one. The `prod` stage (uvicorn without reload; the `vite build` bundle served by nginx, which proxies `/api`), with its own Postgres in a named volume, which `db-backup` dumps hourly to a local volume and copies to Neon (`REPLICA_DATABASE_URL`; ADR 0014, runbook in `docs/runbooks/production-database.md`). URLs: `http://<mac>:8088` and `:8009`.
+- `ci`: CI's runner (ADR 0015), written to `.machine` by `.github/workflows/ci-env.sh` with a throwaway `.env`. The `prod` stage tagged `:ci` (never `:prod`, so a `ci` checkout on the Mac can't replace production's images), nothing mounted or published, its own throwaway Postgres; names end in `-ci`.
 - Compose files: `deploy/compose.app.base.yaml` / `deploy/compose.infra.base.yaml` hold what every machine shares; `deploy/<machine>/compose.{app,infra}.yaml` `extend` them with names, image stage, ports, ceilings and mounts. `.env` holds only what the app reads, plus secrets; ports and sizes live in the machine's files.
-- The two machines use different compose project names (`-local` suffix on local), so they run side by side, and every target refuses a stack another checkout started.
+- Each machine uses its own compose project names (`-local` suffix on local, `-ci` on ci), so they run side by side, and every target refuses a stack another checkout started.
 
-- Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
-- Apply migrations against a running stack: `make migrate`
-- Create a new migration: `make migration name="describe change"` (local only)
-- Roll back the most recent migration: `make rollback` (on production this changes the production database, and the next backup copies it to Neon)
+- Order: `make build-infra` → `make build-app` → `make start-infra` → `make start-app` (runs `migrate-up` first, then waits until healthy). Shutdown: `make stop-app` → `make stop-infra`. App targets never start infra; `start-app` fails with a hint if it isn't up. Start never builds.
+- Apply migrations against a running stack: `make migrate-up`
+- Roll back the most recent migration(s): `make migrate-down [STEPS=n]` (local only; a deployed schema is forward-only: fix a bad migration with a new release, ADR 0016, `docs/runbooks/release-and-roll-back.md`)
 - Back up production now: `make backup` (one `db-backup` pass; compute machine only)
-- Tail logs: `make logs`; status: `make ps`
+- Logs: `make logs` (app and infra; `SERVICE=name`, `FOLLOW=no`, `TAIL=n`); status: `make ps`
 - Check `.env` against `.env.example`: `make check-env`
-- Wipe local's database: `make clean-up-infra` (destructive; refused on any machine but local)
+- Wipe local's database: `make reset-infra` (destructive; refused on any machine but local)
 - All targets: `make help`
 
 Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
@@ -148,17 +134,22 @@ Releasing (ADR 0002): a release is a `vX.Y.Z` tag on `origin/master`.
 - In a development checkout: `make release BUMP=patch|minor|major` tags `origin/master` and pushes the tag.
 - In production's checkout: `make roll-out` checks out the newest release, builds the infra and prod images and runs `check-env` while the old release still serves, then `stop-app` + `start-app`. `make roll-out TAG=vX.Y.Z` rolls back (refused past a migration). Production's checkout is never edited; `roll-out` refuses one with local changes.
 
-Tests via Make (run from repo root). Tests run on the host; integration tests use testcontainers and don't need `make start-infra` first.
+CI (ADR 0015, `.github/workflows/`): every pull request, push to master and version tag runs two jobs side by side on the `ci` machine: `checks` (`make build-app lint typecheck test-unit`) and `integration` (`make build-infra build-app start-infra migrate-up test-integration start-app`, then `make scan`). Both build with `BUILD_CACHE=gha` (layers kept in the Actions cache; CI only). Run the same targets before pushing.
 
-- Run everything: `make test`
-- Run unit tier (fast, no Docker): `make test-unit`
-- Run integration tier (requires Docker): `make test-integration`
-- Per-side: `make test-backend`, `make test-frontend`
-- Granular: `make test-backend-unit`, `make test-backend-integration`, `make test-frontend-unit`, `make test-mcp-unit`, `make test-mcp-integration`
+- `make lint` / `make typecheck`: check, never fix (`make format` fixes, on local).
+- `make scan`: pip-audit and npm audit on production dependencies (in the test images), Trivy on the prod images (needs `make build-app` on a `ci` checkout). It blocks CI only on a version tag or a change to what it reads (`scan-gate.sh`); otherwise it warns, and the daily `scan.yml` keeps one issue open while master fails it. Time-boxed exceptions: `.trivyignore.yaml`, `<project>/pip-audit-ignore.txt`.
+- Dependabot opens weekly grouped minor/patch PRs (`.github/dependabot.yml`).
 
-ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in `docs/chatgpt-connector.md`):
+Tests via Make (run from repo root), in each project's `test` image (ADR 0016). Integration tests assume infra is up and migrated.
 
-- `mcp-server/` is its own uv package (MCP SDK 2.x). Commands run from `mcp-server/` the same way as the backend's (`uv run pytest tests/unit`, `uv run ruff check`, `uv run mypy src tests`). It reaches the backend only over HTTP with a scoped personal API token, never the database.
+- Run everything: `make test` (`test-unit`, then `test-integration`)
+- Unit tier (no network, nothing running): `make test-unit`
+- Integration tier: `make start-infra && make migrate-up`, then `make test-integration`. The backend suite works in a throwaway database it creates on the stack's Postgres and drops afterwards, so local data is untouched.
+- Narrow: `PART=backend|frontend|mcp`, `PATTERN=<expr>`
+
+ChatGPT connector: tickets and flashcard export (ADRs 0003, 0004, 0007; setup in `docs/features/chatgpt-connector.md`):
+
+- `mcp-server/` is its own uv package (MCP SDK 2.x). Its tests and gates are the same targets with `PART=mcp`. It reaches the backend only over HTTP with a scoped personal API token, never the database.
 - `tunnel-client/` builds OpenAI's pinned `tunnel-client` release into an image; upgrade steps are at the top of its Dockerfile.
 - Both run on production. On `local` they sit behind the `chatgpt` compose profile: `COMPOSE_PROFILES=chatgpt make start-app`.
 - `make start-mcp` / `stop-mcp` / `restart-mcp` act on just `mcp-server` + `tunnel-client`, on the app's network, beside a backend that `start-app` already started (they never start it). `restart-mcp` recreates them, so it picks up changed tunnel/token values in `.env`.
@@ -193,20 +184,20 @@ Tests are split into two distinct tiers. Each tier has its own location, runtime
   - Backend: `backend/tests/unit/test_*.py`
   - Frontend: co-located `*.test.ts` / `*.test.tsx` next to the source file.
 - **Tooling:** `pytest` (backend), `vitest` + `@testing-library/react` (frontend).
-- **Run:** `uv run pytest tests/unit` / `npm run test:unit`.
+- **Run:** `make test-unit` (in a container with no network).
 
 ### Integration tests
 
 - **Goal:** verify components working together against real dependencies — the parts unit tests deliberately mocked.
 - **Scope:** FastAPI endpoints exercised via `TestClient` / `httpx.AsyncClient`, real PostgreSQL, real auth flow, real migrations applied.
 - **Rules:**
-  - Hit a **real** Postgres instance (Docker / testcontainers) — do **not** mock the database or use SQLite as a stand-in.
+  - Hit a **real** Postgres instance (the stack's, in a throwaway database; testcontainers only when run outside make) — do **not** mock the database or use SQLite as a stand-in.
   - Each test gets a clean database state (transaction rollback or truncate-between-tests); never rely on ordering.
   - No mocking of code under test; only mock genuine third-party services at the network boundary.
   - Slower is acceptable, but keep the suite usable locally — target single-digit minutes.
 - **Location:** `backend/tests/integration/test_*.py` (and, when needed, frontend end-to-end tests under `frontend/e2e/`).
-- **Tooling:** `pytest` + `httpx` + testcontainers / docker-compose for Postgres.
-- **Run:** `uv run pytest tests/integration` (requires the test database to be reachable).
+- **Tooling:** `pytest` + `httpx` against the compose Postgres.
+- **Run:** `make test-integration` (after `make start-infra` and `make migrate-up`).
 
 ### Cross-cutting
 
@@ -225,7 +216,7 @@ Tests are split into two distinct tiers. Each tier has its own location, runtime
 - Type hints per [PEP 484](https://peps.python.org/pep-0484/) — annotate public functions, FastAPI route signatures, and Pydantic models.
 - Use FastAPI idioms: dependency injection via `Depends`, Pydantic models for request/response schemas, `APIRouter` per resource, async handlers when doing I/O.
 - Naming: `snake_case` for functions/variables/modules, `PascalCase` for classes, `UPPER_SNAKE_CASE` for constants.
-- Tooling: **ruff** (lint + format, replaces flake8/black/isort) and **mypy** for type checking. Run via `uv run ruff check`, `uv run ruff format`, `uv run mypy`.
+- Tooling: **ruff** (lint + format, replaces flake8/black/isort) and **mypy** for type checking. Run via `make lint`, `make format`, `make typecheck`.
 
 ### TypeScript / React (frontend)
 

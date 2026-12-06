@@ -1,0 +1,135 @@
+# The pipeline runs the same `make` targets a developer runs, in the same order
+# (docs/decisions/0015).
+#
+# Everything runs in containers, as on a laptop (ADR 0016): the tests and the
+# lint/typecheck gates in each project's `test` image, the stack in the prod
+# images, the scanner in its pinned image. The runner needs Docker, make and
+# Python 3 (ci-env.sh) and nothing else; every tool's version comes from a
+# lockfile or an image.
+#
+# The runner is the `ci` machine (deploy/ci/), which ci-env.sh writes into
+# .machine: the prod images, nothing mounted, its own throwaway Postgres.
+#
+# Two jobs run side by side, each on its own runner, because the suites are
+# CPU-bound and a runner has two cores: `checks` (lint, typecheck, unit tests)
+# and `integration` (migrate a fresh database with the prod images, the
+# integration tests, start the prod images, scan them), so a release that would
+# not build, migrate or boot fails here first. Both build the images with
+# BUILD_CACHE=gha, so a run rebuilds only the layers its change touched.
+#
+# Every pull request and every push to master runs the gates. The scan among
+# them blocks only a version tag or a change to what it reads; the daily scan
+# on master is scan.yml. A release is still built on the machine that runs it
+# (ADR 0002): nothing is pushed from here.
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that PR's run still in progress: only
+# its newest commit can merge. Pushes to master and tags each get a group of
+# their own, so no gate run there is ever cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # Hermetic gates: nothing running, no network in the test containers.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the environment file
+        # Every environment supplies the same variable names from .env.example,
+        # only the values differ. CI is no exception.
+        run: ./.github/workflows/ci-env.sh
+
+      # BUILD_CACHE=gha needs a buildx builder that can export a cache, and
+      # the Actions runtime token in the environment to reach it.
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      - name: Build the test images
+        run: make build-app BUILD_CACHE=gha
+
+      - name: Lint
+        run: make lint
+
+      - name: Typecheck
+        run: make typecheck
+
+      - name: Unit tests
+        run: make test-unit
+
+  # Real boundaries: the ci machine's Postgres, the prod images, the scan.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit and its first parent: scan-gate.sh compares the two.
+          fetch-depth: 2
+
+      - name: Create the environment file
+        run: ./.github/workflows/ci-env.sh
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      - run: make build-infra
+
+      - name: Build the prod and test images
+        run: make build-app BUILD_CACHE=gha
+
+      - run: make start-infra
+
+      - name: Migrate
+        # The prod images migrate a fresh database, as a release would.
+        run: make migrate-up
+
+      - name: Integration tests
+        # On the ci network, against its Postgres, in a database of their own.
+        run: make test-integration
+
+      - name: Start the prod images
+        # start-app runs migrate-up first (a no-op now), then waits until every
+        # service is healthy, and fails if one is not.
+        run: make start-app
+
+      # The scan blocks a version tag, and any change to what it reads; on any
+      # other change a finding is news about master, which the daily scan
+      # (scan.yml) owns, so it is reported here and does not fail the run.
+      - name: Decide whether the scan blocks
+        id: scan-gate
+        run: ./.github/workflows/scan-gate.sh
+
+      - name: Dependency and image scan
+        id: scan
+        continue-on-error: ${{ steps.scan-gate.outputs.blocking != 'true' }}
+        run: make scan
+
+      - name: Report an advisory scan finding
+        if: steps.scan.outcome == 'failure' && steps.scan-gate.outputs.blocking != 'true'
+        run: |
+          msg='make scan found a vulnerability this change does not touch. It does not block this run; the daily scan on master tracks it in an issue.'
+          echo "::warning title=Advisory scan finding::$msg"
+          { echo '### Advisory scan finding'; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: make logs FOLLOW=no || true
+
+      - name: Stop
+        if: always()
+        run: make stop-app || true; make stop-infra || true

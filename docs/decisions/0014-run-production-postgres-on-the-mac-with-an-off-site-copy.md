@@ -1,7 +1,7 @@
 # 0014. Production's Postgres runs on the Mac beside the app; Neon keeps an hourly off-site copy
 
 **Status:** Accepted — 2026-12-05. Replaces ADR 0001's "`compute-m5pro-48gb` runs no infra: its
-database is hosted".
+database is hosted". `make rollback` on this machine is removed by ADR 0016.
 
 ## Context
 
@@ -32,7 +32,7 @@ nothing while it sleeps between copies.
 - **Infra can now hold a built image.** `build-infra` pulls published images and builds the rest.
   `start-infra` never builds, so `roll-out` runs `build-infra` too (amending ADR 0002's step 5).
 - **The move itself** is a one-time dump of Neon restored locally while the app is stopped
-  (`docs/production-database.md`).
+  (`docs/runbooks/production-database.md`).
 
 ## Consequences
 

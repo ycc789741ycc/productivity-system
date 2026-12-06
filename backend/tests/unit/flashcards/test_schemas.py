@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from productivity_system.flashcards.schemas import FlashcardCreate, FlashcardUpdate
 
 
-def _create(tags: list) -> FlashcardCreate:
+def _create(tags: list[str]) -> FlashcardCreate:
     return FlashcardCreate(front="q", back="a", tags=tags)
 
 

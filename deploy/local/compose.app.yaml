@@ -15,8 +15,8 @@ networks:
     external: true
 
 services:
-  # Mounted, so a migration written a moment ago applies without a rebuild,
-  # and `make migration` writes its revision file back into the checkout.
+  # Mounted, so a migration written a moment ago applies without a rebuild.
+  # Read-only: applying migrations never writes to the checkout.
   migrate:
     extends: {file: ../compose.app.base.yaml, service: migrate}
     build: {target: dev}
@@ -24,8 +24,8 @@ services:
     mem_limit: 512m
     memswap_limit: 512m
     volumes:
-      - ../../backend/src:/app/src
-      - ../../backend/alembic:/app/alembic
+      - ../../backend/src:/app/src:ro
+      - ../../backend/alembic:/app/alembic:ro
       - ../../backend/alembic.ini:/app/alembic.ini:ro
 
   backend:

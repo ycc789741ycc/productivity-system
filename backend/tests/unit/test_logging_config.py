@@ -82,9 +82,11 @@ def _settings(**overrides: object) -> Settings:
     return Settings(_env_file=None, **{**base, **overrides})  # type: ignore[arg-type]
 
 
-def _console_handler() -> logging.Handler:
+def _console_handler() -> logging.StreamHandler[io.TextIOBase]:
     handler = logging.getHandlerByName(CONSOLE_HANDLER_NAME)
-    assert handler is not None, "configure_logging did not install the console handler"
+    assert isinstance(handler, logging.StreamHandler), (
+        "configure_logging did not install the console handler"
+    )
     return handler
 
 
