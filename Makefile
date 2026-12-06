@@ -96,6 +96,9 @@ PYTEST_FILTER := $(if $(PATTERN),-k '$(PATTERN)')
 VITEST_FILTER := $(if $(PATTERN),-t '$(PATTERN)')
 
 SCANNER_IMAGE     := aquasec/trivy:0.74.0
+# Trivy's vulnerability database, kept between its runs (one per image) and
+# between scans, in a named volume: nothing on the host is mounted.
+TRIVY_CACHE       := productivity-system-trivy-cache
 PIP_AUDIT_VERSION := 2.10.1
 TRIVY_IGNORE      := .trivyignore.yaml
 
@@ -201,11 +204,26 @@ build-infra: require-machine
 
 # The images this machine runs (local builds the `dev` stage, every other
 # machine `prod`), then each side's `test` stage for the test targets and gates.
+# BUILD_CACHE=gha keeps the layers in GitHub Actions' cache between runs, so
+# CI rebuilds only what a change touched (docs/decisions/0015). It needs a
+# buildx builder and the Actions runtime token, which CI's workflow sets up.
+# Empty, the default, builds with the local cache only, as on a laptop.
+BUILD_CACHE ?=
+ifeq ($(BUILD_CACHE),gha)
+BUILD_APP_COMPOSE = $(COMPOSE_APP) -f $(MACHINE_DIR)/compose.build-cache.gha.yaml
+test_build_cache  = --load --cache-from type=gha,scope=$(1)-test --cache-to type=gha,mode=max,scope=$(1)-test
+else ifeq ($(BUILD_CACHE),)
+BUILD_APP_COMPOSE = $(COMPOSE_APP)
+test_build_cache  =
+else
+$(error BUILD_CACHE is gha or empty, not $(BUILD_CACHE))
+endif
+
 build-app: require-machine
-	$(COMPOSE_APP) $(ALL_PROFILES) build
-	docker build --target test -t $(BACKEND_TEST_IMAGE) backend
-	docker build --target test -t $(FRONTEND_TEST_IMAGE) frontend
-	docker build --target test -t $(MCP_TEST_IMAGE) mcp-server
+	$(BUILD_APP_COMPOSE) $(ALL_PROFILES) build
+	docker build --target test -t $(BACKEND_TEST_IMAGE) $(call test_build_cache,backend) backend
+	docker build --target test -t $(FRONTEND_TEST_IMAGE) $(call test_build_cache,frontend) frontend
+	docker build --target test -t $(MCP_TEST_IMAGE) $(call test_build_cache,mcp-server) mcp-server
 
 # --- start / stop -----------------------------------------------------------
 
@@ -467,7 +485,7 @@ scan: require-test-images
 	@for image in $(PROD_IMAGES); do \
 	  echo "trivy: $$image"; \
 	  docker save $$image | docker run --rm -i -e TRIVY_IGNORE_YAML="$$(cat $(TRIVY_IGNORE))" \
-	    --entrypoint sh $(SCANNER_IMAGE) -c \
+	    -v $(TRIVY_CACHE):/root/.cache/trivy --entrypoint sh $(SCANNER_IMAGE) -c \
 	    'cat > /tmp/image.tar && printf "%s\n" "$$TRIVY_IGNORE_YAML" > /tmp/ignore.yaml \
 	     && trivy image --quiet --input /tmp/image.tar --ignorefile /tmp/ignore.yaml \
 	       --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed' \
