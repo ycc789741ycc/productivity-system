@@ -41,7 +41,7 @@ COPY . .
 RUN npm run build
 
 # --- prod --------------------------------------------------------------------
-FROM nginx:1.30.7-alpine AS prod
+FROM nginx:1.31.0-alpine AS prod
 
 # Packages the base ships carry HIGH CVEs whose fixes Alpine has released;
 # they are upgraded here until an nginx tag ships them, then each goes, and
