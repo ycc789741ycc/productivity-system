@@ -8,7 +8,7 @@
 # Configuration arrives at run time through the environment, never baked in:
 # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, REPLICA_DATABASE_URL,
 # BACKUP_KEEP, BACKUP_INTERVAL_SECONDS.
-FROM postgres:16-alpine
+FROM postgres:19-alpine
 
 COPY --chmod=0755 db-backup.sh /usr/local/bin/db-backup.sh
 
