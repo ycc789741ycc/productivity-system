@@ -71,11 +71,7 @@ export interface GoalProgress {
 }
 
 export type SlipBucketKey =
-  | "on_time"
-  | "under_1_day"
-  | "1_to_3_days"
-  | "3_to_7_days"
-  | "over_7_days";
+  "on_time" | "under_1_day" | "1_to_3_days" | "3_to_7_days" | "over_7_days";
 
 export interface SlipBucket {
   key: SlipBucketKey;
