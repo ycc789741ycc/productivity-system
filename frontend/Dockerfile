@@ -41,17 +41,16 @@ COPY . .
 RUN npm run build
 
 # --- prod --------------------------------------------------------------------
-FROM nginx:1.30.7-alpine AS prod
+FROM nginx:1.31.0-alpine AS prod
 
-# Packages the base ships carry HIGH CVEs whose fixes Alpine has released;
-# they are upgraded here until an nginx tag ships them, then each goes, and
-# `make scan` shows it is safe to drop (docs/decisions/0015):
-#   busybox, busybox-binsh, ssl_client 1.37.0-r31   CVE-2026-140044
-#   libcrypto3, libssl3 3.5.9-r0                    CVE-2026-107494, CVE-2026-124709
-#   libxml2 2.13.9-r2                               CVE-2026-11979, -86138, -86144
-# Named, not pinned: Alpine keeps only the newest build of a package, so a pin
-# stops resolving when the next one lands.
-RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 libxml2
+# The base ships Alpine packages with HIGH and CRITICAL CVEs whose fixes Alpine
+# has already released (1.31.0-alpine: brotli, c-ares, curl, expat, libuuid,
+# libxslt, musl, openssl, pcre2, tiff, zlib, busybox, libxml2, ...). The list
+# changes with every nginx tag, so every installed package is upgraded rather
+# than a named few; `make scan` is the check (docs/decisions/0015). nginx
+# itself comes from nginx.org's repository, which the base image removes after
+# installing it, so this never moves nginx's own version.
+RUN apk upgrade --no-cache
 
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
