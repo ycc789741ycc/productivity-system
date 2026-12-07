@@ -19,6 +19,12 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // react-hooks 7 adds the React Compiler rules to `recommended`. The app
+      // predates them: these two flag existing effects that reset state and
+      // the Gantt chart's Date.now(). Off until that code is reworked on
+      // purpose, not as part of a dependency bump.
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/purity": "off",
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": [
         "error",
